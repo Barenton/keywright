@@ -29,11 +29,24 @@ Live.POLL = 0.25
 -- The panel's floor: lines this many studs apart, out to this far from the rig either way.
 Live.GRID_SPACING = 2
 Live.GRID_REACH = 40
+-- How long the last pose of a clip that doesn't loop is held before it plays again, in
+-- seconds: without it, a landing seems to snap back to the start.
+Live.END_HOLD = 1.2
+-- How long the parts an edit changed stay lit, in seconds, and in what colour.
+Live.FLASH_SECONDS = 1.5
+Live.FLASH_COLOR = Color3.fromRGB(255, 170, 40)
+-- The speeds the person can play at.
+Live.SPEEDS = { 0.25, 0.5, 1 }
 
 export type Status = {
 	-- What is playing: the working copy and its revision, or nil while there is none.
 	clip: string?,
+	clipId: string?,
 	revision: string?,
+	-- Its length, the times of its keys, and whether it loops.
+	duration: number?,
+	keyTimes: { number }?,
+	loops: boolean?,
 	-- How long the last reload took, from asking for the clip to its playing.
 	reloadMs: number?,
 	-- The average cost of one frame's step, in milliseconds.
@@ -71,6 +84,20 @@ type State = {
 	gridCell: Vector2?,
 	start: Model?,
 	report: (Status) -> (),
+	-- Told where the playhead is every frame: its time and the clip's length.
+	onFrame: ((time: number, duration: number) -> ())?,
+	-- Playback the person controls: paused, the speed, and, for a clip that doesn't loop,
+	-- until when its last pose is held.
+	paused: boolean,
+	speed: number,
+	holdUntil: number?,
+	loops: boolean,
+	-- The parts an edit changed, lit for a moment: each part with its own colour, and when
+	-- the light started. The copy's own colours, kept so that they can be put back.
+	flash: { parts: { BasePart }, started: number }?,
+	-- A moment the person picked while a reload was under way, to go to once it is done.
+	pendingSeek: number?,
+	colours: { [BasePart]: Color3 },
 	models: { [string]: Model },
 	clone: Model?,
 	rigId: string?,
@@ -93,9 +120,14 @@ end
 
 local function status(live: State, problem: string?)
 	local working = if live.workingId then Clips.find(live.workingId) else nil
+	local handle = live.handle
 	live.report({
 		clip = if working then working.instance.Name else nil,
+		clipId = if working then working.id else nil,
 		revision = live.revision,
+		duration = if handle then handle.duration else nil,
+		keyTimes = if working then Clips.keyTimes(working.instance) else nil,
+		loops = live.loops,
 		reloadMs = live.reloadMs,
 		stepMs = if live.steps > 0 then live.stepTotal / live.steps * 1000 else nil,
 		problem = problem,
@@ -113,6 +145,69 @@ local function removeClone(live: State)
 		end)
 		live.clone = nil
 		live.rigId = nil
+	end
+	live.flash = nil
+	live.colours = {}
+end
+
+-- Lights the parts of the copy that the working copy's last edit changed, if that edit is
+-- what is about to play.
+local function lightChanged(live: State, working: Clips.Working, revision: number, scan: any)
+	local edited = working.lastEdit
+	-- The edit that made the revision loaded, not one made while it loaded.
+	if not edited or edited.revision ~= revision or #edited.joints == 0 then
+		return
+	end
+	-- Any light still fading is put out first, so its colours are not taken as the copy's.
+	if live.flash then
+		for _, part in live.flash.parts do
+			part.Color = live.colours[part] or part.Color
+		end
+		live.flash = nil
+	end
+	local parts = {}
+	for _, name in edited.joints do
+		local joint = scan.joints[name]
+		local part = joint and joint.part1
+		if part and part:IsA("BasePart") then
+			live.colours[part] = live.colours[part] or part.Color
+			table.insert(parts, part)
+		end
+	end
+	if #parts > 0 then
+		live.flash = { parts = parts, started = os.clock() }
+	end
+end
+
+-- Fades the light on changed parts back to their own colours.
+local function fade(live: State)
+	local flash = live.flash
+	if not flash then
+		return
+	end
+	local share = math.clamp((os.clock() - flash.started) / Live.FLASH_SECONDS, 0, 1)
+	for _, part in flash.parts do
+		local own = live.colours[part]
+		if own and part.Parent then
+			part.Color = Live.FLASH_COLOR:Lerp(own, share * share)
+		end
+	end
+	if share >= 1 then
+		live.flash = nil
+	end
+end
+
+-- Where the playhead is. A clip with no length is played padded so that it loads, and its
+-- only moment is 0.
+local function playhead(handle: Sampler.Handle): number
+	return if handle.duration > 0 then (handle.track :: any).TimePosition else 0
+end
+
+-- Tells where the playhead is.
+local function told(live: State)
+	local handle = live.handle
+	if live.onFrame and handle and handle.track then
+		(live.onFrame :: any)(playhead(handle), handle.duration)
 	end
 end
 
@@ -278,6 +373,8 @@ local function reload(live: State, working: Clips.Working)
 	end
 	local started = os.clock()
 	local revision = Clips.revisionOf(working)
+	local changedRevision = revision ~= live.revision or working.id ~= live.workingId
+	local revisionNumber = working.revision
 	local scan = Rig.scan(live.clone :: Model)
 	local ok, handle = pcall(Sampler.open, live.clone :: Model, scan.joints, working.instance)
 	if live.stopped then
@@ -292,15 +389,105 @@ local function reload(live: State, working: Clips.Working)
 	end
 	live.handle = handle
 	local track: any = handle.track
-	-- Every clip loops here, so that a move can be watched again and again.
+	-- Every clip plays again and again here; one that doesn't loop holds its last pose for a
+	-- moment first (see the heartbeat).
 	track.Looped = true
-	track.TimePosition = if handle.duration > 0 then at % handle.duration else 0
-	track:AdjustSpeed(1)
+	live.loops = (working.instance :: any).Loop == true
+	live.holdUntil = nil
+	track.TimePosition = if handle.duration > 0 then math.min(at, handle.duration - 1e-3) else 0
+	track:AdjustSpeed(live.speed)
+	-- Paused, the new revision shows at the same moment.
+	Sampler.engine().step(handle.animator, 0)
+	if changedRevision then
+		lightChanged(live, working, revisionNumber, scan)
+	end
+	told(live)
 	live.workingId = working.id
 	live.revision = revision
 	live.reloadMs = (os.clock() - started) * 1000
 	live.steps, live.stepTotal = 0, 0
 	status(live)
+	-- A moment the person picked while this loaded.
+	if live.pendingSeek then
+		local time = live.pendingSeek :: number
+		live.pendingSeek = nil
+		Live.seek(time)
+	end
+end
+
+-- Pauses or plays. Playing again after the end of a clip that doesn't loop starts it over.
+function Live.setPaused(paused: boolean)
+	local live = current
+	if live then
+		live.paused = paused
+		live.holdUntil = nil
+		local handle = live.handle
+		if not paused and not live.loops and handle and handle.track and handle.duration > 0 then
+			local track: any = handle.track
+			if track.TimePosition >= handle.duration - 0.01 then
+				track.TimePosition = 0
+				Sampler.engine().step(handle.animator, 0)
+			end
+		end
+	end
+end
+
+function Live.paused(): boolean
+	return current ~= nil and (current :: State).paused
+end
+
+-- Plays at a share of full speed.
+function Live.setSpeed(speed: number)
+	local live = current
+	if live then
+		live.speed = speed
+		local handle = live.handle
+		if handle and handle.track then
+			(handle.track :: any):AdjustSpeed(speed)
+		end
+	end
+end
+
+-- Pauses at a moment of the clip, in seconds.
+function Live.seek(time: number)
+	local live = current
+	if live and live.reloading then
+		live.pendingSeek = time
+		return
+	end
+	local handle = live and live.handle
+	if not live or not handle or not handle.track then
+		return
+	end
+	live.paused = true
+	live.holdUntil = nil
+	local track: any = handle.track
+	track.TimePosition = math.clamp(time, 0, math.max(handle.duration - 1e-3, 0))
+	Sampler.engine().step(handle.animator, 0)
+	if live.camera then
+		aim(live)
+	end
+	told(live)
+end
+
+-- Where the playhead is, the clip's length and how fast it plays; nil while nothing plays.
+function Live.position(): (number?, number?)
+	local live = current
+	local handle = live and live.handle
+	if not handle or not handle.track then
+		return nil, nil
+	end
+	return playhead(handle), handle.duration
+end
+
+-- The working copy and revision the view shows now, which may be a moment behind the
+-- working copy itself: a note is about what the person saw.
+function Live.showing(): (string?, string?)
+	local live = current
+	if not live or not live.handle then
+		return nil, nil
+	end
+	return live.workingId, live.revision
 end
 
 -- Keeps the view on the working copy changed most recently, at its latest revision.
@@ -311,7 +498,12 @@ local function watch(live: State)
 			live.reloading = true
 			reload(live, latest)
 			live.reloading = false
-		elseif not latest and live.workingId == nil then
+		elseif not latest and live.workingId ~= nil then
+			-- What was playing was discarded, and nothing else has changed: show nothing.
+			removeClone(live)
+			live.workingId, live.revision = nil, nil
+			status(live)
+		elseif not latest then
 			status(live)
 		end
 		task.wait(Live.POLL)
@@ -368,7 +560,12 @@ end
 
 -- Starts the view. `models` gives each rig by its id; `report` is told what is playing.
 -- With `viewport`, the copy plays inside it, in the panel; without, beside the rig.
-function Live.start(models: { [string]: Model }, report: (Status) -> (), viewport: ViewportFrame?)
+function Live.start(
+	models: { [string]: Model },
+	report: (Status) -> (),
+	viewport: ViewportFrame?,
+	onFrame: ((time: number, duration: number) -> ())?
+)
 	if current then
 		return
 	end
@@ -386,6 +583,11 @@ function Live.start(models: { [string]: Model }, report: (Status) -> (), viewpor
 		distance = 10,
 		inputs = {},
 		lift = 0,
+		onFrame = onFrame,
+		paused = false,
+		speed = 1,
+		loops = true,
+		colours = {},
 	}
 	if viewport then
 		local world = Instance.new("WorldModel")
@@ -399,16 +601,40 @@ function Live.start(models: { [string]: Model }, report: (Status) -> (), viewpor
 	end
 	current = live
 	live.heartbeat = RunService.Heartbeat:Connect(function(delta: number)
+		-- A light still fading fades even while nothing plays, so the copy isn't left lit.
+		fade(live)
 		local handle = live.handle
 		if not handle or live.reloading or live.stopped then
 			return
 		end
 		local started = os.clock()
-		Sampler.engine().step(handle.animator, delta)
+		local track: any = handle.track
+		if not live.paused then
+			local now = os.clock()
+			if live.holdUntil then
+				-- Holding the last pose of a clip that doesn't loop, then from the start.
+				if now >= live.holdUntil then
+					live.holdUntil = nil
+					track.TimePosition = 0
+					Sampler.engine().step(handle.animator, 0)
+				end
+			elseif
+				not live.loops
+				and handle.duration > 0
+				and track.TimePosition + delta * live.speed >= handle.duration
+			then
+				track.TimePosition = handle.duration - 1e-3
+				Sampler.engine().step(handle.animator, 0)
+				live.holdUntil = now + Live.END_HOLD
+			else
+				Sampler.engine().step(handle.animator, delta)
+			end
+		end
 		-- In the panel, the camera follows the clip across the floor.
 		if live.camera then
 			aim(live)
 		end
+		told(live)
 		live.steps += 1
 		live.stepTotal += os.clock() - started
 		-- Now and then, what a frame costs on average.

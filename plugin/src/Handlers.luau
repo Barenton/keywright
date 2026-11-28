@@ -6,6 +6,7 @@
 local ClipMethods = require("./Methods/ClipMethods")
 local Clips = require("./Storage/Clips")
 local Errors = require("./Core/Errors")
+local Notes = require("./Storage/Notes")
 local PreviewMethod = require("./Methods/PreviewMethod")
 local Rig = require("./Rigs/Rig")
 local Save = require("./Methods/Save")
@@ -82,8 +83,28 @@ function Handlers.dispatcher(methods: { [string]: (params: any) -> any }): (meth
 		if not handler then
 			Errors.throw("INVALID_ARGUMENT", `Unknown method "{method}".`)
 		end
-		return handler(if type(params) == "table" then params else {})
+		local given = if type(params) == "table" then params else {}
+		-- An agent asking about a working copy is still at work on it, for the live view.
+		local clipId = if type(given.clip_id) == "string" then given.clip_id else nil
+		if clipId then
+			Clips.touch(clipId)
+		end
+		local result = handler(given)
+		if clipId then
+			Clips.touch(clipId)
+		end
+		return result
 	end
+end
+
+-- Puts the notes the person wrote in the live view on a result as it is sent to the agent:
+-- only then, so that notes on a result nobody receives (a request given up on, or for a
+-- connection since replaced) wait for the next one instead of being lost.
+function Handlers.withNotes(result: any): any
+	if type(result) == "table" and Notes.count() > 0 then
+		result.notes_from_person = Notes.take()
+	end
+	return result
 end
 
 return Handlers

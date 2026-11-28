@@ -110,6 +110,7 @@ function Save.install(methods: { [string]: (params: any) -> any }, kit: Shared.K
 		if not ok then
 			error(result, 0)
 		end
+		Clips.markSaved(working, name)
 		return {
 			clip_id = working.id,
 			revision = current,
@@ -220,6 +221,9 @@ function Save.install(methods: { [string]: (params: any) -> any }, kit: Shared.K
 				local recording = Recording.begin("KeywrightReplace", "Keywright replace clip")
 				Clips.replaceSource(working, function(done: boolean)
 					Recording.finish(recording, done)
+					if done and working.source then
+						Clips.markSaved(working, (working.source :: Instance).Name)
+					end
 				end)
 			end
 			local ok, problem = pcall(function()

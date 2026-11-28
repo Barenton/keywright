@@ -157,7 +157,10 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   and the frames an earlier pin wrote still hold that pin's solution. After changing a
   leg's motion, `set_key` the leg on the frames you'll pin first, then pin again **every**
   pin of that foot after the change, in order, since each takes its place from the one
-  before. Otherwise the foot keeps landing where it used to.
+  before. Otherwise the foot keeps landing where it used to. `fresh: true` on the pin
+  clears its limb's keys over its range and blends first, so `at` reads the motion around
+  it; keys you set inside the range go too, so set them outside it or give `position`.
+  It changes nothing outside its range, so for stray keys in a swing, use `clear_keys`.
 - **Clear before you re-key a swing.** Pins and their blends leave a key on every frame,
   and a stray one between two stances makes the foot jump in a single frame. To redo the
   swing between two stances, `clear_keys` the leg's three joints (`channels: ["rotation"]`)
@@ -167,10 +170,11 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   moving, give it a `blend_in` or `blend_out` of 3–5 frames. A foot pinned at its landing
   spot with no blend jumps there from wherever its swing has it; hips handed to
   `place_on_floor` with no blend drop to its height in one frame. A person sees these as
-  jitter, and the floor checks don't. To find them, `track` the hips, head and feet at
-  **every** frame for a few frames either side of each contact that starts or ends
-  (8 times a call): a part whose step from one frame to the next suddenly changes by a
-  tenth of a stud or more is a seam, unless it's an impact you meant.
+  jitter, and the floor checks don't. To find them, preview with `samples` and
+  `sample_from` / `sample_to` around each contact that starts or ends: 48 samples over
+  1.6 seconds is one a frame. A `largest_speed_jump` at the contact, or a part whose step
+  from one frame to the next suddenly changes by a tenth of a stud or more, is a seam,
+  unless it's an impact you meant.
 - **Things that aren't in the place.** A `pin` with `position` puts a foot or hand exactly
   where a stair, ledge or box would be, though none is there: a foot on a stair 0.8 studs
   up and 1 deep is at `y` −2.85 + 0.8 on a standard rig (the foot's middle is 2.85 below
@@ -218,6 +222,11 @@ It's done when **all** of these hold:
   you'd try next. Ask the person to play it in the Animation Editor: pose pictures are
   schematics, so how it really looks is their call.
 - On feedback, edit the working copy, then repeat steps 4–7 on the parts that changed.
+- The person may be watching in Keywright's **live view**, which shows your clip as a
+  draft, and you as still at work on it, until you save. So save only what you'd hand
+  over, and a rough first pass won't be taken for the result. Notes they write there come
+  with your next result as `notes_from_person`, each about a moment of a clip: read them,
+  say so, and look at those moments.
 
 ## If Studio refuses a change
 

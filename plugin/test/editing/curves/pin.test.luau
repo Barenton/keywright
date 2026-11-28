@@ -553,9 +553,17 @@ case("fresh clears what an earlier pin left in the range, so at reads the motion
 	)
 	local bent = 0
 	for _, key in keysOf(clip, "LeftLowerLeg", "rotation.x") do
-		bent = math.max(bent, math.abs(key.value))
+		if key.time >= 0.3 - 1e-6 and key.time <= 0.6 + 1e-6 then
+			bent = math.max(bent, math.abs(key.value))
+		end
 	end
-	check("the stray bend is gone: the knee stays near straight", bent < math.rad(10), math.deg(bent))
+	check("the stray bend is gone from the range: the knee stays near straight", bent < math.rad(10), math.deg(bent))
+	-- Outside the range and its blend, the motion is as it was, the stray key's pull
+	-- included: a pin never changes what lies outside what it writes.
+	local untouched = withStray()
+	local after = placedAt(clip, 0.7).LeftFoot.Position
+	local before = placedAt(untouched, 0.7).LeftFoot.Position
+	check("the frame after the range is unchanged", (after - before).Magnitude < 1e-3, (after - before).Magnitude)
 	check("frames outside the range and blend keep their keys", placedAt(clip, 0).LeftFoot.Position.Y == standing)
 	check(
 		"fresh must be true or false",

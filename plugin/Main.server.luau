@@ -3,6 +3,7 @@
 
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Clips = require("./src/Storage/Clips")
 local Connection = require("./src/Network/Connection")
@@ -10,6 +11,9 @@ local Edit = require("./src/Editing/Edit")
 local Handlers = require("./src/Handlers")
 local Panel = require("./src/Panel")
 local Live = require("./src/Preview/Live")
+local LiveText = require("./src/Preview/LiveText")
+local Notes = require("./src/Storage/Notes")
+local Saves = require("./src/Storage/Saves")
 local Preview = require("./src/Preview/Preview")
 local Proposals = require("./src/Storage/Proposals")
 local Recording = require("./src/Editing/Recording")
@@ -94,6 +98,8 @@ local connection: any = nil
 -- broker has proved itself, so anything holding the port could send it. So the stored
 -- credential is kept, and only this session pairs again; a new pairing replaces it.
 local refused: string? = nil
+-- The connection's state, for the live view: whether an agent can be at work at all.
+local connectionState = "stopped"
 
 local start: () -> ()
 function start()
@@ -118,11 +124,13 @@ function start()
 		credential = credential,
 		pairingCode = code,
 		onRequest = Handlers.dispatcher(methods),
+		beforeReply = Handlers.withNotes,
 		onCancel = function(reason: string)
 			Preview.cancel(reason)
 		end,
 		onState = function(state, detail)
 			latest = state
+			connectionState = state
 			local text: string, tone: Panel.Tone = Panel.describe(state, detail)
 			view.setStatus(text, tone)
 		end,
@@ -274,6 +282,7 @@ view.toggle.MouseButton1Click:Connect(function()
 	if connection then
 		connection.stop()
 		connection = nil
+		connectionState = "stopped"
 		-- A preview in progress gives up its screenshot.
 		Preview.cancel("agent access was turned off")
 		view.setPairing(nil)
@@ -311,14 +320,119 @@ local function describeLive(state: Live.Status): string
 end
 -- Where the live view plays: in the panel unless the person chose beside the rig.
 local liveBeside = false
+-- The working copy playing, its timeline as last drawn, and the speed chosen.
+local liveClipId: string? = nil
+local liveTimeline = ""
+local liveSpeed = 1
+-- Whether the agent is still at work on what plays, and what its last edit did: checked a
+-- few times a second while the live view is on.
+local liveWatching = 0
+local function watchAgent()
+	liveWatching += 1
+	local mine = liveWatching
+	while Live.running() and liveWatching == mine do
+		local working = if liveClipId then Clips.find(liveClipId) else nil
+		if working and working.savedRevision and working.savedAs then
+			-- A save undone in Studio leaves no clip of that name: not saved after all.
+			local model = registry.models[working.rigId]
+			local container = if model then Saves.container(model, ServerStorage) else nil
+			if not (container and container:FindFirstChild(working.savedAs :: string)) then
+				working.savedRevision = nil
+			end
+		end
+		if working then
+			local state, words = LiveText.agentState(working, os.clock(), connectionState == "ready")
+			view.setLiveAgent(state, words)
+			local edited = working.lastEdit
+			if edited then
+				view.setLiveEdit(LiveText.editLine(edited, os.clock()), os.clock() - edited.at < 3)
+			else
+				view.setLiveEdit("", false)
+			end
+		else
+			view.setLiveAgent("idle", "Nothing is playing yet.")
+			view.setLiveEdit("", false)
+		end
+		task.wait(0.25)
+	end
+end
 local function startLive()
 	view.setLive(true, "Live view: starting.")
 	view.setLiveShown(true, liveBeside)
-	Live.start(registry.models, function(state: Live.Status)
-		local text = describeLive(state)
-		view.setLive(true, if liveBeside then text else string.gsub(text, " beside its rig", ""))
-	end, if liveBeside then nil else view.liveViewport)
+	liveSpeed = 1
+	view.setLivePaused(false)
+	view.setLiveSpeed(1)
+	Live.start(
+		registry.models,
+		function(state: Live.Status)
+			liveClipId = state.clipId
+			local text = describeLive(state)
+			view.setLive(true, if liveBeside then text else string.gsub(text, " beside its rig", ""))
+			-- The bar's ticks, drawn again only when the clip or its keys changed.
+			if state.duration and state.keyTimes then
+				local timeline = `{state.clipId}|{state.revision}|{state.duration}`
+				if timeline ~= liveTimeline then
+					liveTimeline = timeline
+					view.setLiveTimeline(state.duration, state.keyTimes)
+				end
+			end
+		end,
+		if liveBeside then nil else view.liveViewport,
+		function(time: number, duration: number)
+			view.setLiveClock(
+				LiveText.clock(time, duration, liveSpeed, Live.paused()),
+				if duration > 0 then time / duration else 0
+			)
+		end
+	)
+	task.spawn(watchAgent)
 end
+view.livePause.MouseButton1Click:Connect(function()
+	Live.setPaused(not Live.paused())
+	view.setLivePaused(Live.paused())
+end)
+for speed, item in view.liveSpeeds do
+	item.MouseButton1Click:Connect(function()
+		liveSpeed = speed
+		Live.setSpeed(speed)
+		view.setLiveSpeed(speed)
+	end)
+end
+view.onLiveScrub(function(share: number)
+	local _, duration = Live.position()
+	if duration then
+		Live.seek(share * duration)
+		view.setLivePaused(true)
+	end
+end)
+-- A note to the agent about the moment showing: it goes with the agent's next result.
+view.liveSend.MouseButton1Click:Connect(function()
+	local shownId, shownRevision = Live.showing()
+	local working = if shownId then Clips.find(shownId) else nil
+	local time = Live.position()
+	if not working or not time or not shownRevision then
+		view.setLiveNoteOutcome("Nothing is playing to write a note about.")
+		return
+	end
+	local kept = Notes.add({
+		clip_id = working.id,
+		clip = working.instance.Name,
+		revision = shownRevision,
+		time = time,
+		text = view.liveNoteBox.Text,
+	})
+	if not kept then
+		view.setLiveNoteOutcome("Write the note first.")
+		return
+	end
+	view.liveNoteBox.Text = ""
+	view.setLiveNoteOutcome(
+		`Sent, about {string.format("%.2f", kept.time)} s of "{kept.clip}". The agent gets it with its next action; if it has finished, ask it to check for your notes.`
+	)
+end)
+local stopNoting = Notes.onTaken(function(count: number)
+	view.setLiveNoteOutcome(if count == 1 then "Delivered to the agent." else `{count} notes delivered to the agent.`)
+end)
 view.live.MouseButton1Click:Connect(function()
 	if Live.running() then
 		Live.stop()
@@ -363,6 +477,7 @@ end
 plugin.Unloading:Connect(function()
 	-- The live view's copy must not be left in the place.
 	Live.stop()
+	stopNoting()
 	for _, watcher in historyWatchers do
 		watcher:Disconnect()
 	end

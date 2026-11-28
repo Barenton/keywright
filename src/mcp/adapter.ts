@@ -34,7 +34,8 @@ export const SERVER_INSTRUCTIONS = `Keywright makes animations for rigs in Roblo
 4. Block the key poses first and check them. Then add the in-betweens, overlap, and contacts with the floor (pin, place_on_floor).
 5. After every revision, look at it. preview_animation with times at the key moments and render: true gives a pose strip, which shows whether each silhouette reads. With samples and render: true it gives motion paths and a speed plot, which show stops, pops and corners. Use both: a speed plot cannot tell you whether a pose reads, and a pose strip cannot show timing. Use compare_with to see what a revision changed, onion: true to see how a limb travels between poses, and measure to turn a check (a punch's reach, how low the hips sink after a landing) into numbers.
 6. validate_animation finds structural errors and measures loops, speeds and feet. Passing it is necessary, not enough. The animation is done when every key moment reads in the pose strip, the motion has no stops you did not plan, feet that should stay planted do, and a loop closes.
-7. Save with save_animation under a new name. Replace a clip the person already has only when they ask, and then they approve it in Studio. Tell the person what you made and ask them to play it in the Animation Editor: the pictures are schematics, not the rig's real look.`;
+7. Save with save_animation under a new name. Replace a clip the person already has only when they ask, and then they approve it in Studio. Tell the person what you made and ask them to play it in the Animation Editor: the pictures are schematics, not the rig's real look.
+8. The person may be watching your clip in Keywright's live view in Studio, which shows it as a draft until you save it. If a result carries notes_from_person, they wrote those notes there, each about a moment of a clip (time, in seconds): they are the person's feedback on your work. Say that you have read them, look at those moments, and act on them as on anything else the person asks.`;
 
 
 // A result is text, plus at most two images, both only for a preview. One is the picture
@@ -57,8 +58,11 @@ function ok(method: string, params: unknown, result: unknown, updateNeeded?: str
 	if (validation !== null && typeof validation === "object" && Array.isArray(validation.counts) && validation.counts.length === 0) {
 		validation.counts = {};
 	}
-	// A version mismatch leads the result, so that it is not missed.
-	const text = updateNeeded !== undefined && drawn.payload !== null && typeof drawn.payload === "object" && !Array.isArray(drawn.payload) ? { update_needed: updateNeeded, ...drawn.payload } : drawn.payload;
+	// The person's notes from the live view lead the result, after a version mismatch, so
+	// that neither is missed.
+	const isRecord = drawn.payload !== null && typeof drawn.payload === "object" && !Array.isArray(drawn.payload);
+	const noted = isRecord && "notes_from_person" in (drawn.payload as Record<string, unknown>) ? (({ notes_from_person, ...rest }) => ({ notes_from_person, ...rest }))(drawn.payload as Record<string, unknown>) : drawn.payload;
+	const text = updateNeeded !== undefined && isRecord ? { update_needed: updateNeeded, ...(noted as Record<string, unknown>) } : noted;
 	const content: CallToolResult["content"] = [{ type: "text", text: JSON.stringify(text) }];
 	for (const image of [drawn.image, screened.image]) {
 		if (image !== undefined) content.push({ type: "image", data: image, mimeType: "image/png" });

@@ -30,6 +30,23 @@ export type View = {
 	liveBeside: TextButton,
 	-- Shows the live view's viewport and buttons, or hides them; and which place it plays in.
 	setLiveShown: (shown: boolean, beside: boolean) -> (),
+	-- Whether the agent is at work on the clip playing, has left a draft, or saved it.
+	setLiveAgent: (state: string, words: string) -> (),
+	-- The line about the last edit; fresh while it has only just happened.
+	setLiveEdit: (words: string, fresh: boolean) -> (),
+	-- Playback: pause or play, the speeds, where the playhead is, the clip's keys.
+	livePause: TextButton,
+	liveSpeeds: { [number]: TextButton },
+	setLivePaused: (paused: boolean) -> (),
+	setLiveSpeed: (speed: number) -> (),
+	setLiveClock: (words: string, share: number) -> (),
+	setLiveTimeline: (duration: number, keyTimes: { number }) -> (),
+	-- Called with how far along the bar the person pressed or dragged, from 0 to 1.
+	onLiveScrub: (handler: (share: number) -> ()) -> (),
+	-- A note to the agent about the moment showing.
+	liveNoteBox: TextBox,
+	liveSend: TextButton,
+	setLiveNoteOutcome: (words: string) -> (),
 	approve: TextButton,
 	reject: TextButton,
 	setAccess: (on: boolean) -> (),
@@ -424,9 +441,48 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	painted(function()
 		liveText.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
+	-- Whether the agent is still at work on what plays: a dot and a line. A draft is not the
+	-- final version, so a first rough pass is not taken for the result.
+	local agentRow = group(41)
+	agentRow.Visible = false
+	widest(agentRow, TEXT_WIDTH)
+	local agentDot = Instance.new("Frame")
+	agentDot.Size = UDim2.fromOffset(10, 10)
+	agentDot.AnchorPoint = Vector2.new(0, 0.5)
+	agentDot.Position = UDim2.fromOffset(0, math.ceil(TEXT_SIZE / 2))
+	agentDot.BorderSizePixel = 0
+	rounded(agentDot, UDim.new(0.5, 0))
+	agentDot.Parent = agentRow
+	local agentText = text(1, agentRow)
+	agentText.Position = UDim2.fromOffset(18, 0)
+	agentText.Size = UDim2.new(1, -18, 0, 0)
+	agentText.FontFace = STRONG
+	local agentState = "idle"
+	local function paintAgent()
+		agentDot.BackgroundColor3 = if agentState == "saved"
+			then (if dark() then Color3.fromRGB(88, 196, 120) else Color3.fromRGB(28, 132, 64))
+			elseif agentState == "working" or agentState == "draft" then color(
+				Enum.StudioStyleGuideColor.WarningText
+			)
+			else color(Enum.StudioStyleGuideColor.DimmedText)
+	end
+	painted(paintAgent)
+	-- While the agent works, the dot pulses.
+	local pulsing = game:GetService("RunService").Heartbeat:Connect(function()
+		agentDot.BackgroundTransparency = if agentState == "working"
+			then 0.55 - 0.45 * math.cos(os.clock() * math.pi * 2.4)
+			else 0
+	end)
+	-- What the last edit did.
+	local editText = text(42, nil, SMALL_TEXT_SIZE)
+	local editFresh = false
+	painted(function()
+		editText.TextColor3 =
+			color(if editFresh then Enum.StudioStyleGuideColor.MainText else Enum.StudioStyleGuideColor.DimmedText)
+	end)
 	-- The live view itself, in the panel: drag to turn it, scroll to zoom.
 	local liveViewport = Instance.new("ViewportFrame")
-	liveViewport.LayoutOrder = 41
+	liveViewport.LayoutOrder = 43
 	liveViewport.Size = UDim2.new(1, 0, 0, 300)
 	liveViewport.Visible = false
 	-- Takes the input over it, the wheel included, instead of passing it to the panel.
@@ -454,7 +510,103 @@ function Panel.new(widget: DockWidgetPluginGui): View
 			frame.ScrollingEnabled = true
 		end)
 	)
-	local liveViews = group(42)
+	-- Playback: pause or play, how fast, and the time.
+	local playback = group(44)
+	playback.Visible = false
+	widest(playback, TEXT_WIDTH)
+	row(playback, 6)
+	local livePause = button("Pause", 1, playback)
+	livePause.Size = UDim2.fromOffset(80, BUTTON_HEIGHT)
+	local liveSpeeds: { [number]: TextButton } = {}
+	for index, speed in { 0.25, 0.5, 1 } do
+		local item = button(`{speed}×`, 1 + index, playback)
+		item.Size = UDim2.fromOffset(60, BUTTON_HEIGHT)
+		liveSpeeds[speed] = item
+	end
+	local clockText = text(9, playback, SMALL_TEXT_SIZE)
+	clockText.Size = UDim2.fromOffset(150, 0)
+	flexible(clockText)
+	-- The bar: the clip's length, a tick at each key, and the playhead. Press or drag on it
+	-- to stop at a moment.
+	local scrub = Instance.new("Frame")
+	scrub.LayoutOrder = 45
+	scrub.Size = UDim2.new(1, 0, 0, 22)
+	scrub.Visible = false
+	scrub.Active = true
+	scrub.BorderSizePixel = 0
+	rounded(scrub, UDim.new(0, 4))
+	widest(scrub, TEXT_WIDTH)
+	local scrubEdge = edged(scrub)
+	local ticks = Instance.new("Frame")
+	ticks.Size = UDim2.fromScale(1, 1)
+	ticks.BackgroundTransparency = 1
+	ticks.Parent = scrub
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(0, 3, 1, 0)
+	head.AnchorPoint = Vector2.new(0.5, 0)
+	head.BorderSizePixel = 0
+	head.Parent = scrub
+	painted(function()
+		scrub.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
+		scrubEdge.Color = color(Enum.StudioStyleGuideColor.InputFieldBorder)
+		head.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DialogMainButton)
+		for _, tick in ticks:GetChildren() do
+			if tick:IsA("Frame") then
+				tick.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+			end
+		end
+	end)
+	scrub.Parent = frame
+	-- A drag detector follows a drag past the bar's ends and always sees it end; set not to
+	-- move the bar, it only reports where the pointer is.
+	local scrubbing = Instance.new("UIDragDetector")
+	scrubbing.DragStyle = Enum.UIDragDetectorDragStyle.TranslatePlane
+	scrubbing.ResponseStyle = Enum.UIDragDetectorResponseStyle.CustomOffset
+	scrubbing.Parent = scrub
+	local scrubHandler: ((share: number) -> ())? = nil
+	local function scrubTo(position: Vector2)
+		local width = scrub.AbsoluteSize.X
+		if scrubHandler and width > 0 then
+			(scrubHandler :: any)(math.clamp((position.X - scrub.AbsolutePosition.X) / width, 0, 1))
+		end
+	end
+	table.insert(selections, scrubbing.DragStart:Connect(scrubTo))
+	table.insert(selections, scrubbing.DragContinue:Connect(scrubTo))
+	-- A note to the agent about the moment showing.
+	local noteRow = group(46)
+	noteRow.Visible = false
+	widest(noteRow, TEXT_WIDTH)
+	row(noteRow, 6)
+	local noteBox = Instance.new("TextBox")
+	noteBox.LayoutOrder = 1
+	noteBox.Size = UDim2.fromOffset(STATUS_WIDTH, BUTTON_HEIGHT)
+	noteBox.AutomaticSize = Enum.AutomaticSize.Y
+	noteBox.FontFace = BODY
+	noteBox.TextSize = SMALL_TEXT_SIZE
+	noteBox.TextWrapped = true
+	noteBox.TextXAlignment = Enum.TextXAlignment.Left
+	noteBox.ClearTextOnFocus = false
+	noteBox.Text = ""
+	noteBox.PlaceholderText = "A note for the agent about this moment"
+	pad(noteBox, 6, 8)
+	rounded(noteBox, UDim.new(0, 4))
+	flexible(noteBox)
+	local noteEdge = edged(noteBox)
+	painted(function()
+		noteBox.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
+		noteBox.TextColor3 = color(Enum.StudioStyleGuideColor.MainText)
+		noteBox.PlaceholderColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+		noteEdge.Color = color(Enum.StudioStyleGuideColor.InputFieldBorder)
+	end)
+	noteBox.Parent = noteRow
+	local liveSend = button("Send to the agent", 2, noteRow)
+	liveSend.Size = UDim2.fromOffset(150, BUTTON_HEIGHT)
+	local noteOutcome = text(3, noteRow, SMALL_TEXT_SIZE)
+	painted(function()
+		noteOutcome.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+	end)
+
+	local liveViews = group(48)
 	liveViews.Visible = false
 	widest(liveViews, TEXT_WIDTH)
 	row(liveViews, 6)
@@ -499,6 +651,11 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		liveThreeQuarter = liveThreeQuarter,
 		liveBeside = liveBeside,
 		setLiveShown = function(shown: boolean, beside: boolean)
+			agentRow.Visible = shown
+			editText.Visible = shown and editText.Text ~= ""
+			playback.Visible = shown
+			scrub.Visible = shown
+			noteRow.Visible = shown
 			liveViewport.Visible = shown and not beside
 			if not liveViewport.Visible then
 				-- Hidden under the pointer, it never hears the pointer leave.
@@ -509,6 +666,56 @@ function Panel.new(widget: DockWidgetPluginGui): View
 				item.Visible = not beside
 			end
 			liveBeside.Text = if beside then "Show in the panel" else "Beside the rig"
+		end,
+		setLiveAgent = function(state: string, words: string)
+			agentState = state
+			say(agentText, words)
+			paintAgent()
+		end,
+		setLiveEdit = function(words: string, fresh: boolean)
+			editFresh = fresh
+			say(editText, words)
+			editText.FontFace = if fresh then STRONG else BODY
+			editText.TextColor3 =
+				color(if fresh then Enum.StudioStyleGuideColor.MainText else Enum.StudioStyleGuideColor.DimmedText)
+		end,
+		livePause = livePause,
+		liveSpeeds = liveSpeeds,
+		setLivePaused = function(paused: boolean)
+			livePause.Text = if paused then "Play" else "Pause"
+		end,
+		setLiveSpeed = function(speed: number)
+			for value, item in liveSpeeds do
+				restyle(item, value == speed)
+			end
+		end,
+		setLiveClock = function(words: string, share: number)
+			say(clockText, words)
+			head.Position = UDim2.fromScale(math.clamp(share, 0, 1), 0)
+		end,
+		setLiveTimeline = function(duration: number, keyTimes: { number })
+			ticks:ClearAllChildren()
+			-- A tick for each key, unless there are so many (a key every frame, after a pin)
+			-- that they would fill the bar and mark nothing.
+			if duration <= 0 or #keyTimes > 60 then
+				return
+			end
+			for _, time in keyTimes do
+				local tick = Instance.new("Frame")
+				tick.Size = UDim2.new(0, 1, 0.45, 0)
+				tick.Position = UDim2.fromScale(math.clamp(time / duration, 0, 1), 0.55)
+				tick.BorderSizePixel = 0
+				tick.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+				tick.Parent = ticks
+			end
+		end,
+		onLiveScrub = function(handler: (share: number) -> ())
+			scrubHandler = handler
+		end,
+		liveNoteBox = noteBox,
+		liveSend = liveSend,
+		setLiveNoteOutcome = function(words: string)
+			say(noteOutcome, words)
 		end,
 		setLive = function(on: boolean, words: string)
 			liveButton.Text = if on then "Hide the live view" else "Show the live view"
@@ -564,6 +771,7 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		destroy = function()
 			fitting:Disconnect()
 			repainting:Disconnect()
+			pulsing:Disconnect()
 			for _, selecting in selections do
 				selecting:Disconnect()
 			end

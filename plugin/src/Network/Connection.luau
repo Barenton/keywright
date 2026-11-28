@@ -20,6 +20,9 @@ export type Config = {
 	credential: Credential?,
 	pairingCode: string?,
 	onRequest: (method: string, params: any) -> any,
+	-- Given a request's result just before it is sent, and returns what to send: only for
+	-- results that are sent, not for those of requests given up on.
+	beforeReply: ((result: any) -> any)?,
 	-- Told when the request being answered has no one waiting for it any more.
 	onCancel: ((reason: string) -> ())?,
 	onState: (state: State, detail: string?) -> (),
@@ -168,6 +171,9 @@ function Connection.start(config: Config)
 				continue
 			end
 			if ok then
+				if config.beforeReply then
+					result = config.beforeReply(result)
+				end
 				send({ t = "res", id = request.id, ok = true, result = result })
 			else
 				send({ t = "res", id = request.id, ok = false, error = Errors.from(result) })

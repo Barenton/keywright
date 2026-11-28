@@ -103,6 +103,7 @@ function Edit.apply(
 		Recording.finish(recording, ok)
 	end)
 
+	Edit.noteOperations(working, operations)
 	local holds = context.holds :: { any }
 	return {
 		revision = Clips.revisionOf(working),
@@ -111,6 +112,22 @@ function Edit.apply(
 		-- motion around it changed because their easing is not straight or stepped.
 		held = if #holds > 0 then holds else nil,
 	}
+end
+
+-- Records on the working copy's last edit how many of each operation it was made of, for
+-- the live view to show.
+function Edit.noteOperations(working: Clips.Working, operations: any)
+	local edited = working.lastEdit
+	if not edited or edited.revision ~= working.revision or type(operations) ~= "table" then
+		return
+	end
+	local counts: { [string]: number } = {}
+	for _, operation in operations do
+		if type(operation) == "table" and type(operation.type) == "string" then
+			counts[operation.type] = (counts[operation.type] or 0) + 1
+		end
+	end
+	edited.operations = counts
 end
 
 -- The same, for a clip made of curves: its own operations, tried on a copy first, then
@@ -140,6 +157,7 @@ function Edit.applyCurves(
 	end, function(ok)
 		Recording.finish(recording, ok)
 	end)
+	Edit.noteOperations(working, operations)
 	return { revision = Clips.revisionOf(working), changed = changed }
 end
 

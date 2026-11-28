@@ -202,6 +202,37 @@ do
 	check("and a fingerprint of no known kind never matches", not Digest.sameSource(clip, "9:" .. string.rep("0", 64)))
 end
 
+do
+	-- Which joints an edit changed, from the digest lines before and after it.
+	local before = build()
+	local after = build()
+	arm(after, 2).CFrame = CFrame.Angles(0, 0, math.rad(45))
+	local changed = Digest.changedJoints(Digest.lines(before), Digest.lines(after))
+	check("a pose changed names its joint", #changed == 1 and changed[1] == "RightUpperArm", table.concat(changed, ","))
+	check("nothing changed names nothing", #Digest.changedJoints(Digest.lines(before), Digest.lines(build())) == 0)
+	local marked = build()
+	marked:GetChildren()[2]:FindFirstChildOfClass("KeyframeMarker").Value = "quiet"
+	check("a marker changed names no joint", #Digest.changedJoints(Digest.lines(before), Digest.lines(marked)) == 0)
+	-- A curve clip's lines name the joint's folder, then the curve group and the axis.
+	local curveBefore = {
+		"loop|false",
+		"key|HumanoidRootPart/LowerTorso/Rotation/X|0|0|Cubic|0|0",
+		"key|HumanoidRootPart/LowerTorso/UpperTorso/Head/Rotation/Y|0|0|Cubic|0|0",
+	}
+	local curveAfter = {
+		"loop|false",
+		"key|HumanoidRootPart/LowerTorso/Rotation/X|0|0|Cubic|0|0",
+		"key|HumanoidRootPart/LowerTorso/UpperTorso/Head/Rotation/Y|0|0.5|Cubic|0|0",
+		"key|HumanoidRootPart/LowerTorso/Position/Y|0.5|1|Cubic|0|0",
+	}
+	local curves = Digest.changedJoints(curveBefore, curveAfter)
+	check(
+		"curve keys changed and added name their joints, once each",
+		#curves == 2 and curves[1] == "Head" and curves[2] == "LowerTorso",
+		table.concat(curves, ",")
+	)
+end
+
 print(`{count - failures}/{count} digest checks passed`)
 if failures > 0 then
 	process.exit(1)

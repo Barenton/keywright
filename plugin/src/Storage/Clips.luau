@@ -44,6 +44,22 @@ export type Working = {
 	-- When it last changed in this session, by os.clock(), or 0 if it has not: for the
 	-- live view, which shows the one an agent is working on.
 	changedAt: number,
+	-- When an agent last asked anything about it (an edit, a preview, a read), by
+	-- os.clock(), or 0: whether the agent is still at work on it.
+	touchedAt: number,
+	-- The revision last saved, and the name it was saved under: a draft until then.
+	savedRevision: number?,
+	savedAs: string?,
+	-- The last edit: its revision, when, the joints whose keys or poses it changed, and how
+	-- many of each operation it was made of.
+	lastEdit: Edited?,
+}
+
+export type Edited = {
+	revision: number,
+	at: number,
+	joints: { string },
+	operations: { [string]: number }?,
 }
 
 local registry: { [string]: Working } = {}
@@ -202,6 +218,7 @@ local function register(instance: Instance, rigId: string, source: Instance?): W
 		sourceQuiet = 0,
 		sourceSignals = {},
 		changedAt = 0,
+		touchedAt = 0,
 	}
 	nextId += 1
 	registry[working.id] = working
@@ -419,7 +436,22 @@ end
 -- external changes; the revision advances once, and only if the edit succeeded.
 -- `finish` receives the outcome before signals are flushed, so it can commit or
 -- cancel the undo recording while changes are still attributed to this edit.
+-- Notes that an agent asked about a working copy just now: it is still at work on it.
+function Clips.touch(clipId: string)
+	local working = registry[clipId]
+	if working then
+		working.touchedAt = os.clock()
+	end
+end
+
+-- Notes that a working copy's current revision was saved, under this name.
+function Clips.markSaved(working: Working, name: string)
+	working.savedRevision = working.revision
+	working.savedAs = name
+end
+
 function Clips.mutate(working: Working, change: () -> (), finish: (ok: boolean) -> ())
+	local okBefore, before = pcall(Digest.lines, working.instance)
 	working.suppress += 1
 	local ok, problem = pcall(change :: any)
 	local finished, finishProblem = pcall(finish :: any, ok)
@@ -434,6 +466,13 @@ function Clips.mutate(working: Working, change: () -> (), finish: (ok: boolean) 
 	end
 	working.revision += 1
 	working.changedAt = os.clock()
+	working.touchedAt = working.changedAt
+	local okAfter, after = pcall(Digest.lines, working.instance)
+	working.lastEdit = {
+		revision = working.revision,
+		at = working.changedAt,
+		joints = if okBefore and okAfter then Digest.changedJoints(before, after) else {},
+	}
 	fingerprint(working)
 end
 

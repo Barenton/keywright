@@ -28,6 +28,18 @@ To see the result, select the rig, open the **Animation Editor**, and load the s
 - **Ask for changes in plain words,** such as "the arms swing too much" or "make the landing heavier". The agent edits its working copy and saves the result under a new name.
 - **Replacing a clip needs you.** Saving never overwrites a clip. When the agent asks to replace one, the panel shows **Replace the clip** and **Keep the clip as it is**, and nothing changes until you choose.
 
+## Watching the agent work
+
+In the Keywright panel, **Show the live view** plays the clip the agent opened or changed most recently, on a loop, and reloads it moments after every change.
+
+- **Whether it's done:** a dot above the view pulses amber while the agent is at work on the clip, stays amber for a draft it has left without saving, and turns green once the version showing has been saved. A clip isn't the final version until it's saved, so a rough first pass isn't mistaken for the result.
+- **What each edit changed:** the line under the dot names the last edit, how long ago it was, its operations and the parts it changed, and those parts light up orange for a moment on the rig.
+- **Looking closely:** pause, play at 0.25× or 0.5×, or press and drag on the bar under the view to stop at a moment; the bar marks the clip's keys when there aren't too many. A clip that doesn't loop holds its last pose for a moment before it plays again.
+- **The camera:** drag on the view to turn it, scroll to zoom, or pick Side, Front or Three-quarter. It follows a clip that travels, over a floor with a grid and a mark where the clip starts. **Beside the rig** plays it on a copy of the rig in the place instead.
+- **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press **Send to the agent**. The agent gets the note, with the moment, alongside its next result; if it has finished its turn, ask it to check for your notes.
+
+Nothing of the live view is saved with the place.
+
 ## What the agent sees
 
 The agent can't watch the animation play. It samples the clip at exact times and gets back where every joint and part is, and it can ask for a **pose picture**: the rig drawn from those positions, each part as a box, the left side blue, the right side orange, and a mark on the front of the head. A picture can be a filmstrip of several moments, or compare the clip with another one. It shows the pose, not your rig's real look, and it isn't a Studio screenshot.

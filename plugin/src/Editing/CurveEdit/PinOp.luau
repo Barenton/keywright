@@ -156,6 +156,9 @@ Ops.pin = {
 		-- included, are removed first: keys an earlier pin or blend left there are not taken
 		-- for the limb's own motion, which is then what runs across the range from the keys
 		-- either side of it. `at` inside the range reads that motion too.
+		-- The keys as they were, for writing: the motion just outside the range is kept from
+		-- them, as it was, not from the curves with the range's keys taken out.
+		local unstripped = if operation.fresh then readChannels(clip) else nil
 		if operation.fresh then
 			local mine = { [chain[1]] = true, [chain[2]] = true, [chain[3]] = true }
 			local cleared = 0
@@ -409,7 +412,8 @@ Ops.pin = {
 			for frame, entry in frames do
 				turns[frame] = entry.transforms[index]
 			end
-			writeTurns(clip, joint, channels[joint] or {}, firstFrame, lastFrame, turns, duration, changed, false)
+			local written = if unstripped then unstripped[joint] else channels[joint]
+			writeTurns(clip, joint, written or {}, firstFrame, lastFrame, turns, duration, changed, false)
 		end
 		if hipsDropped > 0 then
 			-- The hips' position, lowered where it had to be, and the limbs kept still.

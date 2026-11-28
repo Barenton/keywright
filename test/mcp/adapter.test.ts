@@ -71,6 +71,9 @@ describe("MCP adapter over stdio", () => {
 				const summary = input.poses_only === true ? {} : { name: "Big", keyframe_times: [0, 1], markers: [] };
 				return { ...summary, clip_id: "clip_big", revision: `r${bigRevision}`, poses, poses_total: 900 };
 			}
+			if (method === "discard_animation" && input.clip_id === "clip_noted") {
+				return { discarded: { clip_id: "clip_noted" }, notes_from_person: [{ clip_id: "clip_noted", clip: "Wave", revision: "r3", time: 1.25, text: "the arm is stiff here" }] };
+			}
 			if (method === "validate_animation") {
 				// Studio writes an empty set of counts as an empty list.
 				return { valid: true, errors: 0, warnings: 0, counts: [], issues: [], thresholds: input.thresholds ?? null };
@@ -313,6 +316,15 @@ describe("MCP adapter over stdio", () => {
 		const { update_needed, ...rest } = json;
 		assert.match(update_needed, /plugin is test/);
 		assert.deepEqual(rest, { method: "inspect_rig", params: { rig_id: "rig_1", detail: true } });
+	});
+
+	test("the person's notes from the live view lead the result, after a version mismatch", async () => {
+		const { json, isError } = await callTool("discard_animation", { studio_session: SESSION, clip_id: "clip_noted", expected_revision: "r3" });
+		assert.equal(isError, false);
+		assert.deepEqual(Object.keys(json).slice(0, 2), ["update_needed", "notes_from_person"]);
+		assert.equal(json.notes_from_person[0].text, "the arm is stiff here");
+		assert.equal(json.notes_from_person[0].time, 1.25);
+		assert.deepEqual(json.discarded, { clip_id: "clip_noted" });
 	});
 
 	test("a stale revision comes back as a structured error and a fresh one succeeds", async () => {

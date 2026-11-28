@@ -84,6 +84,48 @@ function Digest.lines(sequence: Instance): { string }
 	return lines
 end
 
+-- The joint a line of a clip's digest is about: a curve key's joint folder, or the part a
+-- keyframe's pose is for. nil for anything else, such as a marker.
+local function jointOf(line: string): string?
+	local curvePath = string.match(line, "^key|([^|]+)|")
+	if curvePath then
+		local steps = string.split(curvePath, "/")
+		return steps[#steps - 2]
+	end
+	local posePath = string.match(line, "^[^|]+|pose|([^|]+)|")
+	if posePath then
+		local steps = string.split(posePath, "/")
+		return steps[#steps]
+	end
+	return nil
+end
+
+-- The joints whose content differs between two lists of a clip's digest lines, by name.
+function Digest.changedJoints(before: { string }, after: { string }): { string }
+	local balance: { [string]: number } = {}
+	for _, line in before do
+		balance[line] = (balance[line] or 0) + 1
+	end
+	for _, line in after do
+		balance[line] = (balance[line] or 0) - 1
+	end
+	local joints: { [string]: boolean } = {}
+	for line, left in balance do
+		if left ~= 0 then
+			local joint = jointOf(line)
+			if joint then
+				joints[joint] = true
+			end
+		end
+	end
+	local list = {}
+	for joint in joints do
+		table.insert(list, joint)
+	end
+	table.sort(list)
+	return list
+end
+
 -- The fingerprint, as 64 hexadecimal characters.
 function Digest.of(sequence: Instance): string
 	return Codec.toHex(Sha256.digest(buffer.fromstring(table.concat(Digest.lines(sequence), "\n"))))

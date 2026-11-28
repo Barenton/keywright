@@ -234,7 +234,8 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					joints = everyJoint,
 					parent = workspace,
 				})
-				table.insert(sampleTimes, math.round(at * 10000) / 10000)
+				-- Fine enough that samples over even a short stretch keep distinct times.
+				table.insert(sampleTimes, math.round(at * 1e6) / 1e6)
 				for name, tracked in Pose.track(scan, sample.transforms, CFrame.new(), followed) do
 					table.insert(paths[name], tracked.position)
 					lowest[name] = lowest[name] or {}
