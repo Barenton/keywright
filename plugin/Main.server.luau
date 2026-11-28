@@ -309,15 +309,41 @@ local function describeLive(state: Live.Status): string
 	end
 	return table.concat(parts, " ")
 end
+-- Where the live view plays: in the panel unless the person chose beside the rig.
+local liveBeside = false
+local function startLive()
+	view.setLive(true, "Live view: starting.")
+	view.setLiveShown(true, liveBeside)
+	Live.start(registry.models, function(state: Live.Status)
+		local text = describeLive(state)
+		view.setLive(true, if liveBeside then text else string.gsub(text, " beside its rig", ""))
+	end, if liveBeside then nil else view.liveViewport)
+end
 view.live.MouseButton1Click:Connect(function()
 	if Live.running() then
 		Live.stop()
-		view.setLive(false, "Watch the clip an agent is working on, playing beside the rig.")
+		view.setLiveShown(false, liveBeside)
+		view.setLive(false, "Watch the clip an agent is working on, as it changes.")
 	else
-		view.setLive(true, "Live view: starting.")
-		Live.start(registry.models, function(state: Live.Status)
-			view.setLive(true, describeLive(state))
-		end)
+		startLive()
+	end
+end)
+view.liveSide.MouseButton1Click:Connect(function()
+	Live.view("side")
+end)
+view.liveFront.MouseButton1Click:Connect(function()
+	Live.view("front")
+end)
+view.liveThreeQuarter.MouseButton1Click:Connect(function()
+	Live.view("three_quarter")
+end)
+view.liveBeside.MouseButton1Click:Connect(function()
+	liveBeside = not liveBeside
+	if Live.running() then
+		Live.stop()
+		startLive()
+	else
+		view.setLiveShown(false, liveBeside)
 	end
 end)
 

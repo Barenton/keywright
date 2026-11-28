@@ -1,7 +1,8 @@
 --!strict
--- The live view: a visible copy of a rig beside it in the viewport, playing the working copy
--- an agent changed most recently, on a loop, and reloading it whenever it changes, so that
--- a person can watch the agent's work from any camera angle as it happens.
+-- The live view: a copy of a rig playing the working copy an agent changed most recently,
+-- on a loop, and reloading it whenever it changes, so that a person can watch the agent's
+-- work as it happens. It is shown in the panel, in a ViewportFrame with a camera of its
+-- own that the person turns and zooms, or beside the rig in the place itself.
 --
 -- It is played as previews are, on a copy of the rig made for it, by the engine's own
 -- animation system, stepped every frame through the copy's own Animator. The rig itself is
@@ -37,8 +38,26 @@ export type Status = {
 	problem: string?,
 }
 
+-- The views the camera can be set to: its turn about the vertical and its tilt, in degrees.
+-- A rig faces along its own negative Z, so its right side is seen from positive X.
+Live.VIEWS = {
+	side = { yaw = 90, pitch = 5 },
+	front = { yaw = 0, pitch = 5 },
+	three_quarter = { yaw = 35, pitch = 15 },
+}
+
 type State = {
 	stopped: boolean,
+	-- In the panel: the ViewportFrame, the world inside it and its camera, and how the
+	-- camera is turned. Nil when shown beside the rig.
+	viewport: ViewportFrame?,
+	world: WorldModel?,
+	camera: Camera?,
+	yaw: number,
+	pitch: number,
+	distance: number,
+	inputs: { RBXScriptConnection },
+	detector: UIDragDetector?,
 	report: (Status) -> (),
 	models: { [string]: Model },
 	clone: Model?,
@@ -85,6 +104,19 @@ local function removeClone(live: State)
 	end
 end
 
+-- Puts the panel's camera where its turn, tilt and distance say, looking at the copy's
+-- middle.
+local function aim(live: State)
+	local camera, clone = live.camera, live.clone
+	if not camera or not clone then
+		return
+	end
+	local middle = clone:GetBoundingBox().Position
+	-- A positive tilt raises the camera above the copy's middle, looking down at it.
+	local turn = CFrame.Angles(0, math.rad(live.yaw), 0) * CFrame.Angles(math.rad(live.pitch), 0, 0)
+	camera.CFrame = CFrame.lookAt(middle + turn:VectorToWorldSpace(Vector3.new(0, 0, -live.distance)), middle)
+end
+
 -- A copy of the rig, beside it, visible but impossible to select, hit or save.
 local function makeClone(live: State, model: Model): boolean
 	local copy = model:Clone()
@@ -102,9 +134,19 @@ local function makeClone(live: State, model: Model): boolean
 	local animator = Instance.new("Animator")
 	animator.Parent = humanoid
 	Preview.show(copy)
-	copy:PivotTo(model:GetPivot() * CFrame.new(Live.OFFSET, 0, 0))
-	copy.Parent = workspace
-	live.clone = copy
+	if live.world then
+		-- In the panel: at the middle of its own small world, the camera framing it.
+		copy:PivotTo(CFrame.new())
+		copy.Parent = live.world
+		live.clone = copy
+		local size = copy:GetExtentsSize()
+		live.distance = math.max(size.X, size.Y, size.Z) * 1.6
+		aim(live)
+	else
+		copy:PivotTo(model:GetPivot() * CFrame.new(Live.OFFSET, 0, 0))
+		copy.Parent = workspace
+		live.clone = copy
+	end
 	live.animator = animator
 	return true
 end
@@ -173,8 +215,57 @@ local function watch(live: State)
 	end
 end
 
+-- Lets the person turn the panel's camera by dragging and zoom it with the wheel. The drag
+-- is a UIDragDetector, which follows a drag past the panel's edge and always sees it end;
+-- set not to move the viewport (CustomOffset), it only reports where the pointer is.
+local function steer(live: State, viewport: ViewportFrame)
+	local detector = Instance.new("UIDragDetector")
+	detector.DragStyle = Enum.UIDragDetectorDragStyle.TranslatePlane
+	detector.ResponseStyle = Enum.UIDragDetectorResponseStyle.CustomOffset
+	detector.Parent = viewport
+	live.detector = detector
+	local last = Vector2.zero
+	table.insert(
+		live.inputs,
+		detector.DragStart:Connect(function(position: Vector2)
+			last = position
+		end)
+	)
+	table.insert(
+		live.inputs,
+		detector.DragContinue:Connect(function(position: Vector2)
+			local moved = position - last
+			last = position
+			live.yaw -= moved.X * 0.5
+			live.pitch = math.clamp(live.pitch + moved.Y * 0.5, -80, 80)
+			aim(live)
+		end)
+	)
+	-- The wheel is no drag: it zooms through the viewport's own input.
+	table.insert(
+		live.inputs,
+		viewport.InputChanged:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.MouseWheel then
+				live.distance = math.clamp(live.distance * (1 - input.Position.Z * 0.1), 2, 200)
+				aim(live)
+			end
+		end)
+	)
+end
+
+-- Sets the panel's camera to one of Live.VIEWS.
+function Live.view(name: string)
+	local live = current
+	local set = (Live.VIEWS :: any)[name]
+	if live and set then
+		live.yaw, live.pitch = set.yaw, set.pitch
+		aim(live)
+	end
+end
+
 -- Starts the view. `models` gives each rig by its id; `report` is told what is playing.
-function Live.start(models: { [string]: Model }, report: (Status) -> ())
+-- With `viewport`, the copy plays inside it, in the panel; without, beside the rig.
+function Live.start(models: { [string]: Model }, report: (Status) -> (), viewport: ViewportFrame?)
 	if current then
 		return
 	end
@@ -186,7 +277,22 @@ function Live.start(models: { [string]: Model }, report: (Status) -> ())
 		steps = 0,
 		stepTotal = 0,
 		reloading = false,
+		viewport = viewport,
+		yaw = Live.VIEWS.side.yaw,
+		pitch = Live.VIEWS.side.pitch,
+		distance = 10,
+		inputs = {},
 	}
+	if viewport then
+		local world = Instance.new("WorldModel")
+		world.Parent = viewport
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 40
+		camera.Parent = viewport
+		viewport.CurrentCamera = camera
+		live.world, live.camera = world, camera
+		steer(live, viewport)
+	end
 	current = live
 	live.heartbeat = RunService.Heartbeat:Connect(function(delta: number)
 		local handle = live.handle
@@ -217,7 +323,20 @@ function Live.stop()
 	if live.heartbeat then
 		live.heartbeat:Disconnect()
 	end
+	for _, input in live.inputs do
+		input:Disconnect()
+	end
 	removeClone(live)
+	for _, made in { live.world, live.camera, live.detector } :: { Instance? } do
+		if made then
+			pcall(function()
+				(made :: Instance):Destroy()
+			end)
+		end
+	end
+	if live.viewport then
+		(live.viewport :: any).CurrentCamera = nil
+	end
 end
 
 return Live

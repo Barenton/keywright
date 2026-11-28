@@ -6,7 +6,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **New**
 
-- **Live view:** the Keywright panel's **Show the live view** puts a copy of the rig beside it in the viewport, playing the clip an agent opened or changed most recently, on a loop, and reloading it moments after every change, so you can watch the agent work from any angle. The copy is never saved with the place and goes when the view is hidden. Measured in Studio: a reload takes about 8 ms and a frame 0.02 ms.
+- **Live view:** the Keywright panel's **Show the live view** plays the clip an agent opened or changed most recently, on a loop, reloading it moments after every change, so you can watch the agent work. It plays inside the panel, with a camera of its own: drag to turn it, scroll to zoom, or pick Side, Front or Three-quarter; or, with **Beside the rig**, on a copy of the rig in the place. Nothing of it is saved with the place. Measured in Studio, on rigs with `AnimationConstraint` joints too: a reload takes about 9 ms and a frame 0.02 ms.
 
 ## [0.9.0] - 2026-11-28
 

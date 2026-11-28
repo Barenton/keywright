@@ -21,6 +21,15 @@ export type View = {
 	live: TextButton,
 	-- Whether the live view is on, and the line saying what it shows.
 	setLive: (on: boolean, text: string) -> (),
+	-- Where the live view plays in the panel, and its view buttons.
+	liveViewport: ViewportFrame,
+	liveSide: TextButton,
+	liveFront: TextButton,
+	liveThreeQuarter: TextButton,
+	-- Switches between the panel and beside the rig.
+	liveBeside: TextButton,
+	-- Shows the live view's viewport and buttons, or hides them; and which place it plays in.
+	setLiveShown: (shown: boolean, beside: boolean) -> (),
 	approve: TextButton,
 	reject: TextButton,
 	setAccess: (on: boolean) -> (),
@@ -411,10 +420,52 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	local liveText = text(2, liveRow, SMALL_TEXT_SIZE)
 	liveText.Size = UDim2.fromOffset(STATUS_WIDTH, 0)
 	flexible(liveText)
-	say(liveText, "Watch the clip an agent is working on, playing beside the rig.")
+	say(liveText, "Watch the clip an agent is working on, as it changes.")
 	painted(function()
 		liveText.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
+	-- The live view itself, in the panel: drag to turn it, scroll to zoom.
+	local liveViewport = Instance.new("ViewportFrame")
+	liveViewport.LayoutOrder = 41
+	liveViewport.Size = UDim2.new(1, 0, 0, 300)
+	liveViewport.Visible = false
+	liveViewport.BorderSizePixel = 0
+	liveViewport.Ambient = Color3.fromRGB(170, 170, 170)
+	liveViewport.LightColor = Color3.fromRGB(255, 255, 255)
+	liveViewport.LightDirection = Vector3.new(-1, -2, -1)
+	rounded(liveViewport, UDim.new(0, 6))
+	widest(liveViewport, TEXT_WIDTH)
+	painted(function()
+		liveViewport.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
+	end)
+	liveViewport.Parent = frame
+	-- The wheel zooms the live view, so the panel doesn't scroll while the pointer is on it.
+	table.insert(
+		selections,
+		liveViewport.MouseEnter:Connect(function()
+			frame.ScrollingEnabled = false
+		end)
+	)
+	table.insert(
+		selections,
+		liveViewport.MouseLeave:Connect(function()
+			frame.ScrollingEnabled = true
+		end)
+	)
+	local liveViews = group(42)
+	liveViews.Visible = false
+	widest(liveViews, TEXT_WIDTH)
+	row(liveViews, 6)
+	local function small(words: string, order: number): TextButton
+		local item = button(words, order, liveViews)
+		item.Size = UDim2.fromOffset(110, BUTTON_HEIGHT)
+		return item
+	end
+	local liveSide = small("Side", 1)
+	local liveFront = small("Front", 2)
+	local liveThreeQuarter = small("Three-quarter", 3)
+	local liveBeside = small("Beside the rig", 4)
+	liveBeside.Size = UDim2.fromOffset(140, BUTTON_HEIGHT)
 
 	-- Anything else to know about pairing, or about remembering access for this place.
 	local note = text(50)
@@ -440,6 +491,23 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	view = {
 		toggle = toggle,
 		live = liveButton,
+		liveViewport = liveViewport,
+		liveSide = liveSide,
+		liveFront = liveFront,
+		liveThreeQuarter = liveThreeQuarter,
+		liveBeside = liveBeside,
+		setLiveShown = function(shown: boolean, beside: boolean)
+			liveViewport.Visible = shown and not beside
+			if not liveViewport.Visible then
+				-- Hidden under the pointer, it never hears the pointer leave.
+				frame.ScrollingEnabled = true
+			end
+			liveViews.Visible = shown
+			for _, item in { liveSide, liveFront, liveThreeQuarter } do
+				item.Visible = not beside
+			end
+			liveBeside.Text = if beside then "Show in the panel" else "Beside the rig"
+		end,
 		setLive = function(on: boolean, words: string)
 			liveButton.Text = if on then "Hide the live view" else "Show the live view"
 			say(liveText, words)
