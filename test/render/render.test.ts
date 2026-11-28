@@ -537,3 +537,21 @@ test("a comparison at the other clip's own times labels its row with them", () =
 	assert.ok(paired.dark > 0, "at its own times, the bottom row carries them");
 	assert.match(paired.layout, /times it was sampled at/);
 });
+
+test("a strip of a rig that travels far centres each column on it, at one scale", () => {
+	const pose = (z: number, y = 0) => [box("UpperTorso", [0, y, z], [2, 2, 1]), box("Head", [0, y + 1.6, z], [1.2, 1.2, 1.2])];
+	const rest = pose(0);
+	const near = renderStrip([pose(0), pose(-1)], ["right"], 128, rest);
+	assert.equal(near.followed, false, "a step or two keeps one framing");
+	const far = renderStrip([pose(0), pose(-15), pose(-30, 2)], ["right"], 128, rest);
+	assert.equal(far.followed, true);
+	const image = decode(far.png);
+	// Every column holds its rig, drawn large, not a speck at one side.
+	for (let column = 0; column < 3; column += 1) {
+		let lit = 0;
+		for (let y = 0; y < 128; y += 1) for (let x = column * 128 + 2; x < column * 128 + 126; x += 1) if (!isBackground(image.at(x, y))) lit += 1;
+		assert.ok(lit > 600, `column ${column}: ${lit} pixels`);
+	}
+	const said = renderResult({ render: true, times: [0, 1, 2], views: ["right"] }, { frames: [{ time: 0 }, { time: 1 }, { time: 2 }], pose: { frames: [pose(0), pose(-15), pose(-30)], rest } });
+	assert.match((said.payload as { render: { layout: string } }).render.layout, /centred on it/);
+});

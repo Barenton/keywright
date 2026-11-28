@@ -112,7 +112,8 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 				return { payload: rest, image: both.png.toString("base64") };
 			}
 			const strip = renderStrip(frames, rows, each, resting, times);
-			rest.render = { status: "ok", layout: "one column for each time in order, labelled with the time in seconds, one row for each view", views: rows, frames: frames.length, width: strip.width, height: strip.height, legend, style };
+			const travel = strip.followed ? "; the rig travels far across the floor, so each column is centred on it, all at one scale and floor height" : "";
+			rest.render = { status: "ok", layout: `one column for each time in order, labelled with the time in seconds, one row for each view${travel}`, views: rows, frames: frames.length, width: strip.width, height: strip.height, legend, style };
 			return { payload: rest, image: strip.png.toString("base64") };
 		}
 		const tile = Math.min(size, Math.floor(MAX_WIDTH / views.length));

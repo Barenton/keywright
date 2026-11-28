@@ -297,7 +297,7 @@ export const MAX_STRIP_VIEWS = 2;
  * given, and one row for each view. Every tile has the same framing, so a part that does
  * not move is in the same place in every column.
  */
-export function renderStrip(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], labels?: string[]): { png: Buffer; width: number; height: number } {
+export function renderStrip(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], labels?: string[]): Drawn {
 	if (frames.length < 2 || frames.length > MAX_FRAMES) throw new Error("a filmstrip has from two to eight frames");
 	if (views.length === 0 || views.length > MAX_STRIP_VIEWS) throw new Error("a filmstrip is drawn from one or two views");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * frames.length > MAX_WIDTH) {
@@ -335,9 +335,43 @@ export function framing(all: Box[], rest: PosePart[] | undefined, tight: boolean
 export const LABEL: Colour = [40, 40, 40];
 
 /** `labels` holds a row of labels for each row of cells, or none for a row. */
-function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, tight: boolean, labels?: Array<string[] | undefined>): { png: Buffer; width: number; height: number } {
+/**
+ * For poses spread across the floor, as a run or a leap travels: each pose's own centre
+ * across the floor, at the height of the rest pose's middle, and one scale that fits the
+ * largest single pose. Undefined when the poses stay near one place, where one framing
+ * for all shows the travel itself.
+ */
+export function following(poses: Box[][], rest: PosePart[] | undefined, tile: number): { centres: Vec[]; pixelsPerStud: number } | undefined {
+	if (poses.length < 2) return undefined;
+	const base = extentOf(rest && rest.length > 0 ? boxesOf(rest) : poses.flat());
+	const centres = poses.map((boxes): Vec => {
+		const own = extentOf(boxes).centre;
+		return [own[0], base.centre[1], own[2]];
+	});
+	const away = Math.max(...centres.map((centre) => Math.hypot(centre[0] - base.centre[0], centre[2] - base.centre[2])));
+	if (away <= base.reach) return undefined;
+	let reach = base.reach;
+	poses.forEach((boxes, index) => {
+		reach = Math.max(reach, extentOf(boxes, centres[index] as Vec).reach);
+	});
+	return { centres, pixelsPerStud: (tile / 2 - tile * 0.06) / Math.max(reach * 1.05, 0.5) };
+}
+
+/** A picture, and whether its columns were each centred on their own pose (see following). */
+export interface Drawn {
+	png: Buffer;
+	width: number;
+	height: number;
+	followed?: boolean;
+}
+
+function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, tight: boolean, labels?: Array<string[] | undefined>): Drawn {
 	const drawn = cells.map((row) => row.map((cell) => boxesOf(cell.parts)));
-	const { centre, pixelsPerStud } = framing(drawn.flat(2), rest, tight, tile);
+	let { centre, pixelsPerStud } = framing(drawn.flat(2), rest, tight, tile);
+	// A strip of a clip that travels far: each column on its own pose, one scale for all.
+	// The first row decides, so that a comparison's two clips are framed alike.
+	const follow = tight ? following(drawn[0] as Box[][], rest, tile) : undefined;
+	if (follow) pixelsPerStud = follow.pixelsPerStud;
 
 	const rows = cells.length;
 	const columns = (cells[0] as Cell[]).length;
@@ -346,7 +380,8 @@ function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, 
 	const image = new Uint8Array(width * height * 3);
 	for (let row = 0; row < rows; row += 1) {
 		for (let column = 0; column < columns; column += 1) {
-			const picture = drawView((drawn[row] as Box[][])[column] as Box[], ((cells[row] as Cell[])[column] as Cell).view, tile, centre, pixelsPerStud);
+			const at = follow ? (follow.centres[column] as Vec) : centre;
+			const picture = drawView((drawn[row] as Box[][])[column] as Box[], ((cells[row] as Cell[])[column] as Cell).view, tile, at, pixelsPerStud);
 			for (let y = 0; y < tile; y += 1) {
 				const start = ((row * tile + y) * width + column * tile) * 3;
 				image.set(picture.pixels.subarray(y * tile * 3, (y + 1) * tile * 3), start);
@@ -365,14 +400,14 @@ function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, 
 	// What is sent on is held to the same rules as any other image the relay passes.
 	const checked = inspectPng(png);
 	if (checked.width !== width || checked.height !== height) throw new Error("the picture did not encode correctly");
-	return { png, width, height };
+	return { png, width, height, followed: follow !== undefined };
 }
 
 /**
  * Draws two clips at the same moments, one above the other: the first along the top row,
  * the second along the bottom, a column for each moment, all from one direction.
  */
-export function renderComparison(first: PosePart[][], second: PosePart[][], view: ViewName, tile: number, rest?: PosePart[], labels?: string[], otherLabels?: string[]): { png: Buffer; width: number; height: number } {
+export function renderComparison(first: PosePart[][], second: PosePart[][], view: ViewName, tile: number, rest?: PosePart[], labels?: string[], otherLabels?: string[]): Drawn {
 	if (first.length < 2 || first.length > MAX_FRAMES || second.length !== first.length) throw new Error("a comparison has from two to eight frames of each clip");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * first.length > MAX_WIDTH) {
 		throw new Error("the picture size is outside the limits");
