@@ -88,6 +88,22 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			end
 			samples = params.samples
 		end
+		-- With samples, the stretch of the clip to follow: the whole of it by default.
+		local sampleFrom: number?, sampleTo: number? = nil, nil
+		if params.sample_from ~= nil or params.sample_to ~= nil then
+			if not samples then
+				Errors.throw("INVALID_ARGUMENT", "sample_from and sample_to go with samples.")
+			end
+			for _, value in { params.sample_from, params.sample_to } do
+				if value ~= nil and not usableTime(value) then
+					Errors.throw(
+						"INVALID_ARGUMENT",
+						`sample_from and sample_to must be from 0 to {Edit.MAX_TIME} seconds.`
+					)
+				end
+			end
+			sampleFrom, sampleTo = params.sample_from, params.sample_to
+		end
 		local time = if times then times[1] elseif samples then 0 else params.time
 		if not usableTime(time) then
 			Errors.throw("INVALID_ARGUMENT", `time must be from 0 to {Edit.MAX_TIME} seconds.`)
@@ -193,6 +209,14 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			for _, name in followed do
 				paths[name] = {}
 			end
+			local from = sampleFrom or 0
+			local to = math.min(sampleTo or duration, duration)
+			if from >= to then
+				Errors.throw(
+					"INVALID_ARGUMENT",
+					`sample_from must be before sample_to, and before the clip's end at {math.round(duration * 1000) / 1000} seconds.`
+				)
+			end
 			local firstPose: { any }? = nil
 			for index = 0, samples - 1 do
 				if Clips.revisionOf(working) ~= revision then
@@ -202,7 +226,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 						"Preview it again."
 					)
 				end
-				local at = duration * index / (samples - 1)
+				local at = from + (to - from) * index / (samples - 1)
 				local sample = Preview.run({
 					model = model,
 					sequence = working.instance,

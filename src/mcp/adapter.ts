@@ -543,8 +543,16 @@ export function createAdapter(options: AdapterOptions): McpServer {
 					.max(48)
 					.optional()
 					.describe(
-						"In place of time or times: follow parts over the whole clip, at this many moments evenly spread. The parts are those in track, or the hands, feet, head and hips. The result has motion: for each part, how far it travels (path) and ends from where it began (net); how low its lowest point comes (lowest, measured as validate_animation does) and when (lowest_time); its top speed and when; when it starts and stops moving; holds, the stretches in between where it stands still; the largest change of speed from one moment to the next and when; and bow, how far its path strays from a straight line. Parts that all start and stop together move as one block; a large speed jump is a corner in the motion; no bow is a straight line. With render, the picture shows each part's path over the rig, a dot at every sample, beside a chart of each part's speed across the clip.",
+						"In place of time or times: follow parts over the whole clip (or from sample_from to sample_to), at this many moments evenly spread. The parts are those in track, or the hands, feet, head and hips. The result has motion: for each part, how far it travels (path) and ends from where it began (net); how low its lowest point comes (lowest, measured as validate_animation does) and when (lowest_time); its top speed and when; when it starts and stops moving; holds, the stretches in between where it stands still; the largest change of speed from one moment to the next and when; and bow, how far its path strays from a straight line. Parts that all start and stop together move as one block; a large speed jump is a corner in the motion; no bow is a straight line. With render, the picture shows each part's path over the rig, a dot at every sample, beside a chart of each part's speed across the clip.",
 					),
+				sample_from: z
+					.number()
+					.finite()
+					.min(0)
+					.max(300)
+					.optional()
+					.describe("With samples: where to start following, in seconds. Default 0. Over a short stretch the samples come close together: 48 over 1.6 seconds is one every frame, which finds a one-frame jump where a pin or place_on_floor begins or ends."),
+				sample_to: z.number().finite().min(0).max(300).optional().describe("With samples: where to stop following, in seconds. Default the clip's end."),
 				render: z.boolean().optional().describe("Include a schematic picture of the pose, drawn from the sampled joint positions."),
 				views: z
 					.array(z.enum(VIEWS))

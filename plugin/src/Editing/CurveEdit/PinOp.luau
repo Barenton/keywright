@@ -68,6 +68,9 @@ Ops.pin = {
 		if operation.travel ~= "match" then
 			needVector(where, operation.travel, "travel", 100)
 		end
+		if operation.fresh ~= nil and type(operation.fresh) ~= "boolean" then
+			refuse(where, "fresh must be true or false.")
+		end
 		if operation.fit_hips ~= nil and type(operation.fit_hips) ~= "boolean" then
 			refuse(where, "fit_hips must be true or false.")
 		end
@@ -147,6 +150,32 @@ Ops.pin = {
 		local lastFrame = math.floor(last * rate + FRAME_SLACK)
 		if lastFrame < firstFrame then
 			refuse(where, "the range holds no whole frame; Studio shows a curve clip only at whole frames.")
+		end
+
+		-- With fresh, the limb's rotation keys over everything this pin writes, its blends
+		-- included, are removed first: keys an earlier pin or blend left there are not taken
+		-- for the limb's own motion, which is then what runs across the range from the keys
+		-- either side of it. `at` inside the range reads that motion too.
+		if operation.fresh then
+			local mine = { [chain[1]] = true, [chain[2]] = true, [chain[3]] = true }
+			local cleared = 0
+			for _, track in Store.tracks(clip) do
+				if mine[track.joint] and string.match(track.channel, "^rotation%.") then
+					local keys = Store.keys(track.curve)
+					local kept = {}
+					for _, key in keys do
+						if key.time >= first - Store.TIME_TOLERANCE and key.time <= last + Store.TIME_TOLERANCE then
+							cleared += 1
+						else
+							table.insert(kept, key)
+						end
+					end
+					if #kept ~= #keys then
+						Store.setKeys(track.curve, kept)
+					end
+				end
+			end
+			count(changed, "keys_cleared", cleared)
 		end
 
 		-- Everything is worked out from the clip as it is, before anything is written.

@@ -56,6 +56,10 @@ export const bodyOperations = [
 			.optional()
 			.describe("full (default) holds the part's position and rotation, as a foot flat on the ground. position holds only where the ankle or wrist is, and the foot or hand keeps its own animated turn."),
 		pole: vec3.optional().describe("A point the knee or elbow is to point toward, in the same space as position (so also against relative_to when given)."),
+		fresh: z
+			.boolean()
+			.optional()
+			.describe("First remove the limb's rotation keys over everything this pin writes, its blends included, so keys an earlier pin or blend left there are not taken for the limb's own motion: for pinning a stance again after the motion around it changed. The limb's motion across the range, and at `at` inside it, is then what runs between the keys either side. Keys set on purpose inside the range go too: key the limb outside it, or give position. The result counts keys_cleared."),
 		blend_in: z.number().finite().min(0).max(2).optional().describe("Seconds before time_from over which the limb eases from its own motion into the hold. While easing in or out, the part travels straight from where its own motion has it to where it is held, turning evenly between the two. Default 0."),
 		blend_out: z.number().finite().min(0).max(2).optional().describe("Seconds after time_to over which it eases back out. Default 0."),
 	}),

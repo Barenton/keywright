@@ -517,4 +517,50 @@ case("a pin with a toe or heel pivot rolls the foot over that point", function()
 	)
 end)
 
+case("fresh clears what an earlier pin left in the range, so at reads the motion around it", function()
+	-- A knee bent hard at one frame only, as a stray key an earlier pin leaves.
+	local function withStray()
+		local clip = blank()
+		realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, 0, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, 0, 0 } },
+			{ type = "set_key", joint = "LeftLowerLeg", time = 0, rotation = { 0, 0, 0 } },
+			{ type = "set_key", joint = "LeftLowerLeg", time = 0.5, rotation = { -90, 0, 0 } },
+			{ type = "set_key", joint = "LeftLowerLeg", time = 1, rotation = { 0, 0, 0 } },
+		})
+		return clip
+	end
+	local plain = withStray()
+	local standing = placedAt(plain, 0).LeftFoot.Position.Y
+	check("the stray key lifts the foot at 0.5", placedAt(plain, 0.5).LeftFoot.Position.Y > standing + 0.5)
+	realRun(plain, { { type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, at = 0.5 } })
+	check(
+		"without fresh, the foot is held up where the stray key put it",
+		placedAt(plain, 0.5).LeftFoot.Position.Y > standing + 0.5
+	)
+
+	local clip = withStray()
+	local changed = realRun(
+		clip,
+		{ { type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, at = 0.5, fresh = true, blend_in = 0.1 } }
+	)
+	check("the keys in the range and its blend were cleared", (changed.keys_cleared or 0) >= 1, changed.keys_cleared)
+	local held = placedAt(clip, 0.5).LeftFoot.Position.Y
+	check(
+		"with fresh, the foot is held where the motion around the range has it",
+		math.abs(held - standing) < 0.01,
+		held - standing
+	)
+	local bent = 0
+	for _, key in keysOf(clip, "LeftLowerLeg", "rotation.x") do
+		bent = math.max(bent, math.abs(key.value))
+	end
+	check("the stray bend is gone: the knee stays near straight", bent < math.rad(10), math.deg(bent))
+	check("frames outside the range and blend keep their keys", placedAt(clip, 0).LeftFoot.Position.Y == standing)
+	check(
+		"fresh must be true or false",
+		refusal(withStray(), { { type = "pin", part = "LeftFoot", time_from = 0, time_to = 1, fresh = "yes" } }) ~= nil
+	)
+end)
+
 finish()
