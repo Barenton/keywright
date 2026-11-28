@@ -98,7 +98,7 @@ Add an R15 rig to your place, for example from **Rig Builder** on the **Avatar**
 
 > Using Keywright, make a 1-second looping walk cycle for the rig in my place and save it as "Walk".
 
-Open the saved clip in the Animation Editor to watch it. To watch the agent work as it goes, turn on **Show the live view** in the Keywright panel: it plays the clip as it changes, shows whether the agent is still at work or has saved it, and lets you pause, scrub and send the agent notes about a moment. The [guide](docs/guide.md) has tips, and explains what the agent can do.
+Open the saved clip in the Animation Editor to watch it. To watch the agent work as it goes, open the **Live view** in the Keywright panel: it plays the clip as it changes, shows whether the agent is still at work or has saved it, and lets you pause, scrub and send the agent notes about a moment. The [guide](docs/guide.md) has tips, and explains what the agent can do.
 
 ### The Keywright skill
 
@@ -172,3 +172,5 @@ Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) co
 ## License
 
 [MIT](LICENSE)
+
+The panel's icons are from [Lucide](https://lucide.dev), under the [ISC licence](https://lucide.dev/license).

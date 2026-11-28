@@ -29,9 +29,6 @@ Live.POLL = 0.25
 -- The panel's floor: lines this many studs apart, out to this far from the rig either way.
 Live.GRID_SPACING = 2
 Live.GRID_REACH = 40
--- How long the last pose of a clip that doesn't loop is held before it plays again, in
--- seconds: without it, a landing seems to snap back to the start.
-Live.END_HOLD = 1.2
 -- How long the parts an edit changed stay lit, in seconds, and in what colour.
 Live.FLASH_SECONDS = 1.5
 Live.FLASH_COLOR = Color3.fromRGB(255, 170, 40)
@@ -86,11 +83,12 @@ type State = {
 	report: (Status) -> (),
 	-- Told where the playhead is every frame: its time and the clip's length.
 	onFrame: ((time: number, duration: number) -> ())?,
-	-- Playback the person controls: paused, the speed, and, for a clip that doesn't loop,
-	-- until when its last pose is held.
+	-- Playback the person controls: paused, the speed, and whether it loops or plays once
+	-- and stops on its last frame (ended, until played again).
 	paused: boolean,
 	speed: number,
-	holdUntil: number?,
+	looping: boolean,
+	ended: boolean,
 	loops: boolean,
 	-- The parts an edit changed, lit for a moment: each part with its own colour, and when
 	-- the light started. The copy's own colours, kept so that they can be put back.
@@ -389,11 +387,16 @@ local function reload(live: State, working: Clips.Working)
 	end
 	live.handle = handle
 	local track: any = handle.track
-	-- Every clip plays again and again here; one that doesn't loop holds its last pose for a
-	-- moment first (see the heartbeat).
+	-- The engine loops the track; the heartbeat stops it at the end unless the person asked
+	-- for it to loop. A new revision of a clip that had finished plays once more from the
+	-- start, so that each change is seen.
 	track.Looped = true
 	live.loops = (working.instance :: any).Loop == true
-	live.holdUntil = nil
+	if live.ended and changedRevision then
+		at = 0
+		live.ended = false
+		live.paused = false
+	end
 	track.TimePosition = if handle.duration > 0 then math.min(at, handle.duration - 1e-3) else 0
 	track:AdjustSpeed(live.speed)
 	-- Paused, the new revision shows at the same moment.
@@ -420,16 +423,29 @@ function Live.setPaused(paused: boolean)
 	local live = current
 	if live then
 		live.paused = paused
-		live.holdUntil = nil
 		local handle = live.handle
-		if not paused and not live.loops and handle and handle.track and handle.duration > 0 then
+		if not paused and handle and handle.track and handle.duration > 0 then
+			-- Played again from the end, it starts over.
 			local track: any = handle.track
-			if track.TimePosition >= handle.duration - 0.01 then
+			if live.ended or track.TimePosition >= handle.duration - 0.01 then
 				track.TimePosition = 0
 				Sampler.engine().step(handle.animator, 0)
 			end
 		end
+		live.ended = false
 	end
+end
+
+-- Loops, or plays once and stops on the last frame.
+function Live.setLooping(looping: boolean)
+	local live = current
+	if live then
+		live.looping = looping
+	end
+end
+
+function Live.looping(): boolean
+	return current ~= nil and (current :: State).looping
 end
 
 function Live.paused(): boolean
@@ -460,7 +476,7 @@ function Live.seek(time: number)
 		return
 	end
 	live.paused = true
-	live.holdUntil = nil
+	live.ended = false
 	local track: any = handle.track
 	track.TimePosition = math.clamp(time, 0, math.max(handle.duration - 1e-3, 0))
 	Sampler.engine().step(handle.animator, 0)
@@ -564,7 +580,8 @@ function Live.start(
 	models: { [string]: Model },
 	report: (Status) -> (),
 	viewport: ViewportFrame?,
-	onFrame: ((time: number, duration: number) -> ())?
+	onFrame: ((time: number, duration: number) -> ())?,
+	looping: boolean?
 )
 	if current then
 		return
@@ -586,6 +603,8 @@ function Live.start(
 		onFrame = onFrame,
 		paused = false,
 		speed = 1,
+		looping = looping or false,
+		ended = false,
 		loops = true,
 		colours = {},
 	}
@@ -610,22 +629,16 @@ function Live.start(
 		local started = os.clock()
 		local track: any = handle.track
 		if not live.paused then
-			local now = os.clock()
-			if live.holdUntil then
-				-- Holding the last pose of a clip that doesn't loop, then from the start.
-				if now >= live.holdUntil then
-					live.holdUntil = nil
-					track.TimePosition = 0
-					Sampler.engine().step(handle.animator, 0)
-				end
-			elseif
-				not live.loops
+			if
+				not live.looping
 				and handle.duration > 0
 				and track.TimePosition + delta * live.speed >= handle.duration
 			then
+				-- Played once: it stops on its last frame.
 				track.TimePosition = handle.duration - 1e-3
 				Sampler.engine().step(handle.animator, 0)
-				live.holdUntil = now + Live.END_HOLD
+				live.paused = true
+				live.ended = true
 			else
 				Sampler.engine().step(handle.animator, delta)
 			end

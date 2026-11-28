@@ -11,32 +11,39 @@
 -- width that still reads as lines. Its colours are Studio's own, and follow Studio when
 -- the theme is changed.
 
+local Icons = require("./Icons")
+
 local Panel = {}
 
 export type Tone = "off" | "busy" | "ready" | "problem"
 
 export type View = {
 	toggle: TextButton,
-	-- Shows or hides the live view.
+	-- Shows or hides the live view, and the line under its title.
 	live: TextButton,
-	-- Whether the live view is on, and the line saying what it shows.
 	setLive: (on: boolean, text: string) -> (),
-	-- Where the live view plays in the panel, and its view buttons.
+	-- Where the live view plays in the panel, and its set camera views.
 	liveViewport: ViewportFrame,
 	liveSide: TextButton,
 	liveFront: TextButton,
 	liveThreeQuarter: TextButton,
+	-- Marks the set view chosen, or none once the person turns the view by hand.
+	setLiveCamera: (name: string?) -> (),
 	-- Switches between the panel and beside the rig.
 	liveBeside: TextButton,
-	-- Shows the live view's viewport and buttons, or hides them; and which place it plays in.
+	-- Shows the live view's parts, or hides them; and which place it plays in.
 	setLiveShown: (shown: boolean, beside: boolean) -> (),
-	-- Whether the agent is at work on the clip playing, has left a draft, or saved it.
-	setLiveAgent: (state: string, words: string) -> (),
+	-- Whether the agent is at work on the clip playing, has left a draft, or saved it: the
+	-- state, a short title and a line on what it means.
+	setLiveAgent: (state: string, title: string, detail: string) -> (),
 	-- The line about the last edit; fresh while it has only just happened.
 	setLiveEdit: (words: string, fresh: boolean) -> (),
-	-- Playback: pause or play, the speeds, where the playhead is, the clip's keys.
+	-- Playback: pause or play, the speed, where the playhead is, the clip's keys.
 	livePause: TextButton,
-	liveSpeeds: { [number]: TextButton },
+	-- Plays once and stops, or loops while on.
+	liveLoop: TextButton,
+	setLiveLooping: (on: boolean) -> (),
+	liveSpeed: TextButton,
 	setLivePaused: (paused: boolean) -> (),
 	setLiveSpeed: (speed: number) -> (),
 	setLiveClock: (words: string, share: number) -> (),
@@ -67,6 +74,8 @@ local TEXT_SIZE = 15
 local SMALL_TEXT_SIZE = 13
 -- Lines longer than this are hard to read, so text stops here on a wide panel.
 local TEXT_WIDTH = 560
+-- The live view's player is not held to a line's width: on a big panel it uses the room.
+local PLAYER_WIDTH = 1400
 local BUTTON_HEIGHT = 30
 -- The narrowest each part of a row is before it grows into the room left: below the sum
 -- of them, the row's parts go one above the other, each then as wide as the panel.
@@ -207,6 +216,16 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		limit.Parent = item
 	end
 
+	-- Lets a line of text in a row grow into all the room the row has, past a line's width,
+	-- so that what follows it in the row sits at the row's right edge.
+	local function unbounded(item: GuiObject)
+		for _, limit in item:GetChildren() do
+			if limit:IsA("UISizeConstraint") then
+				limit:Destroy()
+			end
+		end
+	end
+
 	local function group(order: number, parent: Instance?): Frame
 		local item = Instance.new("Frame")
 		item.Size = UDim2.fromScale(1, 0)
@@ -287,6 +306,10 @@ function Panel.new(widget: DockWidgetPluginGui): View
 				modifier
 			)
 			edge.Color = color(if isMain then fill else Enum.StudioStyleGuideColor.ButtonBorder, modifier)
+			local icon = item:FindFirstChild("Icon")
+			if icon and icon:IsA("ImageLabel") then
+				icon.ImageColor3 = item.TextColor3
+			end
 		end
 		local function become(next: Enum.StudioStyleGuideModifier)
 			modifier = next
@@ -313,6 +336,36 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	local function restyle(item: TextButton, main: boolean)
 		mains[item] = main
 		buttonPainters[item]()
+	end
+
+	-- Shows an icon on a button, as a square button, or its words while the icon has no
+	-- image; `wide` is the button's width with words.
+	local function iconize(item: TextButton, name: string, words: string, wide: number)
+		local image = Icons.image(name)
+		local icon = item:FindFirstChild("Icon") :: ImageLabel?
+		if image then
+			if not icon then
+				local made = Instance.new("ImageLabel")
+				made.Name = "Icon"
+				made.Size = UDim2.fromOffset(18, 18)
+				made.AnchorPoint = Vector2.new(0.5, 0.5)
+				made.Position = UDim2.fromScale(0.5, 0.5)
+				made.BackgroundTransparency = 1
+				made.ScaleType = Enum.ScaleType.Fit
+				made.Parent = item
+				icon = made
+			end
+			(icon :: ImageLabel).Image = image;
+			(icon :: ImageLabel).ImageColor3 = item.TextColor3
+			item.Text = ""
+			item.Size = UDim2.fromOffset(BUTTON_HEIGHT + 6, BUTTON_HEIGHT)
+		else
+			if icon then
+				icon:Destroy()
+			end
+			item.Text = words
+			item.Size = UDim2.fromOffset(wide, BUTTON_HEIGHT)
+		end
 	end
 
 	-- A proposal waiting to be decided, at the top: what is asked, and the two answers
@@ -346,8 +399,9 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	-- The connection's state: a coloured dot and a line saying what it is, beside the
 	-- switch for agent access on a wide panel, above it on a narrow one.
 	local header = group(30)
-	-- Held to the width of the text, so that the switch stays near the words beside it.
-	widest(header, TEXT_WIDTH)
+	-- As wide as the live view's player, so that their right edges line up; the status
+	-- takes the room and the switch keeps its width at the right.
+	widest(header, PLAYER_WIDTH)
 	row(header, GAP)
 	local statusRow = group(1, header)
 	statusRow.Size = UDim2.fromOffset(STATUS_WIDTH, 0)
@@ -375,7 +429,6 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	painted(paintDot)
 	local toggle = button("Turn on agent access", 2, header, true)
 	toggle.Size = UDim2.fromOffset(TOGGLE_WIDTH, BUTTON_HEIGHT)
-	flexible(toggle)
 
 	-- Pairing: the code, and the command that registers it, each in a box it can be selected
 	-- and copied from. Plugins cannot write to the clipboard, so a click selects the whole
@@ -428,24 +481,38 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		copyHint.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
 
-	-- The live view: a switch, and a line saying what it shows.
-	local liveRow = group(40)
-	widest(liveRow, TEXT_WIDTH)
-	row(liveRow, GAP)
-	local liveButton = button("Show the live view", 1, liveRow)
-	liveButton.Size = UDim2.fromOffset(TOGGLE_WIDTH, BUTTON_HEIGHT)
-	local liveText = text(2, liveRow, SMALL_TEXT_SIZE)
-	liveText.Size = UDim2.fromOffset(STATUS_WIDTH, 0)
-	flexible(liveText)
-	say(liveText, "Watch the clip an agent is working on, as it changes.")
+	-- The live view, laid out like a video player: a header with its switches, a line on
+	-- whether the agent is done, the view with its camera choices over it, the bar and the
+	-- controls under it, and a note to the agent. Everything stays within the width of the
+	-- text and wraps on a narrow panel; the view is as tall as the panel leaves room for.
+	local liveHeader = group(40)
+	widest(liveHeader, PLAYER_WIDTH)
+	row(liveHeader, 6)
+	local liveTitle = text(1, liveHeader)
+	liveTitle.Size = UDim2.fromOffset(70, 0)
+	liveTitle.FontFace = STRONG
+	flexible(liveTitle)
+	unbounded(liveTitle)
+	say(liveTitle, "Live view")
+	local liveButton = button("Show", 2, liveHeader, true)
+	iconize(liveButton, "show", "Show", 64)
+	local liveBeside = button("Beside the rig", 3, liveHeader)
+	iconize(liveBeside, "beside", "Beside the rig", 112)
+	liveBeside.Visible = false
+	local liveText = text(41, nil, SMALL_TEXT_SIZE)
 	painted(function()
 		liveText.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
-	-- Whether the agent is still at work on what plays: a dot and a line. A draft is not the
-	-- final version, so a first rough pass is not taken for the result.
-	local agentRow = group(41)
-	agentRow.Visible = false
-	widest(agentRow, TEXT_WIDTH)
+	say(liveText, "Watch the clip an agent is working on, as it changes.")
+
+	-- Whether the agent is done with what plays: a dot that pulses while it works, a short
+	-- title, and a line saying what that means. A draft is not the final version, so a first
+	-- rough pass is not taken for the result.
+	local agentBlock = group(42)
+	agentBlock.Visible = false
+	widest(agentBlock, TEXT_WIDTH)
+	list(agentBlock, 2)
+	local agentRow = group(1, agentBlock)
 	local agentDot = Instance.new("Frame")
 	agentDot.Size = UDim2.fromOffset(10, 10)
 	agentDot.AnchorPoint = Vector2.new(0, 0.5)
@@ -453,10 +520,13 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	agentDot.BorderSizePixel = 0
 	rounded(agentDot, UDim.new(0.5, 0))
 	agentDot.Parent = agentRow
-	local agentText = text(1, agentRow)
-	agentText.Position = UDim2.fromOffset(18, 0)
-	agentText.Size = UDim2.new(1, -18, 0, 0)
-	agentText.FontFace = STRONG
+	local agentTitle = text(1, agentRow)
+	agentTitle.Position = UDim2.fromOffset(18, 0)
+	agentTitle.Size = UDim2.new(1, -18, 0, 0)
+	agentTitle.FontFace = STRONG
+	local agentDetail = text(2, agentBlock, SMALL_TEXT_SIZE)
+	local editText = text(3, agentBlock, SMALL_TEXT_SIZE)
+	local editFresh = false
 	local agentState = "idle"
 	local function paintAgent()
 		agentDot.BackgroundColor3 = if agentState == "saved"
@@ -465,6 +535,9 @@ function Panel.new(widget: DockWidgetPluginGui): View
 				Enum.StudioStyleGuideColor.WarningText
 			)
 			else color(Enum.StudioStyleGuideColor.DimmedText)
+		agentDetail.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+		editText.TextColor3 =
+			color(if editFresh then Enum.StudioStyleGuideColor.MainText else Enum.StudioStyleGuideColor.DimmedText)
 	end
 	painted(paintAgent)
 	-- While the agent works, the dot pulses.
@@ -473,30 +546,60 @@ function Panel.new(widget: DockWidgetPluginGui): View
 			then 0.55 - 0.45 * math.cos(os.clock() * math.pi * 2.4)
 			else 0
 	end)
-	-- What the last edit did.
-	local editText = text(42, nil, SMALL_TEXT_SIZE)
-	local editFresh = false
-	painted(function()
-		editText.TextColor3 =
-			color(if editFresh then Enum.StudioStyleGuideColor.MainText else Enum.StudioStyleGuideColor.DimmedText)
-	end)
-	-- The live view itself, in the panel: drag to turn it, scroll to zoom.
+
+	-- The player: the view, the bar under it and the controls, held close together.
+	local player = group(43)
+	player.Visible = false
+	widest(player, PLAYER_WIDTH)
+	list(player, 6)
 	local liveViewport = Instance.new("ViewportFrame")
-	liveViewport.LayoutOrder = 43
-	liveViewport.Size = UDim2.new(1, 0, 0, 300)
-	liveViewport.Visible = false
+	liveViewport.LayoutOrder = 1
+	liveViewport.Size = UDim2.new(1, 0, 0, 240)
 	-- Takes the input over it, the wheel included, instead of passing it to the panel.
 	liveViewport.Active = true
 	liveViewport.BorderSizePixel = 0
 	liveViewport.Ambient = Color3.fromRGB(170, 170, 170)
 	liveViewport.LightColor = Color3.fromRGB(255, 255, 255)
 	liveViewport.LightDirection = Vector3.new(-1, -2, -1)
+	liveViewport.ClipsDescendants = true
 	rounded(liveViewport, UDim.new(0, 6))
-	widest(liveViewport, TEXT_WIDTH)
+	local viewportEdge = edged(liveViewport)
 	painted(function()
 		liveViewport.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
+		viewportEdge.Color = color(Enum.StudioStyleGuideColor.Border)
 	end)
-	liveViewport.Parent = frame
+	liveViewport.Parent = player
+	-- As tall as the panel has room for once everything else is in it, so that a big panel
+	-- is filled without scrolling; no taller than three quarters of its width, and never so
+	-- short that the rig can't be made out.
+	--
+	-- Worked out once a frame, after the sizes it reads have settled, and changed only by
+	-- 8 pixels or more: the panel's scroll bar coming or going changes the width by a few
+	-- pixels, and the height following it each time would bring the bar back and forth
+	-- without end.
+	local sizingDue = false
+	local function sizeNow()
+		sizingDue = false
+		if not liveViewport.Visible or not liveViewport.Parent then
+			return
+		end
+		local width = liveViewport.AbsoluteSize.X
+		local others = layout.AbsoluteContentSize.Y - liveViewport.AbsoluteSize.Y
+		local room = frame.AbsoluteSize.Y - 2 * MARGIN - others - 4
+		local height = math.round(math.clamp(math.min(width * 0.75, room), 170, 1000))
+		if math.abs(liveViewport.Size.Y.Offset - height) >= 8 then
+			liveViewport.Size = UDim2.new(1, 0, 0, height)
+		end
+	end
+	local function sizeViewport()
+		if not sizingDue then
+			sizingDue = true
+			task.defer(sizeNow)
+		end
+	end
+	table.insert(selections, liveViewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(sizeViewport))
+	table.insert(selections, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(sizeViewport))
+	table.insert(selections, layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(sizeViewport))
 	-- The wheel zooms the live view, so the panel doesn't scroll while the pointer is on it.
 	table.insert(
 		selections,
@@ -510,53 +613,134 @@ function Panel.new(widget: DockWidgetPluginGui): View
 			frame.ScrollingEnabled = true
 		end)
 	)
-	-- Playback: pause or play, how fast, and the time.
-	local playback = group(44)
-	playback.Visible = false
-	widest(playback, TEXT_WIDTH)
-	row(playback, 6)
-	local livePause = button("Pause", 1, playback)
-	livePause.Size = UDim2.fromOffset(80, BUTTON_HEIGHT)
-	local liveSpeeds: { [number]: TextButton } = {}
-	for index, speed in { 0.25, 0.5, 1 } do
-		local item = button(`{speed}×`, 1 + index, playback)
-		item.Size = UDim2.fromOffset(60, BUTTON_HEIGHT)
-		liveSpeeds[speed] = item
+	-- Over the view, in its corners: how to turn it, and the camera's set views. Dark and
+	-- translucent, so they read over the rig and the floor in either theme.
+	local OVERLAY = Color3.fromRGB(20, 20, 24)
+	local hint = Instance.new("TextLabel")
+	hint.AnchorPoint = Vector2.new(0, 1)
+	hint.Position = UDim2.new(0, 8, 1, -8)
+	hint.Size = UDim2.fromOffset(0, 22)
+	hint.AutomaticSize = Enum.AutomaticSize.X
+	hint.BackgroundColor3 = OVERLAY
+	hint.BackgroundTransparency = 0.45
+	hint.TextColor3 = Color3.fromRGB(235, 235, 240)
+	hint.FontFace = BODY
+	hint.TextSize = 12
+	hint.Text = "Drag to turn · Scroll to zoom"
+	pad(hint, 3, 8)
+	rounded(hint, UDim.new(0, 11))
+	hint.Parent = liveViewport
+	local cameras = Instance.new("Frame")
+	cameras.AnchorPoint = Vector2.new(1, 1)
+	cameras.Position = UDim2.new(1, -8, 1, -8)
+	cameras.Size = UDim2.fromOffset(0, 22)
+	cameras.AutomaticSize = Enum.AutomaticSize.X
+	cameras.BackgroundColor3 = OVERLAY
+	cameras.BackgroundTransparency = 0.45
+	rounded(cameras, UDim.new(0, 11))
+	local cameraList = Instance.new("UIListLayout")
+	cameraList.FillDirection = Enum.FillDirection.Horizontal
+	cameraList.SortOrder = Enum.SortOrder.LayoutOrder
+	cameraList.Parent = cameras
+	cameras.Parent = liveViewport
+	local cameraButtons: { [string]: TextButton } = {}
+	local function camera(name: string, words: string, order: number): TextButton
+		local item = Instance.new("TextButton")
+		item.LayoutOrder = order
+		item.Size = UDim2.fromOffset(0, 22)
+		item.AutomaticSize = Enum.AutomaticSize.X
+		item.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		item.BackgroundTransparency = 1
+		item.AutoButtonColor = false
+		item.TextColor3 = Color3.fromRGB(235, 235, 240)
+		item.FontFace = BODY
+		item.TextSize = 12
+		item.Text = words
+		pad(item, 0, 9)
+		rounded(item, UDim.new(0, 11))
+		item.MouseEnter:Connect(function()
+			if item.BackgroundTransparency > 0.7 then
+				item.BackgroundTransparency = 0.85
+			end
+		end)
+		item.MouseLeave:Connect(function()
+			if item.BackgroundTransparency > 0.7 then
+				item.BackgroundTransparency = 1
+			end
+		end)
+		item.Parent = cameras
+		cameraButtons[name] = item
+		return item
 	end
-	local clockText = text(9, playback, SMALL_TEXT_SIZE)
-	clockText.Size = UDim2.fromOffset(150, 0)
-	flexible(clockText)
+	local liveSide = camera("side", "Side", 1)
+	local liveFront = camera("front", "Front", 2)
+	local liveThreeQuarter = camera("three_quarter", "¾", 3)
+	local function chooseCamera(name: string?)
+		for key, item in cameraButtons do
+			local chosen = key == name
+			item.BackgroundTransparency = if chosen then 0.72 else 1
+			item.FontFace = if chosen then STRONG else BODY
+		end
+	end
+	-- Turning the view by hand leaves the set views.
+	table.insert(
+		selections,
+		liveViewport.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				chooseCamera(nil)
+			end
+		end)
+	)
+	-- The hint gives way on a narrow view, where it would run into the camera choices.
+	local function placeOverlays()
+		hint.Visible = liveViewport.AbsoluteSize.X >= cameras.AbsoluteSize.X + 210
+	end
+	table.insert(selections, liveViewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeOverlays))
+
 	-- The bar: the clip's length, a tick at each key, and the playhead. Press or drag on it
 	-- to stop at a moment.
 	local scrub = Instance.new("Frame")
-	scrub.LayoutOrder = 45
-	scrub.Size = UDim2.new(1, 0, 0, 22)
-	scrub.Visible = false
+	scrub.LayoutOrder = 2
+	scrub.Size = UDim2.new(1, 0, 0, 14)
 	scrub.Active = true
 	scrub.BorderSizePixel = 0
-	rounded(scrub, UDim.new(0, 4))
-	widest(scrub, TEXT_WIDTH)
+	rounded(scrub, UDim.new(0, 7))
 	local scrubEdge = edged(scrub)
+	local played = Instance.new("Frame")
+	played.Size = UDim2.fromScale(0, 1)
+	played.BorderSizePixel = 0
+	rounded(played, UDim.new(0, 7))
+	played.Parent = scrub
 	local ticks = Instance.new("Frame")
 	ticks.Size = UDim2.fromScale(1, 1)
 	ticks.BackgroundTransparency = 1
 	ticks.Parent = scrub
 	local head = Instance.new("Frame")
-	head.Size = UDim2.new(0, 3, 1, 0)
-	head.AnchorPoint = Vector2.new(0.5, 0)
+	head.Size = UDim2.fromOffset(12, 12)
+	head.AnchorPoint = Vector2.new(0.5, 0.5)
+	head.Position = UDim2.fromScale(0, 0.5)
 	head.BorderSizePixel = 0
+	rounded(head, UDim.new(0.5, 0))
+	local headEdge = edged(head)
+	headEdge.Thickness = 2
 	head.Parent = scrub
-	painted(function()
-		scrub.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
-		scrubEdge.Color = color(Enum.StudioStyleGuideColor.InputFieldBorder)
-		head.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DialogMainButton)
+	local function paintTicks()
 		for _, tick in ticks:GetChildren() do
 			if tick:IsA("Frame") then
 				tick.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 			end
 		end
+	end
+	painted(function()
+		scrub.BackgroundColor3 = color(Enum.StudioStyleGuideColor.InputFieldBackground)
+		scrubEdge.Color = color(Enum.StudioStyleGuideColor.InputFieldBorder)
+		played.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DialogMainButton)
+		played.BackgroundTransparency = 0.55
+		head.BackgroundColor3 = color(Enum.StudioStyleGuideColor.MainBackground)
+		headEdge.Color = color(Enum.StudioStyleGuideColor.DialogMainButton)
+		paintTicks()
 	end)
-	scrub.Parent = frame
+	scrub.Parent = player
 	-- A drag detector follows a drag past the bar's ends and always sees it end; set not to
 	-- move the bar, it only reports where the pointer is.
 	local scrubbing = Instance.new("UIDragDetector")
@@ -564,22 +748,47 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	scrubbing.ResponseStyle = Enum.UIDragDetectorResponseStyle.CustomOffset
 	scrubbing.Parent = scrub
 	local scrubHandler: ((share: number) -> ())? = nil
+	-- The handle's middle runs from one handle's half-width inside each end to the other, so
+	-- that it never hangs over the bar's ends.
+	local HANDLE = 12
 	local function scrubTo(position: Vector2)
-		local width = scrub.AbsoluteSize.X
+		local width = scrub.AbsoluteSize.X - HANDLE
 		if scrubHandler and width > 0 then
-			(scrubHandler :: any)(math.clamp((position.X - scrub.AbsolutePosition.X) / width, 0, 1))
+			(scrubHandler :: any)(math.clamp((position.X - scrub.AbsolutePosition.X - HANDLE / 2) / width, 0, 1))
 		end
 	end
 	table.insert(selections, scrubbing.DragStart:Connect(scrubTo))
 	table.insert(selections, scrubbing.DragContinue:Connect(scrubTo))
+
+	-- The controls: play or pause, the time, and the speed, which a press steps through.
+	local controls = group(3, player)
+	row(controls, 6)
+	local livePause = button("Pause", 1, controls)
+	iconize(livePause, "pause", "Pause", 64)
+	local liveLoop = button("Loop", 2, controls)
+	iconize(liveLoop, "loop", "Loop", 56)
+	local clockText = text(3, controls, SMALL_TEXT_SIZE)
+	clockText.Size = UDim2.fromOffset(70, 0)
+	flexible(clockText)
+	unbounded(clockText)
+	painted(function()
+		clockText.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+	end)
+	local shownPaused: boolean? = nil
+	local liveSpeed = button("1×", 4, controls)
+	liveSpeed.Size = UDim2.fromOffset(48, BUTTON_HEIGHT)
+
 	-- A note to the agent about the moment showing.
-	local noteRow = group(46)
-	noteRow.Visible = false
-	widest(noteRow, TEXT_WIDTH)
-	row(noteRow, 6)
+	local noteBlock = group(44)
+	noteBlock.Visible = false
+	widest(noteBlock, PLAYER_WIDTH)
+	list(noteBlock, 4)
+	local noteRow = group(1, noteBlock)
+	-- The button is as tall as the box, which grows as a note runs onto more lines.
+	row(noteRow, 6).ItemLineAlignment = Enum.ItemLineAlignment.Stretch
 	local noteBox = Instance.new("TextBox")
 	noteBox.LayoutOrder = 1
-	noteBox.Size = UDim2.fromOffset(STATUS_WIDTH, BUTTON_HEIGHT)
+	noteBox.Size = UDim2.fromOffset(160, BUTTON_HEIGHT)
 	noteBox.AutomaticSize = Enum.AutomaticSize.Y
 	noteBox.FontFace = BODY
 	noteBox.TextSize = SMALL_TEXT_SIZE
@@ -587,8 +796,8 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	noteBox.TextXAlignment = Enum.TextXAlignment.Left
 	noteBox.ClearTextOnFocus = false
 	noteBox.Text = ""
-	noteBox.PlaceholderText = "A note for the agent about this moment"
-	pad(noteBox, 6, 8)
+	noteBox.PlaceholderText = "Note to the agent"
+	pad(noteBox, 7, 8)
 	rounded(noteBox, UDim.new(0, 4))
 	flexible(noteBox)
 	local noteEdge = edged(noteBox)
@@ -599,27 +808,12 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		noteEdge.Color = color(Enum.StudioStyleGuideColor.InputFieldBorder)
 	end)
 	noteBox.Parent = noteRow
-	local liveSend = button("Send to the agent", 2, noteRow)
-	liveSend.Size = UDim2.fromOffset(150, BUTTON_HEIGHT)
-	local noteOutcome = text(3, noteRow, SMALL_TEXT_SIZE)
+	local liveSend = button("Send", 2, noteRow)
+	iconize(liveSend, "send", "Send", 72)
+	local noteOutcome = text(2, noteBlock, SMALL_TEXT_SIZE)
 	painted(function()
 		noteOutcome.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
-
-	local liveViews = group(48)
-	liveViews.Visible = false
-	widest(liveViews, TEXT_WIDTH)
-	row(liveViews, 6)
-	local function small(words: string, order: number): TextButton
-		local item = button(words, order, liveViews)
-		item.Size = UDim2.fromOffset(110, BUTTON_HEIGHT)
-		return item
-	end
-	local liveSide = small("Side", 1)
-	local liveFront = small("Front", 2)
-	local liveThreeQuarter = small("Three-quarter", 3)
-	local liveBeside = small("Beside the rig", 4)
-	liveBeside.Size = UDim2.fromOffset(140, BUTTON_HEIGHT)
 
 	-- Anything else to know about pairing, or about remembering access for this place.
 	local note = text(50)
@@ -651,47 +845,68 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		liveThreeQuarter = liveThreeQuarter,
 		liveBeside = liveBeside,
 		setLiveShown = function(shown: boolean, beside: boolean)
-			agentRow.Visible = shown
-			editText.Visible = shown and editText.Text ~= ""
-			playback.Visible = shown
-			scrub.Visible = shown
-			noteRow.Visible = shown
+			agentBlock.Visible = shown
+			player.Visible = shown
+			noteBlock.Visible = shown
+			liveBeside.Visible = shown
 			liveViewport.Visible = shown and not beside
 			if not liveViewport.Visible then
 				-- Hidden under the pointer, it never hears the pointer leave.
 				frame.ScrollingEnabled = true
 			end
-			liveViews.Visible = shown
-			for _, item in { liveSide, liveFront, liveThreeQuarter } do
-				item.Visible = not beside
+			if beside then
+				iconize(liveBeside, "panel", "In the panel", 112)
+			else
+				iconize(liveBeside, "beside", "Beside the rig", 112)
 			end
-			liveBeside.Text = if beside then "Show in the panel" else "Beside the rig"
+			if shown then
+				task.defer(sizeViewport)
+				task.defer(placeOverlays)
+			end
 		end,
-		setLiveAgent = function(state: string, words: string)
+		setLiveCamera = function(name: string?)
+			chooseCamera(name)
+		end,
+		setLiveAgent = function(state: string, title: string, detail: string)
 			agentState = state
-			say(agentText, words)
+			say(agentTitle, title)
+			say(agentDetail, detail)
 			paintAgent()
 		end,
 		setLiveEdit = function(words: string, fresh: boolean)
 			editFresh = fresh
 			say(editText, words)
 			editText.FontFace = if fresh then STRONG else BODY
-			editText.TextColor3 =
-				color(if fresh then Enum.StudioStyleGuideColor.MainText else Enum.StudioStyleGuideColor.DimmedText)
+			paintAgent()
 		end,
 		livePause = livePause,
-		liveSpeeds = liveSpeeds,
+		liveLoop = liveLoop,
+		liveSpeed = liveSpeed,
+		setLiveLooping = function(on: boolean)
+			restyle(liveLoop, on)
+		end,
 		setLivePaused = function(paused: boolean)
-			livePause.Text = if paused then "Play" else "Pause"
+			-- Told every frame; drawn again only when it changes.
+			if paused == shownPaused then
+				return
+			end
+			shownPaused = paused
+			if paused then
+				iconize(livePause, "play", "Play", 64)
+			else
+				iconize(livePause, "pause", "Pause", 64)
+			end
 		end,
 		setLiveSpeed = function(speed: number)
-			for value, item in liveSpeeds do
-				restyle(item, value == speed)
-			end
+			liveSpeed.Text = `{speed}×`
+			restyle(liveSpeed, speed ~= 1)
 		end,
 		setLiveClock = function(words: string, share: number)
 			say(clockText, words)
-			head.Position = UDim2.fromScale(math.clamp(share, 0, 1), 0)
+			local at = math.clamp(share, 0, 1)
+			local inset = HANDLE / 2 - HANDLE * at
+			head.Position = UDim2.new(at, inset, 0.5, 0)
+			played.Size = UDim2.new(at, inset + HANDLE / 2, 1, 0)
 		end,
 		setLiveTimeline = function(duration: number, keyTimes: { number })
 			ticks:ClearAllChildren()
@@ -702,12 +917,15 @@ function Panel.new(widget: DockWidgetPluginGui): View
 			end
 			for _, time in keyTimes do
 				local tick = Instance.new("Frame")
-				tick.Size = UDim2.new(0, 1, 0.45, 0)
-				tick.Position = UDim2.fromScale(math.clamp(time / duration, 0, 1), 0.55)
+				tick.Size = UDim2.new(0, 2, 0, 4)
+				tick.AnchorPoint = Vector2.new(0.5, 0.5)
+				local at = math.clamp(time / duration, 0, 1)
+				tick.Position = UDim2.new(at, HANDLE / 2 - HANDLE * at, 0.5, 0)
 				tick.BorderSizePixel = 0
-				tick.BackgroundColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+				rounded(tick, UDim.new(0.5, 0))
 				tick.Parent = ticks
 			end
+			paintTicks()
 		end,
 		onLiveScrub = function(handler: (share: number) -> ())
 			scrubHandler = handler
@@ -718,7 +936,12 @@ function Panel.new(widget: DockWidgetPluginGui): View
 			say(noteOutcome, words)
 		end,
 		setLive = function(on: boolean, words: string)
-			liveButton.Text = if on then "Hide the live view" else "Show the live view"
+			if on then
+				iconize(liveButton, "hide", "Hide", 64)
+			else
+				iconize(liveButton, "show", "Show", 64)
+			end
+			restyle(liveButton, not on)
 			say(liveText, words)
 		end,
 		approve = approve,

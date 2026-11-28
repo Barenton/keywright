@@ -23,25 +23,41 @@ end
 
 -- The agent's state.
 local now = 1000
-local clip = { revision = 3, touchedAt = now - 5, changedAt = now - 30 }
-local state, words = LiveText.agentState(clip, now, true)
-check("an agent that asked about the clip moments ago is at work on it", state == "working", state)
-check("and the person is told it isn't final", string.find(words, "not the final version", 1, true) ~= nil, words)
-state = LiveText.agentState({ revision = 3, touchedAt = now - 60, changedAt = now - 60 }, now, true)
-check("a clip left alone for a while is a draft", state == "draft", state)
-state, words = LiveText.agentState(
+local state, title, detail = LiveText.agentState({ revision = 3, touchedAt = now - 5, changedAt = now - 30 }, now, true)
+check(
+	"an agent that asked about the clip moments ago is at work on it",
+	state == "working" and title == "Agent working",
+	state
+)
+check("and the person is told it isn't final", string.find(detail, "isn't the final version", 1, true) ~= nil, detail)
+state, title, detail = LiveText.agentState({ revision = 3, touchedAt = now - 60, changedAt = now - 60 }, now, true)
+check("a clip left alone for a while is a draft", state == "draft" and title == "Draft", state)
+check("not saved yet", string.find(detail, "Not saved yet", 1, true) ~= nil, detail)
+state, title, detail = LiveText.agentState(
 	{ revision = 3, touchedAt = now - 1, changedAt = now - 1, savedRevision = 3, savedAs = "Wave" },
 	now,
 	true
 )
-check("the saved revision is saved", state == "saved", state)
-check("under its name", string.find(words, '"Wave"', 1, true) ~= nil, words)
-state = LiveText.agentState(
+check("the saved revision is saved", state == "saved" and title == "Saved", state)
+check("under its name", string.find(detail, '"Wave"', 1, true) ~= nil, detail)
+state, title, detail = LiveText.agentState(
 	{ revision = 4, touchedAt = now - 1, changedAt = now - 1, savedRevision = 3, savedAs = "Wave" },
 	now,
 	true
 )
 check("an edit after saving is work again", state == "working", state)
+check("saying what was saved last", string.find(detail, '"Wave" at r3', 1, true) ~= nil, detail)
+state, title, detail = LiveText.agentState(
+	{ revision = 5, touchedAt = now - 60, changedAt = now - 60, savedRevision = 3, savedAs = "Wave" },
+	now,
+	true
+)
+check("changed since saving and left: a draft", state == "draft", state)
+check(
+	"that says its latest changes aren't saved",
+	string.find(detail, 'Changed since it was saved as "Wave" at r3', 1, true) ~= nil,
+	detail
+)
 state = LiveText.agentState({ revision = 3, touchedAt = now - 1, changedAt = now - 1 }, now, false)
 check("with no agent connected, a recent change is not called work", state == "idle", state)
 

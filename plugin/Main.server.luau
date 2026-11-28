@@ -305,18 +305,11 @@ end
 -- The live view: what it shows, in a line on the panel.
 local function describeLive(state: Live.Status): string
 	if state.problem then
-		return `Live view: {state.problem}.`
+		return `The live view stopped: {state.problem}.`
 	elseif not state.clip then
-		return "Live view: waiting for an agent to open or change a clip."
+		return "Waiting for an agent to open or change a clip."
 	end
-	local parts = { `Playing "{state.clip}" ({state.revision}) beside its rig.` }
-	if state.reloadMs then
-		table.insert(parts, `Reloaded in {math.round(state.reloadMs)} ms.`)
-	end
-	if state.stepMs then
-		table.insert(parts, `{string.format("%.2f", state.stepMs)} ms a frame.`)
-	end
-	return table.concat(parts, " ")
+	return ""
 end
 -- Where the live view plays: in the panel unless the person chose beside the rig.
 local liveBeside = false
@@ -324,6 +317,8 @@ local liveBeside = false
 local liveClipId: string? = nil
 local liveTimeline = ""
 local liveSpeed = 1
+-- Whether the live view loops; it plays once otherwise. Kept while the view is off.
+local liveLooping = false
 -- Whether the agent is still at work on what plays, and what its last edit did: checked a
 -- few times a second while the live view is on.
 local liveWatching = 0
@@ -341,8 +336,8 @@ local function watchAgent()
 			end
 		end
 		if working then
-			local state, words = LiveText.agentState(working, os.clock(), connectionState == "ready")
-			view.setLiveAgent(state, words)
+			local state, title, detail = LiveText.agentState(working, os.clock(), connectionState == "ready")
+			view.setLiveAgent(state, `{title} · {working.instance.Name} · {Clips.revisionOf(working)}`, detail)
 			local edited = working.lastEdit
 			if edited then
 				view.setLiveEdit(LiveText.editLine(edited, os.clock()), os.clock() - edited.at < 3)
@@ -350,24 +345,24 @@ local function watchAgent()
 				view.setLiveEdit("", false)
 			end
 		else
-			view.setLiveAgent("idle", "Nothing is playing yet.")
+			view.setLiveAgent("idle", "Nothing playing yet", "The live view plays the clip an agent opens or changes.")
 			view.setLiveEdit("", false)
 		end
 		task.wait(0.25)
 	end
 end
 local function startLive()
-	view.setLive(true, "Live view: starting.")
+	view.setLive(true, "Starting.")
 	view.setLiveShown(true, liveBeside)
 	liveSpeed = 1
 	view.setLivePaused(false)
 	view.setLiveSpeed(1)
+	view.setLiveLooping(liveLooping)
 	Live.start(
 		registry.models,
 		function(state: Live.Status)
 			liveClipId = state.clipId
-			local text = describeLive(state)
-			view.setLive(true, if liveBeside then text else string.gsub(text, " beside its rig", ""))
+			view.setLive(true, describeLive(state))
 			-- The bar's ticks, drawn again only when the clip or its keys changed.
 			if state.duration and state.keyTimes then
 				local timeline = `{state.clipId}|{state.revision}|{state.duration}`
@@ -379,11 +374,14 @@ local function startLive()
 		end,
 		if liveBeside then nil else view.liveViewport,
 		function(time: number, duration: number)
+			-- It stops by itself at the end of a clip played once.
+			view.setLivePaused(Live.paused())
 			view.setLiveClock(
 				LiveText.clock(time, duration, liveSpeed, Live.paused()),
 				if duration > 0 then time / duration else 0
 			)
-		end
+		end,
+		liveLooping
 	)
 	task.spawn(watchAgent)
 end
@@ -391,13 +389,17 @@ view.livePause.MouseButton1Click:Connect(function()
 	Live.setPaused(not Live.paused())
 	view.setLivePaused(Live.paused())
 end)
-for speed, item in view.liveSpeeds do
-	item.MouseButton1Click:Connect(function()
-		liveSpeed = speed
-		Live.setSpeed(speed)
-		view.setLiveSpeed(speed)
-	end)
-end
+view.liveLoop.MouseButton1Click:Connect(function()
+	liveLooping = not liveLooping
+	Live.setLooping(liveLooping)
+	view.setLiveLooping(liveLooping)
+end)
+-- One button steps through the speeds: full, half, a quarter, and back.
+view.liveSpeed.MouseButton1Click:Connect(function()
+	liveSpeed = if liveSpeed == 1 then 0.5 elseif liveSpeed == 0.5 then 0.25 else 1
+	Live.setSpeed(liveSpeed)
+	view.setLiveSpeed(liveSpeed)
+end)
 view.onLiveScrub(function(share: number)
 	local _, duration = Live.position()
 	if duration then
@@ -444,12 +446,15 @@ view.live.MouseButton1Click:Connect(function()
 end)
 view.liveSide.MouseButton1Click:Connect(function()
 	Live.view("side")
+	view.setLiveCamera("side")
 end)
 view.liveFront.MouseButton1Click:Connect(function()
 	Live.view("front")
+	view.setLiveCamera("front")
 end)
 view.liveThreeQuarter.MouseButton1Click:Connect(function()
 	Live.view("three_quarter")
+	view.setLiveCamera("three_quarter")
 end)
 view.liveBeside.MouseButton1Click:Connect(function()
 	liveBeside = not liveBeside

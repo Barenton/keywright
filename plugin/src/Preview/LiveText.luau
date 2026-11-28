@@ -21,22 +21,31 @@ export type Clip = {
 	savedAs: string?,
 }
 
--- Whether the agent is still at work on the clip, has left it as a draft, or saved what is
--- showing; with the words to say so. `connected` is whether the plugin is connected to
--- the broker at all.
-function LiveText.agentState(clip: Clip, now: number, connected: boolean): (AgentState, string)
+-- Whether the agent is still at work on the clip, has left a draft, or saved what is
+-- showing; with a short title and a line on what that means. `connected` is whether the
+-- plugin is connected to the broker at all.
+function LiveText.agentState(clip: Clip, now: number, connected: boolean): (AgentState, string, string)
+	local savedBefore = if clip.savedAs and clip.savedRevision then `"{clip.savedAs}" at r{clip.savedRevision}` else nil
 	if clip.savedRevision == clip.revision then
-		return "saved", `Saved as "{clip.savedAs or "?"}". This is the version the agent handed over.`
+		return "saved", "Saved", `Saved as "{clip.savedAs or "?"}". This is the version the agent handed over.`
 	end
 	local active = math.max(clip.touchedAt, clip.changedAt)
 	if connected and active > 0 and now - active < LiveText.WORKING_SECONDS then
-		return "working", "The agent is working on this clip. It may change again: not the final version."
+		return "working",
+			"Agent working",
+			if savedBefore
+				then `It may still change, so this isn't the final version. Last saved as {savedBefore}.`
+				else "It may still change, so this isn't the final version."
 	end
 	if not connected then
-		return "idle", "No agent is connected. This is a draft: it has not been saved."
+		return "idle", "No agent connected", "This version isn't saved."
+	end
+	if savedBefore then
+		return "draft", "Draft", `Changed since it was saved as {savedBefore}: the latest changes aren't saved.`
 	end
 	return "draft",
-		"Draft: not saved yet. The agent may still be thinking, or waiting for you; it isn't the final version until it's saved."
+		"Draft",
+		"Not saved yet. The agent may still be thinking, or waiting for you, so this isn't the final version."
 end
 
 local NAMES: { [string]: string } = {

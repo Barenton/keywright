@@ -30,13 +30,13 @@ To see the result, select the rig, open the **Animation Editor**, and load the s
 
 ## Watching the agent work
 
-In the Keywright panel, **Show the live view** plays the clip the agent opened or changed most recently, on a loop, and reloads it moments after every change.
+In the Keywright panel, the **Live view**'s eye button shows the clip the agent opened or changed most recently, and reloads it moments after every change.
 
 - **Whether it's done:** a dot above the view pulses amber while the agent is at work on the clip, stays amber for a draft it has left without saving, and turns green once the version showing has been saved. A clip isn't the final version until it's saved, so a rough first pass isn't mistaken for the result.
 - **What each edit changed:** the line under the dot names the last edit, how long ago it was, its operations and the parts it changed, and those parts light up orange for a moment on the rig.
-- **Looking closely:** pause, play at 0.25× or 0.5×, or press and drag on the bar under the view to stop at a moment; the bar marks the clip's keys when there aren't too many. A clip that doesn't loop holds its last pose for a moment before it plays again.
-- **The camera:** drag on the view to turn it, scroll to zoom, or pick Side, Front or Three-quarter. It follows a clip that travels, over a floor with a grid and a mark where the clip starts. **Beside the rig** plays it on a copy of the rig in the place instead.
-- **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press **Send to the agent**. The agent gets the note, with the moment, alongside its next result; if it has finished its turn, ask it to check for your notes.
+- **Looking closely:** a clip plays once and stops on its last frame; play it again, or turn on the repeat button to loop it, as for a walk or a run. The speed button steps through 1×, 0.5× and 0.25×, and pressing or dragging on the bar under the view stops at a moment; the bar marks the clip's keys when there aren't too many.
+- **The camera:** drag on the view to turn it, scroll to zoom, or pick Side, Front or Three-quarter. It follows a clip that travels, over a floor with a grid and a mark where the clip starts. The box button plays it on a copy of the rig in the place instead. The view fills the room the panel has, from a narrow column to a large window.
+- **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press the send button. The agent gets the note, with the moment, alongside its next result; if it has finished its turn, ask it to check for your notes.
 
 Nothing of the live view is saved with the place.
 
