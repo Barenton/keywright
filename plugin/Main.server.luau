@@ -9,6 +9,7 @@ local Connection = require("./src/Network/Connection")
 local Edit = require("./src/Editing/Edit")
 local Handlers = require("./src/Handlers")
 local Panel = require("./src/Panel")
+local Live = require("./src/Preview/Live")
 local Preview = require("./src/Preview/Preview")
 local Proposals = require("./src/Storage/Proposals")
 local Recording = require("./src/Editing/Recording")
@@ -85,7 +86,7 @@ view.setVersion(`v{version}`)
 local settings = Settings.new(store)
 
 local sessionId = string.lower((string.gsub(HttpService:GenerateGUID(false), "[^%x]", "")))
-local methods, _, panel = Handlers.create()
+local methods, registry, panel = Handlers.create()
 
 local connection: any = nil
 
@@ -292,6 +293,34 @@ if settings.accessOn(game.PlaceId) then
 	start()
 end
 
+-- The live view: what it shows, in a line on the panel.
+local function describeLive(state: Live.Status): string
+	if state.problem then
+		return `Live view: {state.problem}.`
+	elseif not state.clip then
+		return "Live view: waiting for an agent to open or change a clip."
+	end
+	local parts = { `Playing "{state.clip}" ({state.revision}) beside its rig.` }
+	if state.reloadMs then
+		table.insert(parts, `Reloaded in {math.round(state.reloadMs)} ms.`)
+	end
+	if state.stepMs then
+		table.insert(parts, `{string.format("%.2f", state.stepMs)} ms a frame.`)
+	end
+	return table.concat(parts, " ")
+end
+view.live.MouseButton1Click:Connect(function()
+	if Live.running() then
+		Live.stop()
+		view.setLive(false, "Watch the clip an agent is working on, playing beside the rig.")
+	else
+		view.setLive(true, "Live view: starting.")
+		Live.start(registry.models, function(state: Live.Status)
+			view.setLive(true, describeLive(state))
+		end)
+	end
+end)
+
 -- An undo or redo can change a working copy's keys without any event on the clip: after
 -- each one, the working copies are checked against what their revisions say they hold.
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -306,6 +335,8 @@ for _, event in { ChangeHistoryService.OnUndo, ChangeHistoryService.OnRedo } do
 end
 
 plugin.Unloading:Connect(function()
+	-- The live view's copy must not be left in the place.
+	Live.stop()
 	for _, watcher in historyWatchers do
 		watcher:Disconnect()
 	end

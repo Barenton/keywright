@@ -17,6 +17,10 @@ export type Tone = "off" | "busy" | "ready" | "problem"
 
 export type View = {
 	toggle: TextButton,
+	-- Shows or hides the live view.
+	live: TextButton,
+	-- Whether the live view is on, and the line saying what it shows.
+	setLive: (on: boolean, text: string) -> (),
 	approve: TextButton,
 	reject: TextButton,
 	setAccess: (on: boolean) -> (),
@@ -398,6 +402,20 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		copyHint.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
 
+	-- The live view: a switch, and a line saying what it shows.
+	local liveRow = group(40)
+	widest(liveRow, TEXT_WIDTH)
+	row(liveRow, GAP)
+	local liveButton = button("Show the live view", 1, liveRow)
+	liveButton.Size = UDim2.fromOffset(TOGGLE_WIDTH, BUTTON_HEIGHT)
+	local liveText = text(2, liveRow, SMALL_TEXT_SIZE)
+	liveText.Size = UDim2.fromOffset(STATUS_WIDTH, 0)
+	flexible(liveText)
+	say(liveText, "Watch the clip an agent is working on, playing beside the rig.")
+	painted(function()
+		liveText.TextColor3 = color(Enum.StudioStyleGuideColor.DimmedText)
+	end)
+
 	-- Anything else to know about pairing, or about remembering access for this place.
 	local note = text(50)
 	-- Lines that stay, such as that this is a test build.
@@ -421,6 +439,11 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	local view: View
 	view = {
 		toggle = toggle,
+		live = liveButton,
+		setLive = function(on: boolean, words: string)
+			liveButton.Text = if on then "Hide the live view" else "Show the live view"
+			say(liveText, words)
+		end,
 		approve = approve,
 		reject = reject,
 		setAccess = function(on: boolean)

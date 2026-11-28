@@ -41,6 +41,9 @@ export type Working = {
 	content: string?,
 	-- Whether a new fingerprint is already due.
 	refreshing: boolean?,
+	-- When it last changed in this session, by os.clock(), or 0 if it has not: for the
+	-- live view, which shows the one an agent is working on.
+	changedAt: number,
 }
 
 local registry: { [string]: Working } = {}
@@ -126,6 +129,7 @@ local function watch(working: Working)
 	local function bump()
 		if working.suppress == 0 then
 			working.revision += 1
+			working.changedAt = os.clock()
 			refreshSoon(working)
 		end
 	end
@@ -197,6 +201,7 @@ local function register(instance: Instance, rigId: string, source: Instance?): W
 		sourceChanged = false,
 		sourceQuiet = 0,
 		sourceSignals = {},
+		changedAt = 0,
 	}
 	nextId += 1
 	registry[working.id] = working
@@ -281,7 +286,10 @@ function Clips.open(rigId: string, name: string, source: Instance?, model: Model
 		-- Written down in the place, so that the link outlasts this plugin session.
 		WorkingStore.remember(links(true) :: Instance, instance, source, Digest.ofSource(source), create)
 	end
-	return register(instance, rigId, source)
+	local working = register(instance, rigId, source)
+	-- Opened just now: the clip an agent is starting on.
+	working.changedAt = os.clock()
+	return working
 end
 
 -- Takes a working copy's record of its source out of the place. For when the copy is
@@ -345,6 +353,27 @@ local function onShelf(working: Working): boolean
 		and WorkingStore.onShelf(working.instance, working.shelf, folder)
 end
 
+-- A working copy by id, or nil if there is none on its shelf.
+function Clips.find(clipId: string): Working?
+	local working = registry[clipId]
+	return if working and onShelf(working) then working else nil
+end
+
+-- The working copy changed most recently in this session, or nil if none has been.
+function Clips.latest(): Working?
+	local found: Working? = nil
+	for _, working in registry do
+		if
+			working.changedAt > 0
+			and onShelf(working)
+			and (not found or working.changedAt > (found :: Working).changedAt)
+		then
+			found = working
+		end
+	end
+	return found
+end
+
 function Clips.get(clipId: string): Working
 	local working = registry[clipId]
 	if not working or not onShelf(working) then
@@ -404,6 +433,7 @@ function Clips.mutate(working: Working, change: () -> (), finish: (ok: boolean) 
 		error(finishProblem, 0)
 	end
 	working.revision += 1
+	working.changedAt = os.clock()
 	fingerprint(working)
 end
 
@@ -417,6 +447,7 @@ function Clips.noticeHistory()
 			local ok, now = pcall(Digest.of, working.instance)
 			if ok and working.content ~= nil and now ~= working.content then
 				working.revision += 1
+				working.changedAt = os.clock()
 			end
 			if ok then
 				working.content = now

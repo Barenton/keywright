@@ -519,4 +519,11 @@ function Preview.run(request: Request): Result
 	return outcome
 end
 
+-- For the live view, which shows a copy of a rig as previews prepare one: without scripts,
+-- sounds or joints reaching outside it, visible but impossible to select, hit or touch.
+function Preview.sanitize(clone: Model)
+	sanitize(clone, Sampler.engine())
+end
+Preview.show = show
+
 return Preview
