@@ -54,6 +54,13 @@ Other joints rarely need positions.
   joint's own frame, which is often what you mean. Look before moving on.
 - **Rest poses differ.** Two rigs can be different bodies (a few tenths of a stud apart).
   Numbers from one rig are a start on another, not an answer; check the pictures.
+- **The legs follow the hips' lean.** Leaning the hips (`LowerTorso` −X) forward swings
+  both legs back with them, so leg angles are relative to the hips: a thigh meant to be 5°
+  forward of vertical under hips leaning 10° forward is keyed at 15°. Put most of a run's
+  lean in the chest (`UpperTorso`), or the planted feet end up out of reach.
+- **More than one turn.** For a flip, key the whole-body turn (`LowerTorso` X) past 360:
+  720 for a double. Keep every later key of that joint past it too (720, not 0), or the
+  curve turns all the way back between them.
 - **Lying down.** With the hips tilted back about 90° (`LowerTorso` +X 88), the legs lie
   flat along the floor at about 0 relative, not 90: they follow the hips.
 - **The floor** is the rig's lowest point at rest. A crouch that lowers the hips without

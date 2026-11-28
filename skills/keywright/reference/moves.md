@@ -26,6 +26,34 @@ and snappier, slower as heavier or tired.
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm
   should turn round once, at the load, and the fist travel in a slight arc to the target.
 - Keep the planted foot pinned; let the rear heel lift on a punch (`pin` with `pivot: "toe"`).
+- A hook's forearm crosses in front of the body, which a front view foreshortens until it
+  looks wrong: check hooks and uppercuts from `top`, where the elbow out and the forearm
+  across read plainly.
+
+## Fighting combos and shadow boxing
+
+A combo is strikes joined by the body's rhythm, not strikes in a row. What made one feel
+alive, as a 2.4 s loop:
+
+- **A stance with a rhythm:** side-on (hips about −30 Y for an orthodox stance), knees
+  bent, the rear heel up, bouncing on the balls of the feet about twice a second with
+  hard bottoms (see Shape the curve, in the workflow).
+- **Each punch:** a load of 1–2 frames, the impact 2 frames later with `snap_at`, a
+  one-frame recoil slightly short of full reach, back to guard by 3–4 frames after.
+  A forearm snapped straight over 2 frames can pass the floor checks' 2,500° a second;
+  arrive a little slower (a smaller `in`) or give it a third frame.
+- **Power from the ground:** the hips turn a frame before the fist lands and the chest
+  with it; the cross over-rotates a little; the rear heel rises as the weight drives in.
+- **Footwork:** the lead foot steps in on a jab and the rear foot drags up after it; step
+  both back to reset before the loop closes. Raise the stepping feet with `nudge`.
+- **A slip:** after a straight punch, drop under the counter (hips down about 0.5 stud,
+  chest forward and to the side), hold, and spring up into a hook: slip and rip. Shape it
+  with tangents, as in the workflow.
+- **Eyes on the opponent:** `aim` the head at a point about 12 studs ahead at head height,
+  `weight` 0.85, `limit_degrees` 70, then a light `overlap` on the head. The face then
+  stays toward the opponent through every turn and the duck.
+- **Life between punches:** the guard hands paw a little (`add_noise` on the upper arms,
+  1–2°), the chest breathes (`add_noise`, 1°), a nod or shoulder roll before the loop starts again.
 
 ## Walk cycle (looping, made on the spot)
 
@@ -122,6 +150,42 @@ and snappier, slower as heavier or tired.
 - Pin a landing at the **settled** pose (`at` set to the end of the range), not at
   touchdown, or the foot is held where it first touched. End the pin, and any `blend_out`,
   where the foot leaves the floor, or it slides.
+
+## Flips and somersaults
+
+- **Airtime sets the height.** Under one gravity, height grows with the square of the
+  airtime: about 0.5 s in the air is a rise of about 1.3 studs; 1 s is about 4.4 studs,
+  nearly the rig's height. A double backflip needs about 1 s.
+- **Key the hips' path as a parabola,** a key every 2–3 frames: the height at fraction
+  `s` of the flight is `4 × peak × s × (1 − s)` above the line from take-off to landing,
+  and the travel is even across the floor.
+- **The turn** (`LowerTorso` X, + backwards) is slow as the body opens at take-off, fast
+  in the tuck (thighs to the chest, the arms hugging the shins), and slows again as the
+  body opens to spot the landing. A double turns at about 1,000° a second in the tuck.
+- Count past 360 (see the rig notes), and land with the absorb of any jump.
+
+## Long leaps
+
+- The last step before take-off is lower and longer, to load. The take-off foot rolls to
+  the toe; the arms throw up.
+- A split in the air: the lead leg level and straight, the rear leg extended behind,
+  the feet pointed (foot about −55 X), the arms in arabesque (one forward, one to the side).
+- Land on the lead foot and let the trailing leg come down and forward **high**, under
+  the body, before it touches: brought straight forward low, it scuffs the floor.
+
+## Toe stances: tiptoe, relevé, pointe
+
+- **Don't guess the hips' height.** On a nearly straight leg, 0.08 studs too low bends the
+  knee about 30°, and too high leaves the toes short of the floor. Key the legs straight
+  with the feet pointed (about −60 X), run `place_on_floor` with `mode: "touch"` over the
+  stance, and only then `pin` each foot with `pivot: "toe"` and a `roll` that matches (60).
+- **Rising onto the toes from flat:** `pin` with `pivot: "toe"` and `roll` from 0 to 60
+  over 3 frames, the hips rising with it.
+- **Small steps on the toes** read better with a clear lift (knee bent 40–70°) than as a
+  shuffle, which the floor checks call sliding.
+- Arms in fifth overhead: raise them (`UpperArm` about 168 X) and twist them about their
+  length (Y about ±40) with the elbows bent about 30°, so the hands nearly meet above the
+  head. Without the twist they make a goalpost; with too much, they cross.
 
 ## Hit reactions
 

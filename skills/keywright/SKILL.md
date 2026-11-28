@@ -107,6 +107,20 @@ Now make it move well between the poses. Check each with the motion plot
   keys at even spacing look mechanical; a few well-placed keys with good tangents look alive.
   Curve clips: `auto_tangents`, with `snap_at` on impacts that should arrive fast and stop
   dead.
+- **Shape the curve where the feeling is.** `auto_tangents` eases everything evenly, which
+  is polite and dull. Where speed carries the emotion, set it with `set_tangent` after
+  `auto_tangents` (degrees or studs a second; `in` is the speed arriving, `out` leaving):
+  - A **duck or slip:** the hips leave the guard with a steep `out` (dropping fast), arrive
+    at the bottom with a small `in` (cushioned), hold 2 frames, leave with a steep `out`
+    (springing up) and arrive with `in` 0 at a peak a little above the guard, then settle.
+  - A **bounce on the balls of the feet:** at each bottom, `in` negative and `out` positive
+    (about ±1.3 studs a second for a 0.1-stud bounce), so the bottom is hard and the top floats.
+  - An **impact:** `snap_at` on `auto_tangents` does it.
+  Then `measure` the part through the move: the numbers should show the shape you meant.
+- **Character comes from intent, not from more motion.** Eyes on what the character
+  cares about (`aim` the head at it, `weight` about 0.85, a `limit_degrees`), effort in
+  the chest (a small crunch as a punch lands, like a sharp exhale), a rhythm that the
+  whole body keeps, and small beats between actions: a nod, a shoulder roll, a breath.
 - **Overlap and follow-through.** Parts arrive at different times: hips first, then chest,
   then shoulders, head, arms, hands. Offset them by **2–4 frames**: one frame (0.03 s)
   doesn't read as overlap. `overlap` makes arms, hands and the head trail a move and settle.
@@ -131,8 +145,20 @@ Body first, then feet: `place_on_floor` sets the hips height; then `pin` holds e
 while it's planted; `clear_floor` lifts a swinging foot that scuffs. Re-check the feet
 after **any** change to the hips or legs. If `pin` reports frames out of reach, the hips
 are too far from the foot there: lower them, end the pin earlier, or roll the foot onto
-its toe (`pivot: "toe"`) for the last frames of the stance. Details for walks, landings
-and kneeling are in [reference/moves.md](reference/moves.md).
+its toe (`pivot: "toe"`) for the last frames of the stance. Details for walks, landings,
+toe stances and kneeling are in [reference/moves.md](reference/moves.md).
+
+- **Pinning again.** A `pin` takes the foot's position at `at` from the clip as it is now,
+  and the frames an earlier pin wrote still hold that pin's solution. After changing a
+  leg's motion, `set_key` the leg on the frames you'll pin first, then pin again **every**
+  pin of that foot after the change, in order, since each takes its place from the one
+  before. Otherwise the foot keeps landing where it used to.
+- **In a looping clip,** a pin that reaches the end also sets the start. Pin the last
+  stance `at` the clip's start (time 0), so the foot comes back to where it began.
+- **A foot lifted between pins** (a step in a crouched stance) can still be below the
+  floor: the pins bend the planted knees more than keyed angles suggest. Lift it with
+  `nudge` (`offset` `[0, 0.4–0.6, 0]` over the lifted frames) instead of guessing angles,
+  and lift the first frame by half, or the knee snaps.
 
 **Weight on landing.** For every landing (each step of a walk or run, a jump, a fall),
 `measure` `{part: "LowerTorso", along: "up"}` through it: the hips must keep going down for 2–3 frames after the
@@ -186,5 +212,7 @@ dialog or a drag.
   `mirror`; close loops with `copy_pose`. When a shared pose changes (a guard lowered in
   the ready clip), carry it into every move with `copy_pose` and `from_clip`, naming only
   the joints that changed, so each move keeps its own feet, timing and markers.
+- **Big edits:** an edit takes up to 256 operations and a preview up to 8 times. Block a long
+  move in two or three edits; the person may be watching each one in Keywright's live view.
 - **Keep keys editable.** After `pin`, `nudge`, `aim`, `overlap` or `add_noise` write a key every
   frame, run `reduce_keys` so a person can still work with the curves.
