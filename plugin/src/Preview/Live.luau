@@ -26,6 +26,9 @@ Live.NAME = "Keywright live view"
 Live.OFFSET = 6
 -- Seconds between looks at whether the clip to show has changed.
 Live.POLL = 0.25
+-- The panel's floor: lines this many studs apart, out to this far from the rig either way.
+Live.GRID_SPACING = 2
+Live.GRID_REACH = 40
 
 export type Status = {
 	-- What is playing: the working copy and its revision, or nil while there is none.
@@ -62,6 +65,11 @@ type State = {
 	-- rest, so that a clip that travels stays in view without the camera bobbing.
 	hips: BasePart?,
 	lift: number,
+	-- In the panel, the floor under the copy: a grid that moves only by whole cells, so
+	-- that it seems to go on for ever and stays still while the copy crosses it.
+	grid: Model?,
+	gridCell: Vector2?,
+	start: Model?,
 	report: (Status) -> (),
 	models: { [string]: Model },
 	clone: Model?,
@@ -119,10 +127,91 @@ local function aim(live: State)
 	if live.hips then
 		local at = live.hips.Position
 		middle = Vector3.new(at.X, live.lift, at.Z)
+		local grid = live.grid
+		if grid then
+			local spacing = Live.GRID_SPACING
+			local cell = Vector2.new(math.round(at.X / spacing), math.round(at.Z / spacing))
+			if cell ~= live.gridCell then
+				live.gridCell = cell
+				local base = grid:GetAttribute("Floor") :: number
+				grid:PivotTo(CFrame.new(cell.X * spacing, base, cell.Y * spacing))
+			end
+		end
 	end
 	-- A positive tilt raises the camera above the copy's middle, looking down at it.
 	local turn = CFrame.Angles(0, math.rad(live.yaw), 0) * CFrame.Angles(math.rad(live.pitch), 0, 0)
 	camera.CFrame = CFrame.lookAt(middle + turn:VectorToWorldSpace(Vector3.new(0, 0, -live.distance)), middle)
+end
+
+local function floorPart(name: string, size: Vector3, at: Vector3, colour: Color3, parent: Instance): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Color = colour
+	part.Size = size
+	part.Position = at
+	part.Parent = parent
+	return part
+end
+
+-- The panel's floor at the height of the copy's lowest point at rest: a grid, so that a clip
+-- that travels is seen to move although the camera follows it, and a mark where it starts.
+local function makeFloor(live: State, floor: number)
+	local viewport = live.viewport :: ViewportFrame
+	local grid = Instance.new("Model")
+	grid.Name = "Keywright live view floor"
+	grid.Archivable = false
+	local reach, spacing = Live.GRID_REACH, Live.GRID_SPACING
+	local thin = 0.04
+	-- Built around the origin, its top surface at height 0, and pivoted there.
+	floorPart(
+		"Plate",
+		Vector3.new(reach * 2, 0.2, reach * 2),
+		Vector3.new(0, -0.1, 0),
+		Color3.fromRGB(92, 96, 104),
+		grid
+	)
+	local line = Color3.fromRGB(140, 146, 156)
+	for step = -reach / spacing, reach / spacing do
+		local along = step * spacing
+		floorPart("Line", Vector3.new(thin, 0.02, reach * 2), Vector3.new(along, 0.01, 0), line, grid)
+		floorPart("Line", Vector3.new(reach * 2, 0.02, thin), Vector3.new(0, 0.01, along), line, grid)
+	end
+	grid.WorldPivot = CFrame.new()
+	grid:SetAttribute("Floor", floor)
+	grid:PivotTo(CFrame.new(0, floor, 0))
+	grid.Parent = viewport
+	live.grid = grid
+	live.gridCell = Vector2.zero
+	-- Where the clip starts, which stays put: a ring of four bars around the copy's feet.
+	local start = Instance.new("Model")
+	start.Name = "Keywright live view start"
+	start.Archivable = false
+	local mark = Color3.fromRGB(230, 170, 60)
+	for _, side in { Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(-1, 0, 0), Vector3.new(1, 0, 0) } do
+		local size = if side.X == 0 then Vector3.new(2.2, 0.03, 0.12) else Vector3.new(0.12, 0.03, 2.2)
+		floorPart("Start", size, Vector3.new(side.X * 1.1, floor + 0.025, side.Z * 1.1), mark, start)
+	end
+	start.Parent = viewport
+	live.start = start
+end
+
+local function removeFloor(live: State)
+	for _, made in { live.grid, live.start } :: { Instance? } do
+		if made then
+			pcall(function()
+				(made :: Instance):Destroy()
+			end)
+		end
+	end
+	live.grid, live.start, live.gridCell = nil, nil, nil
 end
 
 -- A copy of the rig, beside it, visible but impossible to select, hit or save.
@@ -151,6 +240,9 @@ local function makeClone(live: State, model: Model): boolean
 		live.hips = if hips and hips:IsA("BasePart") then hips else nil
 		live.lift = copy:GetBoundingBox().Position.Y
 		local size = copy:GetExtentsSize()
+		-- Another rig may stand at another height, so the floor is made afresh for each.
+		removeFloor(live)
+		makeFloor(live, live.lift - size.Y / 2)
 		live.distance = math.max(size.X, size.Y, size.Z) * 1.6
 		aim(live)
 	else
@@ -343,6 +435,7 @@ function Live.stop()
 		input:Disconnect()
 	end
 	removeClone(live)
+	removeFloor(live)
 	for _, made in { live.world, live.camera, live.detector } :: { Instance? } do
 		if made then
 			pcall(function()
