@@ -136,4 +136,5 @@ in curve clips: that is Studio's frame rate, not a problem.
 | Swimming | Too much `overlap`, or noise on everything | Lower the lag or weight; keep noise on a few joints |
 | Like a pendulum | Limbs swinging from one joint only | Bend the next joint too: elbows with shoulders, knees with hips |
 | Unreadable | Weak silhouette, wrong view, or the pose undersold | Exaggerate the key pose; check another view; strengthen the line of action |
+| Jittery where a step or landing begins or ends | A pin or `place_on_floor` starting or ending mid-motion with no blend, or a stray key left between stances | `blend_in` / `blend_out` 3–5 frames; `clear_keys` the swing and key it again; track every frame around the contact |
 | Sliding feet | Planted feet not pinned, or pin ranges too long | `pin`; end pins where the foot lifts, and don't blend out while it's still down |

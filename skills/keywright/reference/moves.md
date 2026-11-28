@@ -187,6 +187,57 @@ alive, as a 2.4 s loop:
   length (Y about ±40) with the elbows bent about 30°, so the hands nearly meet above the
   head. Without the twist they make a goalpost; with too much, they cross.
 
+## Stairs and ladders
+
+There are usually no stairs in the place: pin each foot by `position` where a stair would
+be (see Things that aren't in the place, in the workflow), and tell the person the sizes.
+
+- A step every 14 frames for an ordinary climb. Each foot goes up **two** stairs per swing,
+  since the feet alternate stairs.
+- **Order within a step:** the lead foot lands on the next stair with the knee well bent,
+  the hips still at the lower stair's height; the trailing foot rolls onto its toe and
+  leaves 2 frames later; only then do the hips rise over the lead foot, over about 7 frames.
+  Raise the hips before the trailing foot leaves and its leg can't reach.
+- **The swing:** one clean high-knee pose in the middle of it (thigh about 70 X, knee about
+  −100, foot up 10), the foot easing onto its stair with `blend_in` 3 frames and off the
+  last with `blend_out` 5.
+- A lean of 5–10° into the stairs, the eyes on the stairs ahead (head −15 to −20 X), the
+  hips swaying a little over each standing foot, the arms swinging gently.
+- **Check:** the feet at every frame around each lift-off and landing for seams (see the
+  workflow), and each pin's reach.
+
+## Dives
+
+From a board or ledge, as a swimmer dives:
+
+- **Set:** feet together at the edge, a look down, a breath.
+- **Load (about 15 frames):** the arms rise overhead, then swing down and back as the knees
+  bend and the body leans out over the edge; the feet roll onto the toes (`pivot: "toe"`,
+  `roll` [0, 45]).
+- **Drive:** the legs straighten and the arms throw forward into a **streamline**: arms
+  overhead, hands together, the head tucked between them, the body straight and the feet
+  pointed. The body keeps tipping forward through the air (`LowerTorso` X negative).
+- The hips follow the same ballistic arc as any leap (see Flips): a dive from a 3.2-stud
+  board rising 1.5 studs above it lasts about 0.8 s to the floor.
+- To land on the feet instead of the hands, tuck halfway down and turn the rest of the way
+  (a forward turn to −360), opening the legs 2–3 frames before contact.
+
+## Superhero landing (three-point landing)
+
+- **Order of contact:** the front foot lands, the rear knee drops to the floor 3 frames
+  later, and the fist strikes the floor 2 frames after the knee. Each gets its own beat.
+- **Pose:** the front shin vertical with the thigh near level; the rear knee down, its shin
+  back along the floor, toes tucked (`pin` `pivot: "toe"`, `roll` about 40); the free arm
+  thrown back and out.
+- **The body folds right over the front knee** (`LowerTorso` about −20 and `UpperTorso`
+  about −50 from upright), or the fist can't reach the floor: the arm is shorter than it looks.
+- **Contacts:** `place_on_floor` `touch` with `parts: ["RightLowerLeg"]` (the kneeling leg)
+  puts the knee down; then pin the front foot, the tucked toe and the fist `on_floor`.
+  Each pin moves the knee a little, so run that pair twice. Bring the hips in with
+  `blend_in` 3, and the fist down from above with `blend_in` 2.
+- **The look-up:** hold the fold for a beat with the head down, then snap the head up to
+  look straight ahead (+60 X or so) while the body stays folded, so the fist stays planted.
+
 ## Hit reactions
 
 - The part that's hit moves first, then the rest in a wave: for a hit to the face, the head
@@ -201,6 +252,19 @@ alive, as a 2.4 s loop:
   (name the torso rather than the head for lying on the back: the head's box is deeper).
 - **Get-up:** roll to the side or sit up, plant a hand and a foot, push up; each stage
   needs its own contacts pinned. Weight moves over the planted foot before the body rises.
+
+## Moods
+
+The same move reads differently through timing and posture. Change these on top of a
+finished clip, a few joints at a time, and compare with `compare_with`:
+
+| Mood | Timing | Posture and detail |
+|---|---|---|
+| Tired | Slower recoveries, longer holds, late starts | Head and hands lower, chest sunk forward, heavier landings (deeper absorb), a breath you can see |
+| Cocky | Relaxed, uneven rhythm; fast only where it counts | Chin up, hands low, chest open, extra head movement, a shoulder shimmy or a pause to show off |
+| Angry | Fast, short holds, combinations run together | Shoulders up and forward, head down with the eyes on the target, wider stance, strikes thrown longer and harder |
+| Afraid | Hesitant starts, quick retreats | Hunched, arms close and up, weight back, the head turned partly away |
+| Joyful | Bouncy, springy overshoots | Chest up, arms wide and high, lighter landings, a bounce in every step |
 
 ## Turns and spins
 

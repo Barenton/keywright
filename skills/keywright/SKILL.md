@@ -24,6 +24,10 @@ Never trust a clip you have not looked at.
   frames apart, not all at once.
 - Planted feet stay put (`pin`), swinging feet clear the floor, and a loop ends in the pose
   it starts with (`copy_pose`).
+- No seams: every pin or `place_on_floor` that starts or ends while the part moves gets a
+  `blend_in` or `blend_out` of 3–5 frames, or it shows as jitter the checks don't catch.
+- Feeling comes from timing and intent: shape the important curves with `set_tangent`,
+  and keep the eyes on what the character cares about (`aim`).
 - Curve keys go on exact frames: `0.0333333`, not `0.033`.
 - Validation is necessary, not enough. Run `reduce_keys`, then save under a new name.
 - If Studio refuses a change, ask the person to close the Animation Editor.
@@ -32,7 +36,8 @@ This file is the workflow. Open the references when you need them:
 - [reference/rig.md](reference/rig.md): which way R15 joints turn, how to build common
   poses, and the traps (angle order, rest poses, the floor).
 - [reference/moves.md](reference/moves.md): timing and method for walks, runs, idles,
-  gestures, strikes, jumps, hit reactions, falls and get-ups.
+  gestures, strikes and combos, jumps, flips, leaps, dives, stairs, toe stances, landings,
+  hit reactions, falls and get-ups, and moods.
 - [reference/review.md](reference/review.md): reading pose strips, motion summaries and
   validation findings, and what to change for each symptom.
 
@@ -153,6 +158,24 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   leg's motion, `set_key` the leg on the frames you'll pin first, then pin again **every**
   pin of that foot after the change, in order, since each takes its place from the one
   before. Otherwise the foot keeps landing where it used to.
+- **Clear before you re-key a swing.** Pins and their blends leave a key on every frame,
+  and a stray one between two stances makes the foot jump in a single frame. To redo the
+  swing between two stances, `clear_keys` the leg's three joints (`channels: ["rotation"]`)
+  from the frame after lift-off to the frame before landing, key one clean pose in the
+  middle (a high knee for a step up), `auto_tangents`, then pin the stances again.
+- **No seams.** Wherever a pin or `place_on_floor` begins or ends while the part is still
+  moving, give it a `blend_in` or `blend_out` of 3–5 frames. A foot pinned at its landing
+  spot with no blend jumps there from wherever its swing has it; hips handed to
+  `place_on_floor` with no blend drop to its height in one frame. A person sees these as
+  jitter, and the floor checks don't. To find them, `track` the hips, head and feet at
+  **every** frame for a few frames either side of each contact that starts or ends
+  (8 times a call): a part whose step from one frame to the next suddenly changes by a
+  tenth of a stud or more is a seam, unless it's an impact you meant.
+- **Things that aren't in the place.** A `pin` with `position` puts a foot or hand exactly
+  where a stair, ledge or box would be, though none is there: a foot on a stair 0.8 studs
+  up and 1 deep is at `y` −2.85 + 0.8 on a standard rig (the foot's middle is 2.85 below
+  the root at rest). Tell the person the sizes you used, so the real objects can be built
+  to match.
 - **In a looping clip,** a pin that reaches the end also sets the start. Pin the last
   stance `at` the clip's start (time 0), so the foot comes back to where it began.
 - **A foot lifted between pins** (a step in a crouched stance) can still be below the
@@ -180,6 +203,7 @@ It's done when **all** of these hold:
 - Planted feet stay planted, nothing sinks into the floor, and swinging feet clear it.
 - A loop closes: last pose equals first.
 - Every landing absorbs: the hips are lowest 2–3 frames after contact (checked with `measure`).
+- No seams: every contact that starts or ends mid-motion is blended, checked frame by frame.
 - No limb stops mid-swing: no large speed jump you didn't plan in the motion summary.
 - `validate_animation` has no errors, and every warning is one you meant. A strike's
   speed can be meant; a sliding foot in a walk isn't.
