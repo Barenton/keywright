@@ -58,6 +58,10 @@ type State = {
 	distance: number,
 	inputs: { RBXScriptConnection },
 	detector: UIDragDetector?,
+	-- The part the panel's camera follows, and where the copy's middle sits from it at
+	-- rest, so that a clip that travels stays in view without the camera bobbing.
+	hips: BasePart?,
+	lift: number,
 	report: (Status) -> (),
 	models: { [string]: Model },
 	clone: Model?,
@@ -112,6 +116,10 @@ local function aim(live: State)
 		return
 	end
 	local middle = clone:GetBoundingBox().Position
+	if live.hips then
+		local at = live.hips.Position
+		middle = Vector3.new(at.X, live.lift, at.Z)
+	end
 	-- A positive tilt raises the camera above the copy's middle, looking down at it.
 	local turn = CFrame.Angles(0, math.rad(live.yaw), 0) * CFrame.Angles(math.rad(live.pitch), 0, 0)
 	camera.CFrame = CFrame.lookAt(middle + turn:VectorToWorldSpace(Vector3.new(0, 0, -live.distance)), middle)
@@ -139,6 +147,9 @@ local function makeClone(live: State, model: Model): boolean
 		copy:PivotTo(CFrame.new())
 		copy.Parent = live.world
 		live.clone = copy
+		local hips = copy:FindFirstChild("LowerTorso")
+		live.hips = if hips and hips:IsA("BasePart") then hips else nil
+		live.lift = copy:GetBoundingBox().Position.Y
 		local size = copy:GetExtentsSize()
 		live.distance = math.max(size.X, size.Y, size.Z) * 1.6
 		aim(live)
@@ -282,6 +293,7 @@ function Live.start(models: { [string]: Model }, report: (Status) -> (), viewpor
 		pitch = Live.VIEWS.side.pitch,
 		distance = 10,
 		inputs = {},
+		lift = 0,
 	}
 	if viewport then
 		local world = Instance.new("WorldModel")
@@ -301,6 +313,10 @@ function Live.start(models: { [string]: Model }, report: (Status) -> (), viewpor
 		end
 		local started = os.clock()
 		Sampler.engine().step(handle.animator, delta)
+		-- In the panel, the camera follows the clip across the floor.
+		if live.camera then
+			aim(live)
+		end
 		live.steps += 1
 		live.stepTotal += os.clock() - started
 		-- Now and then, what a frame costs on average.

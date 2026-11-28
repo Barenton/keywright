@@ -429,6 +429,8 @@ function Panel.new(widget: DockWidgetPluginGui): View
 	liveViewport.LayoutOrder = 41
 	liveViewport.Size = UDim2.new(1, 0, 0, 300)
 	liveViewport.Visible = false
+	-- Takes the input over it, the wheel included, instead of passing it to the panel.
+	liveViewport.Active = true
 	liveViewport.BorderSizePixel = 0
 	liveViewport.Ambient = Color3.fromRGB(170, 170, 170)
 	liveViewport.LightColor = Color3.fromRGB(255, 255, 255)
