@@ -259,7 +259,11 @@ Ops.pin = {
 		-- The floor's speed: as given, or with "match" the clip's own motion of the held
 		-- point from the start of the range to its end, before this pin changes it.
 		local travel: Vector3? = nil
-		if operation.travel == "match" then
+		if operation.__travel then
+			-- A remembered contact's speed, as it was worked out when first pinned.
+			local v = operation.__travel
+			travel = Roblox.Vector3.new(v[1], v[2], v[3])
+		elseif operation.travel == "match" then
 			local function heldPoint(time: number): Vector3
 				local placed = Pose.place(scan, transformsAt(channels, time), identity)
 				local part = anchorOf(placed):Inverse() * placed[chain[3]]

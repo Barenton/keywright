@@ -125,12 +125,20 @@ function Clips.revisionOf(working: Working): string
 end
 
 -- Takes the fingerprint of a working copy's content as it is now, at its revision.
+-- What a revision holds: the clip's content and the contacts it remembers, so an undo that
+-- changes only the contacts still changes the revision.
+local function contentOf(instance: Instance): (boolean, string?)
+	local ok, digest = pcall(Digest.of, instance)
+	if not ok then
+		return false, nil
+	end
+	local contacts = instance:GetAttribute(ContactPlan.ATTRIBUTE)
+	return true, `{digest}|{if type(contacts) == "string" then contacts else ""}`
+end
+
 local function fingerprint(working: Working)
-	local ok, digest = pcall(Digest.of, working.instance)
-	-- The contacts it remembers are part of what a revision holds: an undo that changes
-	-- only them still changes the revision.
-	local contacts = working.instance:GetAttribute(ContactPlan.ATTRIBUTE)
-	working.content = if ok then `{digest}|{if type(contacts) == "string" then contacts else ""}` else nil
+	local ok, content = contentOf(working.instance)
+	working.content = if ok then content else nil
 end
 
 -- A new fingerprint once the changes now under way are done, however many there are.
@@ -487,7 +495,7 @@ end
 function Clips.noticeHistory()
 	for _, working in registry do
 		if working.instance.Parent ~= nil then
-			local ok, now = pcall(Digest.of, working.instance)
+			local ok, now = contentOf(working.instance)
 			if ok and working.content ~= nil and now ~= working.content then
 				working.revision += 1
 				working.changedAt = os.clock()

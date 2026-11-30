@@ -115,7 +115,7 @@ export const MAX_READ_BYTES = 64 * 1024;
 /**
  * Cuts a read of a clip down to a number of bytes. Poses are dropped from the end first,
  * and a cursor says where the next read should carry on. If the summary alone is too
- * long, its lists of markers and keyframe times are shortened and marked as such.
+ * long, its lists of markers, keyframe times and contacts are shortened and marked as such.
  */
 export function boundRead(result: Record<string, unknown>, offset: number, budget: number): Record<string, unknown> {
 	const bounded: Record<string, unknown> = { ...result };
@@ -145,7 +145,7 @@ export function boundRead(result: Record<string, unknown>, offset: number, budge
 		}
 		withPoses(low);
 	}
-	for (const list of ["markers", "keyframe_times"]) {
+	for (const list of ["markers", "keyframe_times", "contacts"]) {
 		while (size() > budget && Array.isArray(bounded[list]) && (bounded[list] as unknown[]).length > 0) {
 			const entries = bounded[list] as unknown[];
 			bounded[list] = entries.slice(0, Math.floor(entries.length / 2));

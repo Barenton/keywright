@@ -25,7 +25,6 @@ export type Context = {
 	-- ContactPlan). And the contacts the batch is working with.
 	holds: { last: any }?,
 	plan: any?,
-	repinned: { any }?,
 }
 
 -- What an edit reports: counts, largest values and times, by name; and, under

@@ -163,7 +163,8 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 	local changed: Changed = {}
 	local reaching = false
 	-- The contacts the clip remembers, read when the batch first needs them and written back
-	-- at its end; and those pinned in this batch, whose stretches are fingerprinted then.
+	-- at its end. Each key a pin leaves is recorded straight after it runs (see
+	-- ContactPlan.mark), so nothing later in the batch is taken for its own.
 	local plan: ContactPlan.Plan? = nil
 	local function planOf(): ContactPlan.Plan
 		if not plan then
@@ -171,9 +172,24 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		end
 		return plan :: ContactPlan.Plan
 	end
-	local touched: { [any]: boolean } = {}
 	local function looping(): boolean
 		return (clip :: any).Loop == true
+	end
+	-- The contacts of the same limb a pin replaces, the last made first, so where they share
+	-- frames the earliest one's keys from before are what is left.
+	local function replace(operation: any, restore: boolean)
+		local current = planOf()
+		local replaced = ContactPlan.replaced(current, operation, Store.duration(clip), looping())
+		table.sort(replaced, function(a: any, b: any)
+			return a.id > b.id
+		end)
+		for _, old in replaced do
+			if restore then
+				ContactPlan.restore(clip, old)
+			end
+			ContactPlan.forget(current, old)
+			count(changed, "contacts_replaced")
+		end
 	end
 	for index, operation in list do
 		reaching = reaching or REACHING[operation.type] == true
@@ -190,44 +206,35 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			end
 		end
 		if operation.type == "pin" and not (operation.fit_hips or operation.keep) then
-			-- A pin is remembered as a contact. One it overlaps on the same limb by more than
-			-- a shared frame is replaced: its limb's own keys put back first, so the new pin
+			-- A pin is remembered as a contact. One it holds more than a shared frame with on
+			-- the same limb is replaced: its limb's own keys put back first, so the new pin
 			-- is worked out from them, not from what the old one left.
-			local current = planOf()
+			replace(operation, true)
 			local duration = Store.duration(clip)
-			for _, old in ContactPlan.replaced(current, operation, duration, looping()) do
-				ContactPlan.restore(clip, old)
-				ContactPlan.forget(current, old)
-				count(changed, "contacts_replaced")
-			end
-			local input =
-				ContactPlan.capture(clip, operation.part, ContactPlan.stretches(operation, duration, looping()))
+			local input = ContactPlan.capture(clip, operation.part, ContactPlan.window(operation, duration, looping()))
 			context.holds = {}
 			apply()
 			local hold = (context.holds :: any).last
 			context.holds = nil
 			if hold then
-				local contact = ContactPlan.remember(current, operation, hold, input, duration, looping())
+				local contact = ContactPlan.remember(planOf(), operation, hold, input, duration, looping())
 				if contact then
-					touched[contact] = true
+					ContactPlan.mark(clip, contact)
 				else
 					count(changed, "contacts_not_remembered")
 				end
 			end
 		elseif operation.type == "pin" then
-			-- fit_hips and keep change the hips and other limbs: pinning again couldn't
-			-- undo that, so such a pin is not remembered.
+			-- fit_hips and keep change the hips and other limbs: pinning again couldn't undo
+			-- that, so such a pin is not remembered; a contact it pins over is forgotten, or
+			-- a repin would put the old one back over it.
+			replace(operation, false)
 			apply()
 			count(changed, "contacts_not_remembered")
 		elseif operation.type == "repin" or operation.type == "forget_contacts" then
 			context.plan = planOf()
-			context.repinned = nil
 			apply()
-			local repinned: { any } = context.repinned or {}
-			for _, contact in repinned do
-				touched[contact] = true
-			end
-			context.plan, context.repinned = nil, nil
+			context.plan = nil
 		else
 			apply()
 			if MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
@@ -239,22 +246,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		end
 	end
 	if plan then
-		-- What the contacts pinned in this batch left over their stretches, and over those of
-		-- the contacts they carry on to or from, which share frames with them.
 		local current = plan :: ContactPlan.Plan
-		local byId: { [number]: any } = {}
-		for _, contact in current.contacts do
-			byId[contact.id] = contact
-		end
-		for _, contact in current.contacts do
-			local previous = if contact.follows then byId[contact.follows] else nil
-			if touched[contact] or (previous and touched[previous]) then
-				ContactPlan.mark(clip, contact)
-				if previous then
-					ContactPlan.mark(clip, previous)
-				end
-			end
-		end
 		ContactPlan.save(clip, current)
 		changed.contacts_remembered = #current.contacts
 	end

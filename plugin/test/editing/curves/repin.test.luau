@@ -16,6 +16,12 @@ local ContactPlan = require("../../../src/Editing/CurveEdit/ContactPlan")
 
 local check, case, finish = Kit.suite("repin")
 
+-- The refusal an edit gets on the rig with real geometry, or nil.
+local function refusal(clip: any, operations: { any }): any
+	local ok, problem = pcall(realRun, clip, operations)
+	return if ok then nil else problem
+end
+
 local function contacts(clip: any): { any }
 	return ContactPlan.load(clip).contacts
 end
@@ -97,7 +103,7 @@ case("a stance and the toe roll carrying on from it are a chain, not a replaceme
 		list[2] and list[2].follows == list[1].id,
 		list[2] and list[2].follows
 	)
-	check("and keeps no target of its own", list[2] and list[2].hold == nil)
+	check("and keeps a target of its own, for if that one is forgotten", list[2] and list[2].hold ~= nil)
 	local before = placedAt(clip, 0.5).LeftFoot.Position
 	local changed = realRun(clip, { { type = "repin", parts = { "LeftFoot" } } }) :: any
 	check("a repin pins both", changed.contacts_pinned == 2, changed.contacts_pinned)
@@ -223,7 +229,7 @@ case("hands held against each other's arms in a circle are refused, with the rea
 		{ type = "pin", part = "LeftHand", time_from = 0, time_to = 1, relative_to = "RightLowerArm" },
 		{ type = "pin", part = "RightHand", time_from = 0, time_to = 1, relative_to = "LeftLowerArm" },
 	})
-	local problem = Kit.refusal(clip, { { type = "repin" } }) :: any
+	local problem = refusal(clip, { { type = "repin" } }) :: any
 	check(
 		"repin refuses",
 		problem ~= nil and string.find(problem.message or "", "circle", 1, true) ~= nil,
@@ -239,6 +245,250 @@ case("the contacts' text reads back as written", function()
 		"numbers, booleans and strings",
 		back.a == 1 and back.b[1] == 1.5 and back.b[2] == -2e-7 and back.b[3] == true and back.b[4] == 'x"y\n'
 	)
+end)
+
+local function footAt(clip: any, time: number): any
+	return placedAt(clip, time).LeftFoot.Position
+end
+
+-- Review findings, each a case that went wrong before.
+
+case("a contact that can no longer be pinned refuses the edit, naming it", function()
+	local clip = squat(0.3)
+	realRun(clip, { { type = "pin", part = "LeftFoot", time_from = 0, time_to = 1 } })
+	local plan = ContactPlan.load(clip)
+	plan.contacts[1].args.relative_to = "NoSuchPart"
+	ContactPlan.save(clip, plan)
+	local problem = refusal(clip, { { type = "repin" } }) :: any
+	check("the edit is refused", problem ~= nil)
+	check(
+		"saying which contact",
+		problem and string.find(problem.message or "", "contact 1", 1, true) ~= nil,
+		problem and problem.message
+	)
+end)
+
+case("a key set after a pin in the same batch is the limb's own, not the pin's", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, blend_in = 0.2 },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0.2, rotation = { 40, 0, 0 } },
+	})
+	local keyed = footAt(clip, 0.2)
+	realRun(clip, { { type = "repin" } })
+	check("a repin keeps it", (footAt(clip, 0.2) - keyed).Magnitude < 0.01, (footAt(clip, 0.2) - keyed).Magnitude)
+end)
+
+case("a pin between frames, with blends, pins again to the same keys", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -30, 0, 0 } },
+		{ type = "auto_tangents", joints = { "LeftUpperLeg" }, time_from = 0, time_to = 1 },
+		{ type = "pin", part = "LeftFoot", time_from = 0.25, time_to = 0.75, blend_in = 0.1, blend_out = 0.1 },
+	})
+	local once = legKeys(clip)
+	realRun(clip, { { type = "repin" } })
+	realRun(clip, { { type = "repin" } })
+	check("unchanged after two repins", legKeys(clip) == once)
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0.5, position = { 0, -0.3, 0 } },
+		{ type = "auto_tangents", joints = { "LowerTorso" }, time_from = 0, time_to = 1 },
+		{ type = "repin" },
+	})
+	local first = legKeys(clip)
+	realRun(clip, { { type = "repin" } })
+	check("after the hips change, a second repin changes nothing", legKeys(clip) == first)
+end)
+
+case("a narrower pin replacing a contact leaves nothing of the old hold", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -30, 0, 0 } },
+		{ type = "auto_tangents", joints = { "LeftUpperLeg" }, time_from = 0, time_to = 1 },
+	})
+	local free = footAt(clip, 0.2)
+	realRun(clip, { { type = "pin", part = "LeftFoot", time_from = 0.1, time_to = 0.9 } })
+	realRun(clip, { { type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6 } })
+	check(
+		"outside the new pin, the leg moves as it did",
+		(footAt(clip, 0.2) - free).Magnitude < 0.002,
+		(footAt(clip, 0.2) - free).Magnitude
+	)
+end)
+
+case("pins sharing just one frame are both kept", function()
+	local clip = squat(0.3)
+	realRun(clip, {
+		{ type = "pin", part = "LeftFoot", time_from = 0.2, time_to = 0.42 },
+		{ type = "pin", part = "LeftFoot", time_from = 0.38, time_to = 0.65 },
+	})
+	check("two contacts", #contacts(clip) == 2, #contacts(clip))
+end)
+
+case("a follower is pinned after the contact it follows, whatever else is held against what", function()
+	local clip = squat(0.2)
+	realRun(clip, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 1, rotation = { 60, 0, 0 } },
+		{ type = "pin", part = "LeftHand", time_from = 0, time_to = 0.4, relative_to = "RightLowerArm" },
+		{ type = "pin", part = "LeftHand", time_from = 0.4, time_to = 0.7 },
+		{ type = "pin", part = "RightHand", time_from = 0, time_to = 1 },
+	})
+	-- Contact 1 was first pinned against the right arm before contact 3 moved it: pinned
+	-- again after contact 3, it follows the arm as it now moves, and its follower after it.
+	local changed = realRun(clip, { { type = "repin" } }) :: any
+	local order = {}
+	for _, entry in changed.contacts do
+		table.insert(order, entry.id)
+	end
+	check(
+		"the right hand first, then the left hand's chain",
+		table.concat(order, ",") == "3,1,2",
+		table.concat(order, ",")
+	)
+	local shared = placedAt(clip, 0.4).LeftHand.Position
+	local next = placedAt(clip, 13 / 30).LeftHand.Position
+	check(
+		"the follower carries on from where contact 1 now ends",
+		(next - shared).Magnitude < 0.002,
+		(next - shared).Magnitude
+	)
+	local once = placedAt(clip, 0.2).LeftHand.Position
+	realRun(clip, { { type = "repin" } })
+	check("and a second repin changes nothing", (placedAt(clip, 0.2).LeftHand.Position - once).Magnitude < 0.002)
+	-- Opposite hands held against each other's arms at different times are no circle.
+	local apart = squat(0.2)
+	realRun(apart, {
+		{ type = "pin", part = "LeftHand", time_from = 0.1, time_to = 0.2, relative_to = "RightLowerArm" },
+		{ type = "pin", part = "RightHand", time_from = 0.7, time_to = 0.8, relative_to = "LeftLowerArm" },
+	})
+	check("held at different times, they pin again", refusal(apart, { { type = "repin" } }) == nil)
+end)
+
+case("chains across a loop's end, and a follower whose contact is forgotten", function()
+	local clip = squat(0.3)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.7, time_to = 1 },
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 0.2, pivot = "toe", roll = { 0, 20 } },
+	})
+	local list = contacts(clip)
+	check(
+		"the one at the start follows the one at the end",
+		list[2] and list[2].follows == list[1].id,
+		list[2] and list[2].follows
+	)
+	local held = footAt(clip, 0.1)
+	realRun(clip, { { type = "forget_contacts", ids = { list[1].id } } })
+	check("forgetting it leaves the follower on its own", contacts(clip)[1].follows == nil)
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0.1, position = { 0, -0.2, 0 } },
+		{ type = "repin" },
+	})
+	check("held where it was", (footAt(clip, 0.1) - held).Magnitude < 0.005, (footAt(clip, 0.1) - held).Magnitude)
+end)
+
+case("fresh and matched travel pin again unchanged", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0.2, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0.8, rotation = { -30, 0, 0 } },
+		{
+			type = "pin",
+			part = "LeftFoot",
+			time_from = 0.4,
+			time_to = 0.6,
+			blend_in = 0.1,
+			blend_out = 0.1,
+			fresh = true,
+		},
+	})
+	local once = legKeys(clip)
+	realRun(clip, { { type = "repin" } })
+	check("fresh: unchanged", legKeys(clip) == once)
+	local moving = squat(0.3)
+	realRun(moving, {
+		{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, 0, 3 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.3, time_to = 0.6, travel = "match" },
+	})
+	local twice = legKeys(moving)
+	local changed = realRun(moving, { { type = "repin" } }) :: any
+	check("match: pinned again", changed.contacts_pinned == 1)
+	check("match: unchanged", legKeys(moving) == twice)
+end)
+
+case("one key changed in a blend leaves the rest of it as the pin works it out", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -30, 0, 0 } },
+		{ type = "auto_tangents", joints = { "LeftUpperLeg" }, time_from = 0, time_to = 1 },
+		{ type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, blend_in = 0.2 },
+	})
+	local interior = footAt(clip, 0.3)
+	-- The blend's first frame changed; then the hips are left alone and a repin runs.
+	realRun(clip, { { type = "set_key", joint = "LeftLowerLeg", time = 0.2, rotation = { 0, 0, 0 } } })
+	realRun(clip, { { type = "repin" } })
+	local moved = (footAt(clip, 0.3) - interior).Magnitude
+	-- Two frames on, the blend has the pin mostly in charge: a small change at most.
+	check("frames it didn't change barely move", moved < 0.05, moved)
+end)
+
+case("retiming moves a contact's keys and records together", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 2, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -30, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, blend_in = 0.1, blend_out = 0.1 },
+	})
+	-- Everything the leg has moves, so its own motion under the pin is just later.
+	realRun(clip, { { type = "shift_time", time_from = 0, time_to = 1, offset = 2 / 30 } })
+	local shifted = legKeys(clip)
+	realRun(clip, { { type = "repin" } })
+	check("a repin after a shift changes nothing", legKeys(clip) == shifted)
+	local loop = squat(0.4)
+	loop.Loop = true
+	realRun(loop, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { 30, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.3, time_to = 0.5 },
+	})
+	realRun(loop, { { type = "shift_time", time_from = 0, time_to = 1, offset = 0.1, wrap = true } })
+	local c = contacts(loop)[1]
+	check(
+		"a wrapped shift moves it by the offset",
+		c and math.abs(c.args.time_from - 0.4) < 1e-6,
+		c and c.args.time_from
+	)
+end)
+
+case("a time filter across a loop's end picks the contacts there", function()
+	local clip = squat(0.3)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 26 / 30, time_to = 4 / 30 },
+		{ type = "pin", part = "RightFoot", time_from = 0.4, time_to = 0.6 },
+	})
+	local changed = realRun(clip, { { type = "repin", time_from = 0.9, time_to = 0.1 } }) :: any
+	check(
+		"the one across the end, not the other",
+		changed.contacts_pinned == 1 and changed.contacts[1].part == "LeftFoot",
+		changed.contacts_pinned
+	)
+end)
+
+case("a stored contact that is not whole is dropped, not misread", function()
+	local clip = squat(0.3)
+	clip:SetAttribute(ContactPlan.ATTRIBUTE, '{"version":2,"next":1,"contacts":[{}]}')
+	check("nothing is loaded", #contacts(clip) == 0)
+	check("read still works", (Curves.read(clip, {}) :: any).contacts == nil)
+	check("and so does repin", refusal(clip, { { type = "repin" } }) == nil)
 end)
 
 finish()

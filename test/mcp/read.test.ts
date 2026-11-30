@@ -60,6 +60,13 @@ test("a summary that is too long has its lists shortened and marked", () => {
 	assert.equal(bounded.poses, undefined);
 });
 
+test("a long list of remembered contacts is shortened to the budget too", () => {
+	const contacts = Array.from({ length: 64 }, (_, id) => ({ id, part: "LeftFoot", time_from: id / 30, time_to: (id + 1) / 30, pivot: "toe", follows: id - 1 }));
+	const bounded = boundRead({ clip_id: "clip_1", revision: "r2", format: "curves", contacts }, 0, 1024);
+	assert.ok(bytes(bounded) <= 1024);
+	assert.equal(bounded.contacts_truncated, true);
+});
+
 test("a curve clip's keys are cut to the budget the same way as poses", () => {
 	const key = (index: number) => ({ joint: "Head", channel: "rotation.y", time: index / 10, value: index, interpolation: "Cubic", in: 0, out: 0 });
 	const result = { clip_id: "clip_1", revision: "r4", format: "curves", keys: Array.from({ length: 300 }, (_, index) => key(index)), keys_total: 300 };

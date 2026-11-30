@@ -3,28 +3,27 @@
 -- one `repin` holds every hand and foot where it was held, instead of the agent clearing
 -- the limbs and sending every pin again.
 --
--- A contact keeps the pin's arguments (in the clip's own times, with a matched travel
--- worked out) and what it was resolved to hold: the hand or foot's place and turn, or for
--- a toe or heel pivot that point and the foot's turn. A contact that carries on from the
--- one before it on the same limb, sharing its first frame with that one's last, as a toe
--- roll after a flat stance, keeps no target: when pinned again it reads where the one
--- before has just put the limb, as it did when it was made.
+-- A contact keeps the pin's arguments (in the clip's own times) and what it was resolved
+-- to hold: the hand or foot's place and turn, or for a toe or heel pivot that point and the
+-- foot's turn, and its floor speed worked out. A contact that carries on from the one
+-- before it on the same limb, sharing its first frame with that one's last, as a toe roll
+-- after a flat stance, is pinned again from where the one before has just put the limb, as
+-- it was made; it keeps its own target too, for when the one before is forgotten.
 --
 -- Pinning again must not feed a pin its own earlier result as the limb's own motion, or
--- each repin would pull its blends further toward the hold. So a contact also keeps the
--- limb's keys over the frames it writes as they were before it was first pinned, and a
--- fingerprint of what it left there. Before a repin, wherever those frames still hold what
--- it left, the keys from before are put back; where something else has changed them since,
--- as the agent keying a new swing, what is there now is taken as the limb's own motion.
+-- each repin would pull its blends further toward the hold. So a contact keeps the limb's
+-- keys over the frames it writes, with the frame either side where the writer keeps the
+-- motion outside as it was, as they were before it was first pinned; and each key it left
+-- there. Before a repin, a key there that still holds exactly what the contact left is put
+-- back to how it was before; any other key, as one the agent set for a new swing, stays,
+-- and is the limb's own motion.
 --
 -- The contacts are kept as text in an attribute of the working copy, which a save strips,
 -- so a saved clip carries nothing of them. `fit_hips` and `keep` change the hips and other
 -- limbs, which pinning again could not undo, so such pins are not remembered.
 
-local Codec = require("../../Core/Codec")
 local Json = require("../../Core/Json")
 local Limb = require("../../Rigs/Limb")
-local Sha256 = require("../../Core/Sha256")
 local Store = require("./Store")
 
 type Key = Store.Key
@@ -32,11 +31,11 @@ type Key = Store.Key
 local ContactPlan = {}
 
 ContactPlan.ATTRIBUTE = "KeywrightContacts"
-ContactPlan.VERSION = 1
+ContactPlan.VERSION = 2
 ContactPlan.MAX_CONTACTS = 64
 
--- The pin arguments a contact keeps. fresh is left out (a repin starts from the limb's
--- own keys anyway); fit_hips and keep are never remembered.
+-- The pin arguments a contact keeps. Travel is kept apart, worked out (see remember);
+-- fit_hips and keep are never remembered.
 local KEPT = {
 	"part",
 	"time_from",
@@ -45,7 +44,6 @@ local KEPT = {
 	"position",
 	"pivot",
 	"roll",
-	"travel",
 	"soft",
 	"on_floor",
 	"relative_to",
@@ -53,27 +51,55 @@ local KEPT = {
 	"pole",
 	"blend_in",
 	"blend_out",
+	"fresh",
 }
+
+local RATE = Store.FRAME_RATE
+local TOLERANCE = Store.TIME_TOLERANCE
+-- Two values of a key are the same one when this close, in radians.
+local SAME = 1e-6
 
 export type Interval = { number }
 export type Contact = {
 	id: number,
 	part: string,
 	args: { [string]: any },
-	-- What it holds: tip as a CFrame's 12 components, point as 3, turn as 12.
-	hold: { tip: { number }, point: { number }, turn: { number } }?,
+	-- What it holds: tip as a CFrame's 12 components, point as 3, turn as 12; its floor
+	-- speed, worked out.
+	hold: { tip: { number }, point: { number }, turn: { number } },
+	travel: { number }?,
 	follows: number?,
-	-- The frames it writes, in three stretches (blending in, held, blending out), each a
-	-- list of intervals of clip time; and for each stretch and limb channel, the keys
-	-- there before it was pinned, and a fingerprint of what it left there.
-	stretches: { { Interval } },
+	-- The frames it writes, as intervals of clip time; for each limb channel, the keys
+	-- there before it was pinned, and each key it left there (time and value).
+	window: { Interval },
 	input: { [string]: { any } },
-	written: { [string]: string },
+	written: { [string]: { any } },
 }
 export type Plan = { version: number, next: number, contacts: { Contact } }
 
 local function empty(): Plan
 	return { version = ContactPlan.VERSION, next = 1, contacts = {} }
+end
+
+-- Whether a stored contact has what a repin needs; one that doesn't is dropped.
+local function sound(contact: any): boolean
+	if type(contact) ~= "table" or type(contact.id) ~= "number" or type(contact.part) ~= "string" then
+		return false
+	end
+	if not Limb.CHAINS[contact.part] or type(contact.args) ~= "table" then
+		return false
+	end
+	if type(contact.args.time_from) ~= "number" or type(contact.args.time_to) ~= "number" then
+		return false
+	end
+	local hold = contact.hold
+	if type(hold) ~= "table" or type(hold.tip) ~= "table" or #hold.tip ~= 12 then
+		return false
+	end
+	if type(hold.point) ~= "table" or #hold.point ~= 3 or type(hold.turn) ~= "table" or #hold.turn ~= 12 then
+		return false
+	end
+	return type(contact.window) == "table" and type(contact.input) == "table" and type(contact.written) == "table"
 end
 
 function ContactPlan.load(clip: Instance): Plan
@@ -85,6 +111,19 @@ function ContactPlan.load(clip: Instance): Plan
 	if not ok or type(plan) ~= "table" or plan.version ~= ContactPlan.VERSION or type(plan.contacts) ~= "table" then
 		-- Unreadable or of another version: forgotten rather than misread.
 		return empty()
+	end
+	local kept = {}
+	for _, contact in plan.contacts do
+		if sound(contact) then
+			table.insert(kept, contact)
+		end
+	end
+	plan.contacts = kept
+	if type(plan.next) ~= "number" then
+		plan.next = 1
+		for _, contact in kept do
+			plan.next = math.max(plan.next, contact.id + 1)
+		end
 	end
 	return plan
 end
@@ -125,11 +164,8 @@ end
 -- ---------------------------------------------------------------------------------------
 -- The frames a pin writes
 
-local FRAME = 1 / Store.FRAME_RATE
-local TOLERANCE = Store.TIME_TOLERANCE
-
--- A stretch of time on the clip, as intervals inside it: in a loop, one that runs past the
--- end comes round from the start.
+-- A stretch of time as intervals inside the clip: in a loop, one that runs past the end
+-- comes round from the start.
 local function intervals(from: number, to: number, duration: number, looping: boolean): { Interval }
 	if to < from then
 		return {}
@@ -149,21 +185,23 @@ local function intervals(from: number, to: number, duration: number, looping: bo
 	return { { a, duration }, { 0, b - duration } }
 end
 
--- The three stretches a pin writes, with the frame either side of them where the writer
--- puts the keys that keep the motion outside as it was.
-function ContactPlan.stretches(args: { [string]: any }, duration: number, looping: boolean): { { Interval } }
+-- A pin's range in its own time line: one across a loop's end runs on past it.
+local function span(args: { [string]: any }, duration: number): (number, number)
 	local from, to = args.time_from, args.time_to
 	if to < from then
-		-- Across a loop's end.
 		to += duration
 	end
+	return from, to
+end
+
+-- The frames a pin writes, as the pin works them out, with the frame either side.
+function ContactPlan.window(args: { [string]: any }, duration: number, looping: boolean): { Interval }
+	local from, to = span(args, duration)
 	local first = from - (args.blend_in or 0)
 	local last = to + (args.blend_out or 0)
-	return {
-		intervals(first - FRAME, from - FRAME / 2, duration, looping),
-		intervals(from - FRAME / 2, to + FRAME / 2, duration, looping),
-		intervals(to + FRAME / 2, last + FRAME, duration, looping),
-	}
+	local firstFrame = math.ceil(first * RATE - 1e-6)
+	local lastFrame = math.floor(last * RATE + 1e-6)
+	return intervals((firstFrame - 1) / RATE, (lastFrame + 1) / RATE, duration, looping)
 end
 
 local function inside(time: number, list: { Interval }): boolean
@@ -175,9 +213,21 @@ local function inside(time: number, list: { Interval }): boolean
 	return false
 end
 
+-- The whole frames a pin holds, from its first to its last, as frame numbers (in a loop,
+-- counted round from the start).
+local function heldFrames(args: { [string]: any }, duration: number, looping: boolean): { [number]: boolean }
+	local from, to = span(args, duration)
+	local frames = {}
+	local loopFrames = math.round(duration * RATE)
+	for frame = math.ceil(from * RATE - 1e-6), math.floor(to * RATE + 1e-6) do
+		frames[if looping and loopFrames > 0 then frame % loopFrames else frame] = true
+	end
+	return frames
+end
+
 local CHANNELS = { "rotation.x", "rotation.y", "rotation.z" }
 
--- The limb channels a pin of a part writes, as "Joint rotation.x".
+-- The limb channels a pin of a part writes.
 local function channelsOf(part: string): { { joint: string, channel: string, name: string } }
 	local list = {}
 	local joints: { string } = Limb.CHAINS[part] or {}
@@ -207,13 +257,7 @@ local INTERPOLATIONS = { Constant = 0, Linear = 1, Cubic = 2 }
 local NAMED = { [0] = "Constant", [1] = "Linear", [2] = "Cubic" }
 
 local function packKey(key: Key): { [string]: any }
-	return {
-		t = key.time,
-		v = key.value,
-		i = INTERPOLATIONS[key.interpolation] or 2,
-		l = key.left,
-		r = key.right,
-	}
+	return { t = key.time, v = key.value, i = INTERPOLATIONS[key.interpolation] or 2, l = key.left, r = key.right }
 end
 
 local function unpackKey(packed: { [string]: any }): Key
@@ -226,89 +270,77 @@ local function unpackKey(packed: { [string]: any }): Key
 	} :: any
 end
 
-local function fingerprint(keys: { Key }): string
-	local parts = {}
-	for _, key in keys do
-		table.insert(
-			parts,
-			string.format(
-				"%.6f,%.7f,%s,%.5f,%.5f",
-				key.time,
-				key.value,
-				key.interpolation,
-				key.left or 0,
-				key.right or 0
-			)
-		)
-	end
-	local digest = Codec.toHex(Sha256.digest(buffer.fromstring(table.concat(parts, ";"))))
-	return string.sub(digest, 1, 16)
-end
-
--- The limb's keys over a contact's stretches as they are now.
-function ContactPlan.capture(clip: Instance, part: string, stretches: { { Interval } }): { [string]: { any } }
+-- The limb's keys over a window as they are now.
+function ContactPlan.capture(clip: Instance, part: string, window: { Interval }): { [string]: { any } }
 	local input = {}
-	for index, stretch in stretches do
-		for _, channel in channelsOf(part) do
-			local packed = {}
-			for _, key in keysIn(clip, channel.joint, channel.channel, stretch) do
-				table.insert(packed, packKey(key))
-			end
-			input[`{index} {channel.name}`] = packed
+	for _, channel in channelsOf(part) do
+		local packed = {}
+		for _, key in keysIn(clip, channel.joint, channel.channel, window) do
+			table.insert(packed, packKey(key))
 		end
+		input[channel.name] = packed
 	end
 	return input
 end
 
--- Takes a fingerprint of what is over a contact's stretches now, as what it left there.
+-- Records each key a contact has just left over its window: taken straight after it is
+-- pinned, so that nothing later in the batch is taken for its own.
 function ContactPlan.mark(clip: Instance, contact: Contact)
 	local written = {}
-	for index, stretch in contact.stretches do
-		for _, channel in channelsOf(contact.part) do
-			written[`{index} {channel.name}`] = fingerprint(keysIn(clip, channel.joint, channel.channel, stretch))
+	for _, channel in channelsOf(contact.part) do
+		local left = {}
+		for _, key in keysIn(clip, channel.joint, channel.channel, contact.window) do
+			table.insert(left, { key.time, key.value })
 		end
+		written[channel.name] = left
 	end
 	contact.written = written
 end
 
--- Before pinning a contact again: wherever its stretches still hold what it left, the keys
--- from before it was pinned are put back; where they have changed since, what is there now
--- becomes the limb's own motion.
-function ContactPlan.restore(clip: Instance, contact: Contact): number
-	local restored = 0
-	for index, stretch in contact.stretches do
-		for _, channel in channelsOf(contact.part) do
-			local name = `{index} {channel.name}`
-			local now = keysIn(clip, channel.joint, channel.channel, stretch)
-			if contact.written[name] ~= nil and fingerprint(now) == contact.written[name] then
-				local before: { any } = contact.input[name] or {}
-				local curve = Store.channel(clip, channel.joint, channel.channel, #before > 0)
-				if curve then
-					local kept = {}
-					for _, key in Store.keys(curve) do
-						if not inside(key.time, stretch) then
-							table.insert(kept, key)
-						end
-					end
-					for _, packed in before do
-						table.insert(kept, unpackKey(packed))
-					end
-					table.sort(kept, function(a: Key, b: Key)
-						return a.time < b.time
-					end)
-					Store.setKeys(curve :: Instance, kept)
-					restored += 1
+-- Before pinning a contact again: each key over its window that still holds what it left
+-- goes, and the keys from before it was pinned come back, except where another key now
+-- stands (one the agent set, or another contact's); those stay, as the limb's own motion.
+function ContactPlan.restore(clip: Instance, contact: Contact)
+	for _, channel in channelsOf(contact.part) do
+		local left: { any } = contact.written[channel.name] or {}
+		local function ownKey(key: Key): boolean
+			for _, entry in left do
+				if math.abs(entry[1] - key.time) < TOLERANCE and math.abs(entry[2] - key.value) < SAME then
+					return true
 				end
-			else
-				local packed = {}
-				for _, key in now do
-					table.insert(packed, packKey(key))
-				end
-				contact.input[name] = packed
 			end
+			return false
+		end
+		local before: { any } = contact.input[channel.name] or {}
+		local curve = Store.channel(clip, channel.joint, channel.channel, #before > 0)
+		if curve then
+			local kept: { Key } = {}
+			local standing: { Key } = {}
+			for _, key in Store.keys(curve) do
+				if not inside(key.time, contact.window) then
+					table.insert(kept, key)
+				elseif not ownKey(key) then
+					table.insert(kept, key)
+					table.insert(standing, key)
+				end
+			end
+			for _, packed in before do
+				local free = true
+				for _, key in standing do
+					if math.abs(key.time - packed.t) < TOLERANCE then
+						free = false
+					end
+				end
+				if free then
+					table.insert(kept, unpackKey(packed))
+				end
+			end
+			table.sort(kept, function(a: Key, b: Key)
+				return a.time < b.time
+			end)
+			Store.setKeys(curve :: Instance, kept)
 		end
 	end
-	return restored
 end
 
 -- ---------------------------------------------------------------------------------------
@@ -318,23 +350,28 @@ local function components(cframe: CFrame): { number }
 	return { cframe:GetComponents() }
 end
 
--- The contacts of a part a new pin over this range replaces: those it overlaps by more
--- than the one frame a contact and the one carrying on from it share.
+-- Whether two times are the same moment: in a loop, its end is its start.
+local function same(a: number, b: number, duration: number, looping: boolean): boolean
+	if math.abs(a - b) < TOLERANCE then
+		return true
+	end
+	return looping and duration > 0 and math.abs(math.abs(a - b) - duration) < TOLERANCE
+end
+
+-- The contacts of a part a new pin replaces: those holding more than one of the same frames,
+-- a contact and the one carrying on from it sharing just one.
 function ContactPlan.replaced(plan: Plan, args: { [string]: any }, duration: number, looping: boolean): { Contact }
-	local held = ContactPlan.stretches(args, duration, looping)[2]
+	local held = heldFrames(args, duration, looping)
 	local found = {}
 	for _, contact in plan.contacts do
 		if contact.part == args.part then
-			local other = contact.stretches[2]
 			local shared = 0
-			for _, a in held do
-				for _, b in other do
-					shared += math.max(0, math.min(a[2], b[2]) - math.max(a[1], b[1]))
+			for frame in heldFrames(contact.args, duration, looping) do
+				if held[frame] then
+					shared += 1
 				end
 			end
-			-- Each stretch reaches half a frame either side of its range, so two that share
-			-- one frame overlap by one frame.
-			if shared > FRAME * 1.5 then
+			if shared > 1 then
 				table.insert(found, contact)
 			end
 		end
@@ -347,10 +384,28 @@ function ContactPlan.forget(plan: Plan, contact: Contact)
 	if index then
 		table.remove(plan.contacts, index)
 	end
+	-- One carrying on from it now stands on its own, on the target it keeps.
+	for _, other in plan.contacts do
+		if other.follows == contact.id then
+			other.follows = nil
+		end
+	end
 end
 
--- Adds a pin as a contact. `hold` is what the pin resolved to hold, `travel` its floor
--- speed worked out, and `input` the limb's keys over its stretches before it wrote them.
+function ContactPlan.find(plan: Plan, id: number?): Contact?
+	if id == nil then
+		return nil
+	end
+	for _, contact in plan.contacts do
+		if contact.id == id then
+			return contact
+		end
+	end
+	return nil
+end
+
+-- Adds a pin as a contact. `hold` is what the pin resolved to hold and its floor speed,
+-- `input` the limb's keys over its window before it wrote them.
 function ContactPlan.remember(
 	plan: Plan,
 	args: { [string]: any },
@@ -366,15 +421,13 @@ function ContactPlan.remember(
 	for _, name in KEPT do
 		kept[name] = args[name]
 	end
-	if hold.travel then
-		kept.travel = { hold.travel.X, hold.travel.Y, hold.travel.Z }
-	end
 	-- Carrying on from the contact before it on the same limb: it starts where that one
-	-- ends, takes its pose from there and is not put elsewhere by position.
+	-- ends (in a loop, its end being its start), takes its pose from there, and is not put
+	-- elsewhere by position.
 	local follows: number? = nil
 	if args.position == nil and (args.at == nil or math.abs(args.at - args.time_from) < TOLERANCE) then
 		for _, contact in plan.contacts do
-			if contact.part == args.part and math.abs(contact.args.time_to - args.time_from) < TOLERANCE then
+			if contact.part == args.part and same(contact.args.time_to, args.time_from, duration, looping) then
 				follows = contact.id
 			end
 		end
@@ -383,15 +436,14 @@ function ContactPlan.remember(
 		id = plan.next,
 		part = args.part,
 		args = kept,
-		hold = if follows
-			then nil
-			else {
-				tip = components(hold.tip),
-				point = { hold.point.X, hold.point.Y, hold.point.Z },
-				turn = components(hold.turn),
-			},
+		hold = {
+			tip = components(hold.tip),
+			point = { hold.point.X, hold.point.Y, hold.point.Z },
+			turn = components(hold.turn),
+		},
+		travel = if hold.travel then { hold.travel.X, hold.travel.Y, hold.travel.Z } else nil,
 		follows = follows,
-		stretches = ContactPlan.stretches(kept, duration, looping),
+		window = ContactPlan.window(kept, duration, looping),
 		input = input,
 		written = {},
 	}
@@ -400,28 +452,95 @@ function ContactPlan.remember(
 	return contact
 end
 
+-- The pin a contact is pinned again as, with what it holds, for repin.
+function ContactPlan.pinOf(plan: Plan, contact: Contact): { [string]: any }
+	local pin: { [string]: any } = table.clone(contact.args)
+	pin.type = "pin"
+	-- One carrying on from another reads where that one now puts the limb; any other holds
+	-- its own target.
+	if not ContactPlan.find(plan, contact.follows) then
+		pin.__hold = contact.hold
+	end
+	pin.__travel = contact.travel
+	return pin
+end
+
 -- ---------------------------------------------------------------------------------------
 -- Keeping contacts in step with edits to the clip's timing and sides
 
-local function shiftContact(contact: Contact, offset: number, duration: number, looping: boolean)
-	local function moved(time: number): number
-		local frame = math.round((time + offset) * Store.FRAME_RATE) / Store.FRAME_RATE
-		if looping and duration > 0 then
-			frame %= duration
+-- The frames of a contact's window, as times.
+local function windowTimes(contact: Contact): { number }
+	local times = {}
+	for _, interval in contact.window do
+		for frame = math.ceil(interval[1] * RATE - 1e-6), math.floor(interval[2] * RATE + 1e-6) do
+			table.insert(times, frame / RATE)
 		end
-		return frame
 	end
-	contact.args.time_from = moved(contact.args.time_from)
-	contact.args.time_to = moved(contact.args.time_to)
+	return times
+end
+
+-- Whether a retimed range holds any frame of the contact's window, or all of them.
+local function touches(contact: Contact, from: number, to: number): boolean
+	for _, time in windowTimes(contact) do
+		if time >= from - TOLERANCE and time <= to + TOLERANCE then
+			return true
+		end
+	end
+	return false
+end
+
+local function within(contact: Contact, from: number, to: number): boolean
+	for _, time in windowTimes(contact) do
+		if time < from - TOLERANCE or time > to + TOLERANCE then
+			return false
+		end
+	end
+	return true
+end
+
+-- Moves a contact as shift_time moves keys: onto the nearest whole frame, or for a whole
+-- loop started elsewhere by exactly the offset, round the end.
+local function shiftContact(contact: Contact, offset: number, duration: number, wrap: boolean)
+	local function moved(time: number): number
+		if wrap then
+			return (time + offset) % duration
+		end
+		return math.round((time + offset) * RATE) / RATE
+	end
+	local whole = contact.args.time_to - contact.args.time_from >= duration - TOLERANCE
+	if not (wrap and whole) then
+		contact.args.time_from = moved(contact.args.time_from)
+		contact.args.time_to = moved(contact.args.time_to)
+	end
 	if contact.args.at then
-		contact.args.at = moved(contact.args.at)
+		local at = moved(contact.args.at)
+		if at < 0 or at > duration + TOLERANCE then
+			-- Out of the clip now: the target is moved to where it was at time_from instead,
+			-- which for a moving floor is that far along it.
+			if contact.travel then
+				local shift = contact.args.time_from - at
+				local t, p = contact.hold.tip, contact.hold.point
+				for axis = 1, 3 do
+					t[axis] += contact.travel[axis] * shift
+					p[axis] += contact.travel[axis] * shift
+				end
+			end
+			contact.args.at = nil
+		else
+			contact.args.at = at
+		end
 	end
 	for _, packed in contact.input do
 		for _, key in packed do
 			key.t = moved(key.t)
 		end
 	end
-	contact.stretches = ContactPlan.stretches(contact.args, duration, looping)
+	for _, left in contact.written do
+		for _, entry in left do
+			entry[1] = moved(entry[1])
+		end
+	end
+	contact.window = ContactPlan.window(contact.args, duration, wrap)
 end
 
 -- The same joint on the rig's other side.
@@ -434,31 +553,9 @@ local function counterpart(joint: string): string
 	return joint
 end
 
-local function touches(contact: Contact, from: number, to: number): boolean
-	for _, stretch in contact.stretches do
-		for _, interval in stretch do
-			if interval[2] >= from - TOLERANCE and interval[1] <= to + TOLERANCE then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function within(contact: Contact, from: number, to: number): boolean
-	for _, stretch in contact.stretches do
-		for _, interval in stretch do
-			if interval[1] < from - FRAME or interval[2] > to + FRAME then
-				return false
-			end
-		end
-	end
-	return true
-end
-
--- After an operation that changes the clip's timing or sides: contacts it moved go with
--- it, contacts it changed in a way they can't follow are forgotten. Returns how many were
--- forgotten.
+-- After an operation that changes the clip's timing or sides: contacts it moved whole go
+-- with it; contacts it changed in a way they can't follow are forgotten. Returns how many
+-- were forgotten.
 function ContactPlan.follow(plan: Plan, operation: any, duration: number, looping: boolean): number
 	local forgotten: { Contact } = {}
 	local kind = operation.type
@@ -478,8 +575,7 @@ function ContactPlan.follow(plan: Plan, operation: any, duration: number, loopin
 			if touches(contact, operation.time_from, operation.time_to) then
 				table.insert(forgotten, contact)
 			elseif operation.ripple and contact.args.time_from > operation.time_to then
-				local grown = (operation.time_to - anchor) * (operation.factor - 1)
-				shiftContact(contact, grown, duration, false)
+				shiftContact(contact, (operation.time_to - anchor) * (operation.factor - 1), duration, false)
 			end
 		elseif kind == "reverse_time" then
 			if touches(contact, operation.time_from, operation.time_to) then
@@ -510,6 +606,32 @@ function ContactPlan.follow(plan: Plan, operation: any, duration: number, loopin
 		ContactPlan.forget(plan, contact)
 	end
 	return #forgotten
+end
+
+-- Whether a contact holds any of a stretch of time (one across a loop's end included).
+function ContactPlan.reaches(contact: Contact, from: number, to: number, duration: number, looping: boolean): boolean
+	local a1, a2 = span(contact.args, duration)
+	local b1, b2 = span({ time_from = from, time_to = to }, duration)
+	for _, x in intervals(a1, a2, duration, looping) do
+		for _, y in intervals(b1, b2, duration, looping) do
+			if x[2] >= y[1] - TOLERANCE and y[2] >= x[1] - TOLERANCE then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Whether two contacts' windows share any time.
+function ContactPlan.overlap(a: Contact, b: Contact): boolean
+	for _, x in a.window do
+		for _, y in b.window do
+			if x[2] >= y[1] - TOLERANCE and y[2] >= x[1] - TOLERANCE then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 return ContactPlan
