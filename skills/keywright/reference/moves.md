@@ -170,12 +170,13 @@ alive, as a 2.4 s loop:
 - **The arms drive the run.** Each upper arm swings well forward **and well back**, about
   ±60° (a sprint, +75° to −65°), peaking forward as the opposite foot is at mid-stance.
   The elbow stays bent all through, a little more as the arm comes forward (forearm about
-  100–110 X) and a little less as it goes back (75–85), never straight; at one angle
-  throughout, the arm swings as one stiff piece.
+  100 X) and a little less as it goes back (about 80), never straight; at one angle
+  throughout, the arm swings as one stiff piece. For a jog, a starting point: the upper
+  arm X 45 forward and −65 back, the forearm 100 and 80.
 - **The swing is forward and back, beside the body, not across it.** Twist the upper arm
-  in only a little at the forward peak (Y about 10–15, right + and left −, back to 0
-  behind), so the hand comes up to about the bottom of the chest, toward the middle but
-  not past it, and at the back reaches the hip or behind it. A larger twist (30–45) swings
+  in only a little at the forward peak (Y about 20, right + and left −, back to 0
+  behind), so the hand comes up to chest height in line with the shoulder, not toward the
+  middle, and at the back reaches the hip or behind it. A larger twist (35–45) swings
   the forearms across the chest at shoulder height: the pump of a power walk, which is
   what the upper body then reads as, however well the legs run. Arms that swing mostly
   forward, with little backswing, look like jogging on the spot at a crossing.
@@ -183,8 +184,8 @@ alive, as a 2.4 s loop:
   twists against the hips (±10–15° Y) and dips with each landing a frame or two after the
   hips, and loose hands and forearms trailing the swing (`overlap` on the forearms and
   hands, `lag` about 0.06, `bounce` 0.2, `limit_degrees` 20). Check it in a side strip at
-  both arm extremes, and from the front, where the hands should stay inside the shoulders
-  but not cross the middle.
+  both arm extremes, and from the front, where the hands should swing about in line with
+  the shoulders, not across the chest (`measure` the hand `right` of the `UpperTorso`).
 - **The feet land nearly in line,** under the body, not hip-width apart: turn the thighs
   slightly inward rather than outward.
 - **Starting numbers** for a jog on this rig (a 22-frame cycle): the hips about 0.08 studs
