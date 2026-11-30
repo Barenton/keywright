@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
 **New**
 
 - **The pictures show each hand's palm:** a dark mark on the palm side of each hand, as the head has on its front, so a fist turned palm-down at impact, or an open hand's facing, can be checked in a pose strip. Before, the hand was a plain box and the guide's palm-down check couldn't be made.
@@ -223,7 +225,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Barenton/keywright/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Barenton/keywright/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Barenton/keywright/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Barenton/keywright/compare/v0.10.0...v0.10.1
