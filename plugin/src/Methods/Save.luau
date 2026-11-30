@@ -5,6 +5,7 @@
 local ServerStorage = game:GetService("ServerStorage")
 
 local Clips = require("../Storage/Clips")
+local ContactPlan = require("../Editing/CurveEdit/ContactPlan")
 local Digest = require("../Inspection/Digest")
 local Errors = require("../Core/Errors")
 local Proposals = require("../Storage/Proposals")
@@ -103,8 +104,13 @@ function Save.install(methods: { [string]: (params: any) -> any }, kit: Shared.K
 		end
 
 		local recording = Recording.begin("KeywrightSave", "Keywright save animation")
-		local ok, result = pcall(Saves.save, working.instance, model, ServerStorage, name, function(className: string)
-			return Instance.new(className)
+		local ok, result = pcall(function()
+			local copy = Saves.save(working.instance, model, ServerStorage, name, function(className: string)
+				return Instance.new(className)
+			end)
+			-- A saved clip carries nothing of the contacts its working copy remembered.
+			copy:SetAttribute(ContactPlan.ATTRIBUTE, nil)
+			return copy
 		end)
 		Recording.finish(recording, ok)
 		if not ok then

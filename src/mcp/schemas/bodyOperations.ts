@@ -65,6 +65,26 @@ export const bodyOperations = [
 	}),
 	z.object({
 		type: z
+			.literal("repin")
+			.describe(
+				"Curve clips only. Pin the contacts the working copy remembers again, after changing the hips or a leg: one operation instead of clearing the limbs and sending every pin again. Every pin is remembered as a contact (read_animation lists them), except one with fit_hips or keep. Each is pinned again in the order it was made, holding the hand or foot where it was held before, the limb solved to wherever the hips now are; a contact that carries on from the one before it on the same limb (a toe roll after a flat stance, sharing a frame) starts from where that one now puts the limb. The limb's own keys over each contact's frames are put back first wherever nothing has changed them since it was pinned, so pinning again never pulls the blends further toward the hold; where they have changed, as after keying a new swing, what is there is taken as the limb's own motion. To move a contact, pin it again: a pin that overlaps a contact on the same limb by more than a shared frame replaces it. A hand held against a part another contact moves is pinned after that contact. The result lists each contact as pinned or skipped (with why), and out_of_reach_by_operation names a contact that fell short by its id. Put it at the end of the batch that changed the hips or legs.",
+			),
+		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
+		ids: z.array(z.number().int()).min(1).optional().describe("Only these contacts, by the ids read_animation lists. Default: every contact."),
+		time_from: time("Only contacts reaching this stretch of time: its start, in seconds.").optional(),
+		time_to: time("Its end, in seconds.").optional(),
+	}),
+	z.object({
+		type: z
+			.literal("forget_contacts")
+			.describe(
+				"Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are. Contacts are also forgotten by restore_source, by a mirror on the side it writes over, and by retiming that cuts across them; shift_time moves those it covers whole.",
+			),
+		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
+		ids: z.array(z.number().int()).min(1).optional().describe("Only these contacts, by id. Default: every contact."),
+	}),
+	z.object({
+		type: z
 			.literal("nudge")
 			.describe(
 				"Curve clips only. Move a foot or hand off its own path by an offset for a few frames, easing in and out, by turning the limb's three joints at every frame: lift a kicking foot at the chamber, carry a punch a little higher, clear a scuffing toe. Unlike pin, which holds the part at one point, the part keeps travelling along its own motion, moved by its share of the offset at each frame, so a fast limb is not dragged back toward a held point. The hips and everything else are left as they are, and frames outside the range and its blends are unchanged. The limb's rotation keys in the range are replaced by one key a frame, with smooth tangents; run reduce_keys after. Use track or measure to read where the part is before choosing the offset, and an onion skin to compare its path before and after. The result counts frames_nudged and largest_nudge_studs, and frames_out_of_reach (0 when every frame was reached) with largest_miss_studs where the limb could not reach, listed per operation in out_of_reach_by_operation as for pin.",

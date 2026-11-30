@@ -124,7 +124,7 @@ Apply a batch of operations to a working copy atomically. A keyframe clip takes 
 
 Each item of `operations` is one of these, chosen by its `type`.
 
-[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pin`](#pin) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
+[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
 
 #### set_pose
 
@@ -436,6 +436,26 @@ Curve clips only. Hold a foot or hand in place over a time range, or put it some
 | `fresh` | true or false |  | First remove the limb's rotation keys over everything this pin writes, its blends included, so keys an earlier pin or blend left there are not taken for the limb's own motion: for pinning a stance again after the motion around it changed. The limb's motion across the range, and at `at` inside it, is then what runs between the keys either side. Keys set on purpose inside the range go too: key the limb outside it, or give position. Like any pin, it leaves the motion outside what it writes as it was, a cleared key's pull on the frames just outside included; to be rid of a stray key around the range too, clear_keys a wider range first. The result counts keys_cleared. |
 | `blend_in` | number, 0 to 2 |  | Seconds before time_from over which the limb eases from its own motion into the hold. While easing in or out, the part travels straight from where its own motion has it to where it is held, turning evenly between the two. Default 0. |
 | `blend_out` | number, 0 to 2 |  | Seconds after time_to over which it eases back out. Default 0. |
+
+#### repin
+
+Curve clips only. Pin the contacts the working copy remembers again, after changing the hips or a leg: one operation instead of clearing the limbs and sending every pin again. Every pin is remembered as a contact (read_animation lists them), except one with fit_hips or keep. Each is pinned again in the order it was made, holding the hand or foot where it was held before, the limb solved to wherever the hips now are; a contact that carries on from the one before it on the same limb (a toe roll after a flat stance, sharing a frame) starts from where that one now puts the limb. The limb's own keys over each contact's frames are put back first wherever nothing has changed them since it was pinned, so pinning again never pulls the blends further toward the hold; where they have changed, as after keying a new swing, what is there is taken as the limb's own motion. To move a contact, pin it again: a pin that overlaps a contact on the same limb by more than a shared frame replaces it. A hand held against a part another contact moves is pinned after that contact. The result lists each contact as pinned or skipped (with why), and out_of_reach_by_operation names a contact that fell short by its id. Put it at the end of the batch that changed the hips or legs.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `parts` | list of any of `LeftFoot`, `RightFoot`, `LeftHand`, `RightHand` (at least 1 items) |  | Only the contacts of these parts. Default: every contact. |
+| `ids` | list of whole numbers (at least 1 items) |  | Only these contacts, by the ids read_animation lists. Default: every contact. |
+| `time_from` | number, 0 to 300 |  | Only contacts reaching this stretch of time: its start, in seconds. |
+| `time_to` | number, 0 to 300 |  | Its end, in seconds. |
+
+#### forget_contacts
+
+Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are. Contacts are also forgotten by restore_source, by a mirror on the side it writes over, and by retiming that cuts across them; shift_time moves those it covers whole.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `parts` | list of any of `LeftFoot`, `RightFoot`, `LeftHand`, `RightHand` (at least 1 items) |  | Only the contacts of these parts. Default: every contact. |
+| `ids` | list of whole numbers (at least 1 items) |  | Only these contacts, by id. Default: every contact. |
 
 #### nudge
 

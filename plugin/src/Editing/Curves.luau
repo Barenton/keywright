@@ -28,6 +28,7 @@
 
 local Frames = require("./CurveEdit/Frames")
 local ClipOps = require("./CurveEdit/ClipOps")
+local ContactPlan = require("./CurveEdit/ContactPlan")
 local AimOp = require("./CurveEdit/AimOp")
 local Contacts = require("./CurveEdit/Contacts")
 local Convert = require("./CurveEdit/Convert")
@@ -39,11 +40,14 @@ local MirrorOp = require("./CurveEdit/MirrorOp")
 local Need = require("./CurveEdit/Need")
 local OverlapOp = require("./CurveEdit/OverlapOp")
 local PinOp = require("./CurveEdit/PinOp")
+local RepinOp = require("./CurveEdit/RepinOp")
 local NudgeOp = require("./CurveEdit/NudgeOp")
 local Read = require("./CurveEdit/Read")
 local Seam = require("./CurveEdit/Seam")
 local Store = require("./CurveEdit/Store")
 local TimeOps = require("./CurveEdit/TimeOps")
+
+local count = Frames.count
 
 export type Key = Store.Key
 export type Marker = Store.Marker
@@ -109,7 +113,9 @@ type Operation = {
 	wraps: boolean?,
 }
 local operations: { [string]: Operation } = {}
-for _, family in { KeyOps, ClipOps, TimeOps, MirrorOp, PinOp, NudgeOp, FloorOps, LayerOps, AimOp, OverlapOp } :: { any } do
+for _, family in
+	{ KeyOps, ClipOps, TimeOps, MirrorOp, PinOp, RepinOp, NudgeOp, FloorOps, LayerOps, AimOp, OverlapOp } :: { any }
+do
 	for name, operation in family do
 		operations[name] = operation
 	end
@@ -149,11 +155,26 @@ function Curves.check(operations_: any, joints: { [string]: any })
 end
 
 -- Operations that place a hand or foot, and so may report frames out of reach.
-local REACHING = { pin = true, nudge = true, clear_floor = true }
+local REACHING = { pin = true, nudge = true, clear_floor = true, repin = true }
+-- Operations after which the remembered contacts follow the clip (see ContactPlan.follow).
+local MOVING = { shift_time = true, scale_time = true, reverse_time = true, mirror = true, restore_source = true }
 
 function Curves.run(clip: Instance, list: { any }, context: Context, before: ((index: number) -> ())?): Changed
 	local changed: Changed = {}
 	local reaching = false
+	-- The contacts the clip remembers, read when the batch first needs them and written back
+	-- at its end; and those pinned in this batch, whose stretches are fingerprinted then.
+	local plan: ContactPlan.Plan? = nil
+	local function planOf(): ContactPlan.Plan
+		if not plan then
+			plan = ContactPlan.load(clip)
+		end
+		return plan :: ContactPlan.Plan
+	end
+	local touched: { [any]: boolean } = {}
+	local function looping(): boolean
+		return (clip :: any).Loop == true
+	end
 	for index, operation in list do
 		reaching = reaching or REACHING[operation.type] == true
 		if before then
@@ -161,11 +182,81 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		end
 		local found = operations[operation.type]
 		local where = `operations[{index - 1}]`
-		if found.wraps then
-			Seam.apply(where, clip, operation, context, changed, found.apply)
-		else
-			found.apply(where, clip, operation, context, changed)
+		local function apply()
+			if found.wraps then
+				Seam.apply(where, clip, operation, context, changed, found.apply)
+			else
+				found.apply(where, clip, operation, context, changed)
+			end
 		end
+		if operation.type == "pin" and not (operation.fit_hips or operation.keep) then
+			-- A pin is remembered as a contact. One it overlaps on the same limb by more than
+			-- a shared frame is replaced: its limb's own keys put back first, so the new pin
+			-- is worked out from them, not from what the old one left.
+			local current = planOf()
+			local duration = Store.duration(clip)
+			for _, old in ContactPlan.replaced(current, operation, duration, looping()) do
+				ContactPlan.restore(clip, old)
+				ContactPlan.forget(current, old)
+				count(changed, "contacts_replaced")
+			end
+			local input =
+				ContactPlan.capture(clip, operation.part, ContactPlan.stretches(operation, duration, looping()))
+			context.holds = {}
+			apply()
+			local hold = (context.holds :: any).last
+			context.holds = nil
+			if hold then
+				local contact = ContactPlan.remember(current, operation, hold, input, duration, looping())
+				if contact then
+					touched[contact] = true
+				else
+					count(changed, "contacts_not_remembered")
+				end
+			end
+		elseif operation.type == "pin" then
+			-- fit_hips and keep change the hips and other limbs: pinning again couldn't
+			-- undo that, so such a pin is not remembered.
+			apply()
+			count(changed, "contacts_not_remembered")
+		elseif operation.type == "repin" or operation.type == "forget_contacts" then
+			context.plan = planOf()
+			context.repinned = nil
+			apply()
+			local repinned: { any } = context.repinned or {}
+			for _, contact in repinned do
+				touched[contact] = true
+			end
+			context.plan, context.repinned = nil, nil
+		else
+			apply()
+			if MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
+				local gone = ContactPlan.follow(planOf(), operation, Store.duration(clip), looping())
+				if gone > 0 then
+					count(changed, "contacts_forgotten", gone)
+				end
+			end
+		end
+	end
+	if plan then
+		-- What the contacts pinned in this batch left over their stretches, and over those of
+		-- the contacts they carry on to or from, which share frames with them.
+		local current = plan :: ContactPlan.Plan
+		local byId: { [number]: any } = {}
+		for _, contact in current.contacts do
+			byId[contact.id] = contact
+		end
+		for _, contact in current.contacts do
+			local previous = if contact.follows then byId[contact.follows] else nil
+			if touched[contact] or (previous and touched[previous]) then
+				ContactPlan.mark(clip, contact)
+				if previous then
+					ContactPlan.mark(clip, previous)
+				end
+			end
+		end
+		ContactPlan.save(clip, current)
+		changed.contacts_remembered = #current.contacts
 	end
 	-- Every frame reached is said, not left to be guessed from a missing number.
 	if reaching and changed.frames_out_of_reach == nil then

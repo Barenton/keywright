@@ -80,7 +80,8 @@ alive, as a 2.4 s loop:
   off. Swing the foot ahead in the air and let it pull back as it lands, so it meets the
   floor moving with it. `clear_floor` (clearance 0.05–0.1) on the swing stops scuffs.
 - **Hip height** trades reach against clearance: too high and the planted leg can't reach
-  (`pin` reports frames out of reach); too low and the swinging foot scuffs.
+  (`pin` reports frames out of reach); too low and the swinging foot scuffs. Adjust the
+  hips and add `repin` to the same batch: the feet stay where they were planted.
 - **Upper body:** arms swing opposite the legs, with `overlap` on the forearms. The chest
   turns opposite the hips. `aim` with `hold` steadies the head.
 - **Check:** a pose strip at contact, down, passing and up from the side; `validate` for

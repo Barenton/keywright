@@ -17,7 +17,16 @@ local Frames = {}
 
 -- `clips`: other curve clips of the same rig an operation may read from, by the name the
 -- operation gives them (copy_pose's from_clip).
-export type Context = { joints: { [string]: any }, source: Instance?, clips: { [string]: Instance }? }
+export type Context = {
+	joints: { [string]: any },
+	source: Instance?,
+	clips: { [string]: Instance }?,
+	-- While a pin runs to be remembered: where it puts what it resolved to hold (see
+	-- ContactPlan). And the contacts the batch is working with.
+	holds: { last: any }?,
+	plan: any?,
+	repinned: { any }?,
+}
 
 -- What an edit reports: counts, largest values and times, by name; and, under
 -- out_of_reach_by_operation, a list of the operations that fell short (see missed).
@@ -50,6 +59,8 @@ local function missed(
 	local list = changed.out_of_reach_by_operation or {}
 	table.insert(list, {
 		operation = tonumber(string.match(where, "%d+")),
+		-- A contact pinned again by repin is named too.
+		contact = tonumber(string.match(where, "contact (%d+)")),
 		part = part,
 		frames = frames,
 		largest_miss_studs = math.round(worst * 1000) / 1000,

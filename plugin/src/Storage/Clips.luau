@@ -6,6 +6,7 @@
 
 local ServerStorage = game:GetService("ServerStorage")
 
+local ContactPlan = require("../Editing/CurveEdit/ContactPlan")
 local Curves = require("../Editing/Curves")
 local Digest = require("../Inspection/Digest")
 local Errors = require("../Core/Errors")
@@ -126,7 +127,10 @@ end
 -- Takes the fingerprint of a working copy's content as it is now, at its revision.
 local function fingerprint(working: Working)
 	local ok, digest = pcall(Digest.of, working.instance)
-	working.content = if ok then digest else nil
+	-- The contacts it remembers are part of what a revision holds: an undo that changes
+	-- only them still changes the revision.
+	local contacts = working.instance:GetAttribute(ContactPlan.ATTRIBUTE)
+	working.content = if ok then `{digest}|{if type(contacts) == "string" then contacts else ""}` else nil
 end
 
 -- A new fingerprint once the changes now under way are done, however many there are.

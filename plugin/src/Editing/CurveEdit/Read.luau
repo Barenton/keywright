@@ -2,6 +2,7 @@
 -- Reading a curve clip for the tools, and the lines its fingerprint is made from.
 
 local Need = require("./Need")
+local ContactPlan = require("./ContactPlan")
 local Store = require("./Store")
 
 local currentBackend = Store.currentBackend
@@ -77,6 +78,8 @@ function Read.read(clip: Instance, options: ReadOptions): { [string]: any }
 		result.key_count = keyCount
 		result.animated_joints = joints
 		result.markers = markers
+		-- The contacts the working copy remembers, for repin and forget_contacts.
+		result.contacts = ContactPlan.summary(clip)
 	end
 	local wanted: { string } = options.joints or {}
 	if #wanted > 0 then

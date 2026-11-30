@@ -6,6 +6,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **New**
 
+- **`repin`: pins are remembered.** Every pin is remembered as a contact of the working copy (`read_animation` lists them), and after a change to the hips or a leg, one `repin` pins them all again, each hand and foot held where it was held, the limbs solved to the new hips. Before, agents cleared the legs and sent every pin again, in batches of 50 to 120 operations, after every such change. Pinning again never drifts however often it runs: the limb's own keys from before each pin are put back first, wherever nothing has changed them since. A toe roll carrying on from a stance follows it; a pin overlapping a contact replaces it; `forget_contacts` drops contacts; retiming and mirroring keep them in step. A saved clip carries nothing of them.
+
 - **Which pin missed:** with several pins in one batch, the result lists each that fell short in `out_of_reach_by_operation`, with its place in the batch, its part, frames, largest miss and when; `frames_out_of_reach` says 0 when every frame was reached, instead of being left out. The same for `nudge`.
 - **`overlap`'s `limit_degrees`** caps how far a joint may trail behind where the clip puts it, and the result gives `largest_overlap_degrees`. On a fast, wide swing, such as arms thrown up for a jump, an unlimited trail could bend an elbow the wrong way.
 - **`inspect_rig` says which way a twist turns:** "twist, front turns left" instead of "twist", and for a foot whether a positive X lifts its toes. The rig guide's table says the same, and how to turn a fist palm-down for a punch.

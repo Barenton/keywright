@@ -148,24 +148,24 @@ Now make it move well between the poses. Check each with the motion plot
 
 Body first, then feet: `place_on_floor` sets the hips height; then `pin` holds each foot
 while it's planted; `clear_floor` lifts a swinging foot that scuffs. Re-check the feet
-after **any** change to the hips or legs. If `pin` reports frames out of reach, the hips
+after **any** change to the hips or legs.
+
+**After changing the hips or a leg, `repin`.** Every pin is remembered as a contact
+(`read_animation` lists them). Put `{ "type": "repin" }` at the end of the batch that
+changed the hips or legs: it pins every contact again, holding each hand and foot where it
+was held, with the limbs solved to the new hips, and it never drifts however often you
+repin. Don't clear the legs and send every pin again. To move a contact, pin it again:
+that replaces it. `forget_contacts` drops ones you no longer want. Pins with `fit_hips` or
+`keep` aren't remembered. If `pin` reports frames out of reach, the hips
 are too far from the foot there: lower them, end the pin earlier, or roll the foot onto
 its toe (`pivot: "toe"`) for the last frames of the stance. Details for walks, landings,
 toe stances and kneeling are in [reference/moves.md](reference/moves.md).
 
-- **Pinning again.** A `pin` takes the foot's position at `at` from the clip as it is now,
-  and the frames an earlier pin wrote still hold that pin's solution. After changing a
-  leg's motion, `set_key` the leg on the frames you'll pin first, then pin again **every**
-  pin of that foot after the change, in order, since each takes its place from the one
-  before. Otherwise the foot keeps landing where it used to. `fresh: true` on the pin
-  clears its limb's keys over its range and blends first, so `at` reads the motion around
-  it; keys you set inside the range go too, so set them outside it or give `position`.
-  It changes nothing outside its range, so for stray keys in a swing, use `clear_keys`.
-- **Clear before you re-key a swing.** Pins and their blends leave a key on every frame,
-  and a stray one between two stances makes the foot jump in a single frame. To redo the
-  swing between two stances, `clear_keys` the leg's three joints (`channels: ["rotation"]`)
-  from the frame after lift-off to the frame before landing, key one clean pose in the
-  middle (a high knee for a step up), `auto_tangents`, then pin the stances again.
+- **Re-keying a swing.** Key the new swing pose between two stances and `repin`: where
+  you've changed the leg's keys, `repin` takes them as the leg's own motion. A pin moving a
+  foot to a new place replaces its old contact. If a stray key left between stances makes
+  a foot jump in a single frame, `clear_keys` the leg's three joints
+  (`channels: ["rotation"]`) over the swing, key one clean pose, `auto_tangents`, `repin`.
 - **No seams.** Wherever a pin or `place_on_floor` begins or ends while the part is still
   moving, give it a `blend_in` or `blend_out` of 3–5 frames. A foot pinned at its landing
   spot with no blend jumps there from wherever its swing has it; hips handed to

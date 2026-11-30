@@ -277,6 +277,20 @@ Ops.pin = {
 			travel = Roblox.Vector3.new(operation.travel[1], operation.travel[2], operation.travel[3])
 		end
 
+		-- A remembered contact pinned again (see ContactPlan): it holds what it held when it
+		-- was first pinned, not what the clip has at `at` now.
+		local remembered = operation.__hold
+		if remembered then
+			local t, p, u = remembered.tip, remembered.point, remembered.turn
+			tipLocal = Roblox.CFrame.new(t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], t[12])
+			pointLocal = Roblox.Vector3.new(p[1], p[2], p[3])
+			heldTurn = Roblox.CFrame.new(u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12])
+		end
+		-- What it holds, for remembering it as a contact.
+		if context.holds then
+			context.holds.last = { tip = tipLocal, point = pointLocal, turn = heldTurn, travel = travel }
+		end
+
 		-- For fit_hips: which way is up for the hips' position, the hips' drop at each
 		-- frame, and the limbs to keep where they are.
 		local rootC0 = Rig.rest(joints.LowerTorso)
