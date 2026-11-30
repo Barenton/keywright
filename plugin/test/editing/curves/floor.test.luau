@@ -258,4 +258,65 @@ case("contact with the floor is checked in a curve clip", function()
 	check("the scuff is not also called a slide", found.counts.FOOT_SLIDE == nil, found.counts.FOOT_SLIDE)
 end)
 
+case("a part that jumps in a frame or two is reported as a pop; smooth motion is not", function()
+	local function pops(clip: any): { [string]: number }
+		local seen = {}
+		local found = Validate.run(clip, { joints = REAL }, assert(Validate.thresholds({})))
+		for _, issue in found.issues do
+			if issue.code == "POP" then
+				seen[issue.joints[1]] = (seen[issue.joints[1]] or 0) + 1
+			end
+		end
+		return seen
+	end
+	-- A leg swinging, pinned in the middle of the swing.
+	local function swinging(): any
+		local clip = squat(0.3)
+		realRun(clip, {
+			{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 40, 0, 0 } },
+			{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -40, 0, 0 } },
+			{ type = "auto_tangents", joints = { "LeftUpperLeg" }, time_from = 0, time_to = 1 },
+		})
+		return clip
+	end
+	local free = swinging()
+	check("a swing on its own doesn't pop", pops(free).LeftFoot == nil)
+	local seam = swinging()
+	realRun(
+		seam,
+		{ { type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, position = { -0.5, -2.85, 0.4 } } }
+	)
+	check("a pin with no blend on a moving foot pops", (pops(seam).LeftFoot or 0) >= 1, pops(seam).LeftFoot)
+	local blended = swinging()
+	realRun(blended, {
+		{ type = "pin", part = "LeftFoot", time_from = 0.4, time_to = 0.6, blend_in = 0.15, blend_out = 0.15 },
+	})
+	check("with blends it doesn't", pops(blended).LeftFoot == nil, pops(blended).LeftFoot)
+	-- A strike: the hand swings fast and stops dead at the hit.
+	local strike = blank()
+	realRun(strike, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.2, rotation = { 90, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.5, rotation = { 90, 0, 0 } },
+		{ type = "auto_tangents", joints = { "RightUpperArm" }, time_from = 0, time_to = 0.5, snap_at = { 0.2 } },
+	})
+	check("a strike stopping dead doesn't pop", pops(strike).RightHand == nil, pops(strike).RightHand)
+	-- The hips dropping for a single frame.
+	local dip = blank()
+	realRun(dip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 0.4, position = { 0, 0, 0 }, interpolation = "Linear" },
+		{
+			type = "set_key",
+			joint = "LowerTorso",
+			time = 13 / 30,
+			position = { 0, -0.15, 0 },
+			interpolation = "Linear",
+		},
+		{ type = "set_key", joint = "LowerTorso", time = 14 / 30, position = { 0, 0, 0 }, interpolation = "Linear" },
+		{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, 0, 0 } },
+	})
+	check("hips dipping for a frame pop", (pops(dip).LowerTorso or 0) >= 1, pops(dip).LowerTorso)
+end)
+
 finish()

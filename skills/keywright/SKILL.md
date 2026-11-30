@@ -180,7 +180,7 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   toe-off pose over the blend's frames, easing into the swing, then `repin`. A foot pinned at its landing
   spot with no blend jumps there from wherever its swing has it; hips handed to
   `place_on_floor` with no blend drop to its height in one frame. A person sees these as
-  jitter, and the floor checks don't. To find them, preview with `samples` and
+  jitter; validation reports most as `POP`. To find them, preview with `samples` and
   `sample_from` / `sample_to` around each contact that starts or ends: 48 samples over
   1.6 seconds is one a frame. A `largest_speed_jump` at the contact, or a part whose step
   from one frame to the next suddenly changes by a tenth of a stud or more, is a seam,

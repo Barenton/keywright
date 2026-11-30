@@ -62,6 +62,15 @@ local SCUFF_SPEED = 3
 -- is taken to stand still.
 local MOVING_FLOOR = 0.5
 
+-- A pop: a part that, over one or two frames, moves far further than in the frame just
+-- before and the one just after, as where a pin, a blend or place_on_floor begins or ends
+-- while the part moves. Its step there must be POP_FACTOR times theirs and at least
+-- POP_STUDS more. A smooth acceleration, a strike that stops dead or a foot lifting off
+-- each have a step on one side as long as theirs, so they are not pops.
+local POP_FACTOR = 3
+local POP_STUDS = 0.06
+local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "LowerTorso" }
+
 local function contacts(
 	clip: Instance,
 	joints: { [string]: any },
@@ -81,6 +90,10 @@ local function contacts(
 	type Below = { deepest: number, at: number, first: number, last: number }
 	local below: { [string]: Below } = {}
 	local feet: { [string]: { any } } = { LeftFoot = {}, RightFoot = {} }
+	local paths: { [string]: { any } } = {}
+	for _, name in POPPING do
+		paths[name] = {}
+	end
 	for frame = 0, frames do
 		local time = frame / rate
 		local transforms = transformsAt(channels, time)
@@ -99,6 +112,9 @@ local function contacts(
 					end
 				end
 			end
+		end
+		for name, path in paths do
+			path[frame + 1] = tracked[name].position
 		end
 		for foot, list in feet do
 			-- Where the toe, the heel and the middle of the sole are across the floor.
@@ -134,6 +150,61 @@ local function contacts(
 		end
 	end
 
+	-- Pops. In a looping clip the steps go round: the one after the last frame is the
+	-- first, the end and the start being the same moment.
+	local looping = (clip :: any).Loop == true
+	for _, name in POPPING do
+		local path = paths[name]
+		local steps: { number } = {}
+		for frame = 2, #path do
+			local a, b = path[frame], path[frame - 1]
+			steps[frame - 1] = math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2)
+		end
+		local count = #steps
+		local function step(index: number): number?
+			if index >= 1 and index <= count then
+				return steps[index]
+			elseif looping and count > 2 then
+				return steps[(index - 1) % count + 1]
+			end
+			return nil
+		end
+		local found: { [number]: boolean } = {}
+		for span = 1, 2 do
+			for first = 1, count - span + 1 do
+				local before, after = step(first - 1), step(first + span)
+				if before and after and not found[first] then
+					local outside = math.max(before, after)
+					local inside, longest = math.huge, 0
+					for index = first, first + span - 1 do
+						inside = math.min(inside, steps[index])
+						longest = math.max(longest, steps[index])
+					end
+					if inside > POP_FACTOR * outside and inside - outside > POP_STUDS then
+						for index = first, first + span - 1 do
+							found[index] = true
+						end
+						local from, to = (first - 1) / rate, (first + span - 1) / rate
+						report({
+							code = "POP",
+							severity = "warning",
+							message = `"{name}" jumps {rounded(longest, 3)} studs in a frame between {milliseconds(
+								from
+							)} and {milliseconds(to)} seconds, against {rounded(outside, 3)} in the frames either side: a seam, as where a pin, a blend or place_on_floor begins or ends while the part moves. Give that a blend_in or blend_out, or key the motion there nearer what it eases to.`,
+							joints = { name },
+							time = milliseconds(from),
+							time_from = milliseconds(from),
+							time_to = milliseconds(to),
+							measured = rounded(longest, 3),
+							threshold = rounded(math.max(POP_FACTOR * outside, outside + POP_STUDS), 3),
+							unit = "studs",
+						})
+					end
+				end
+			end
+		end
+	end
+
 	-- A foot touches the floor while its lowest point is within a share of the floor limit
 	-- of it (TOUCH): one passing a little above it, as a swing does, is not on it. While
 	-- it touches, it should not move across the floor: a foot that moves fast while it
@@ -146,7 +217,6 @@ local function contacts(
 	-- judged against the floor's. Each frame is judged by itself, so a swing that skims the
 	-- floor fast just before a plant is told from the plant.
 	local touch = TOUCH * thresholds.floor_studs
-	local looping = (clip :: any).Loop == true
 	local count = frames + 1
 	local function touching(list: { any }, step: number): boolean
 		-- No further above the floor than the touch, and no deeper into it than the floor
