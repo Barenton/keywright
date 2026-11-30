@@ -4,13 +4,15 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
 **New**
 
 - **`repin`: pins are remembered.** Every pin is remembered as a contact of the working copy (`read_animation` lists them), and after a change to the hips or a leg, one `repin` pins them all again, each hand and foot held where it was held, the limbs solved to the new hips. Before, agents cleared the legs and sent every pin again, in batches of 50 to 120 operations, after every such change. Pinning again never drifts however often it runs: the limb's own keys from before each pin are put back first, wherever nothing has changed them since. A toe roll carrying on from a stance follows it; a pin overlapping a contact replaces it; `forget_contacts` drops contacts; retiming by whole frames moves them, other retiming forgets them. A `mirror` carries the copied side's contacts to the other side, mirrored and moved by its offset, so a walk's leg is pinned and fixed once and mirrored. A saved clip carries nothing of them. In the quality baseline's walk, an agent made the cycle in 25 calls and 5 min 43 s, against 32 calls and 9 min with 7 rebuilds of every pin before (one run each).
 
 - **Comparing with an earlier revision:** `compare_with` (and `from_clip`, `interrupt.clip`) takes `"previous"`, the working copy before its last edit, or a revision such as `"r7"`; the last 8 before each edit are kept, outside the place. The guide's "compare with the previous version" couldn't be done before.
 
-- **Seams are found:** `validate_animation` reports `POP` where a hand, foot, the head or the hips moves far further over one or two frames than in the frames either side (3 times as far, and 0.06 studs more): the jitter where a pin, a blend or `place_on_floor` begins or ends while the part moves, which both baseline walks had to find in the motion plot. A strike stopping dead or a foot lifting off is not one.
+- **Seams are found:** `validate_animation` reports `POP` where a hand, foot, the head or the hips moves far further over one or two frames than in the frames either side (3 times as far, and 0.06 studs more): the jitter where a pin, a blend or `place_on_floor` begins or ends while the part moves, which both baseline walks had to find in the motion plot. A strike stopping dead, a snap two frames one way, or a foot lifting off is not one; over the 71 clips in the test place, it reports none.
 
 - **Which pin missed:** with several pins in one batch, the result lists each that fell short in `out_of_reach_by_operation`, with its place in the batch, its part, frames, largest miss and when; `frames_out_of_reach` says 0 when every frame was reached, instead of being left out. The same for `nudge`.
 - **`overlap`'s `limit_degrees`** caps how far a joint may trail behind where the clip puts it, and the result gives `largest_overlap_degrees`. On a fast, wide swing, such as arms thrown up for a jump, an unlimited trail could bend an elbow the wrong way.
@@ -18,7 +20,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **Fixed**
 
-- **The guide, where agents went wrong:** walks pin their feet `on_floor` and key their own hips (`place_on_floor` works from the legs before they are pinned); hips are moved before feet are pinned; a snapped punch doesn't always bring a speed warning; the fist turns palm-down as it lands; a toe-off pin runs a frame past the toe leaving with a longer blend; and how `measure`'s heights relate to the hips' position keys. `set_key` says it keeps an existing key's tangents, a range across a loop's end says how much of the loop it must leave out, and `track`'s velocity says it is measured from the time listed before.
+- **The guide, where agents went wrong:** walks pin their feet `on_floor` and key their own hips (`place_on_floor` works from the legs before they are pinned); hips are moved before feet are pinned; a snapped punch doesn't always bring a speed warning; the fist turns palm-down as it lands; a toe-off pin runs a frame past the toe leaving with a longer blend; and how `measure`'s heights relate to the hips' position keys. `set_key` says it keeps an existing key's tangents, a range across a loop's end says how much of the loop it must leave out, and `track`'s velocity says it is measured from the time listed before. From the walk rerun: swing angles for a walk; `clear_floor` goes after `repin`; a toe pin's `blend_out` needs the leg's own motion near the toe-off pose, or the foot whips; `clear_keys` takes its range's ends, so a range just inside them spares the keys blends left. `validate_animation`'s moving-floor speed says it is measured from the soles.
 - **`overlap` stays stable and keeps loops closed:** a long chain with a short `lag` could swing on for ever after the motion stopped, because each frame took a fixed number of steps however stiff the spring was; it now takes as many as it needs. In a looping clip, it now runs the loop until the springs settle into the cycle, instead of three times, and the loop's end is its start, so a long, springy lag in a short loop no longer opens a jump at the seam.
 - **A refused batch names the operation the way an agent counts its list, from 0.** It counted from 1, so an agent looking at "operations[3]" in its own list looked one operation too far: the fourth instead of the third.
 
@@ -201,7 +203,10 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Barenton/keywright/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/Barenton/keywright/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/Barenton/keywright/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Barenton/keywright/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/Barenton/keywright/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Barenton/keywright/compare/v0.6.0...v0.7.0
