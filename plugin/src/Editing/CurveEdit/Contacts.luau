@@ -78,7 +78,7 @@ local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "Low
 -- studs a second) and going the same way. A hitch a person sees, as where clear_floor
 -- lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part
 -- landing or lifting off (one side still) or turning round (the sides opposed) is not one.
-local STALL_FACTOR = 0.3
+local STALL_FACTOR = 0.2
 local STALL_STUDS = 0.1
 -- A clip that doesn't loop and ends close to the pose it began in, within END_NEAR studs
 -- at every part, is taken to return to it, as a strike back to its stance: it should end

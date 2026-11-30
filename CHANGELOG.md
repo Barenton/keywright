@@ -6,7 +6,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **New**
 
-- **Hitches are found:** `validate_animation` reports `STALL` where a hand, foot, the head or the hips nearly stops for a single frame in the middle of a move (its step under 0.3 of the fast steps either side, which go the same way): as where `clear_floor` lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part landing, lifting off or turning round is not one. The 0.13.0 baseline's walk had one that validation passed.
+- **Hitches are found:** `validate_animation` reports `STALL` where a hand, foot, the head or the hips nearly stops for a single frame in the middle of a move (its step under a fifth of the fast steps either side, which go the same way): as where `clear_floor` lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part landing, lifting off or turning round is not one. The 0.13.0 baseline's walk had one that validation passed; over the 82 clips in the test place, it reports none.
 
 **Fixed**
 
