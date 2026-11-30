@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
 **New**
 
 - **Hitches are found:** `validate_animation` reports `STALL` where a hand, foot, the head or the hips nearly stops for a single frame in the middle of a move (its step under a fifth of the fast steps either side, which go the same way): as where `clear_floor` lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part landing, lifting off or turning round is not one. The 0.13.0 baseline's walk had one that validation passed; over the 82 clips in the test place, it reports none.
@@ -235,7 +237,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Barenton/keywright/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Barenton/keywright/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Barenton/keywright/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Barenton/keywright/compare/v0.10.1...v0.11.0
