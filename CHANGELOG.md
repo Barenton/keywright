@@ -6,7 +6,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **New**
 
-- **A clip that returns to its stance must end in it, at rest:** for clips that don't loop and end close to the pose they began in, `validate_animation` reports `END_NEAR_START` when the end is a little off that pose (over 0.03 studs) and `END_MOVING` when a part is still moving over the last frame (over 0.3 studs a second). Either shows as a snap when the clip loops in the Animation Editor or hands over to the next.
+- **A clip that returns to its stance must end in it, at rest:** for clips that don't loop and end close to the pose they began in, `validate_animation` reports `END_NEAR_START` when the end is a little off that pose (over 0.05 studs) and `END_MOVING` when a part is still moving at the very end (over 0.5 studs a second; a motion eased to a stop isn't). Either shows as a snap when the clip loops in the Animation Editor or hands over to the next.
 
 **Fixed**
 

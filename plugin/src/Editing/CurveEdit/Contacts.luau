@@ -76,12 +76,15 @@ local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "Low
 -- A clip that doesn't loop and ends close to the pose it began in, within END_NEAR studs
 -- at every part, is taken to return to it, as a strike back to its stance: it should end
 -- in that pose (no part more than END_STUDS from it) and at rest (no part moving faster
--- than END_SPEED studs a second over the last frame). Ending a little off, or still
--- moving, shows as a snap when it stops, loops in the Animation Editor, or hands over to
--- the next clip. A clip that ends somewhere else is left alone.
+-- than END_SPEED studs a second at its very end). Ending a little off, or still moving,
+-- shows as a snap when it stops, loops in the Animation Editor, or hands over to the next
+-- clip. A clip that ends somewhere else is left alone. The speed is taken over the last
+-- END_SAMPLE seconds, not the last frame: a motion eased to a stop still covers some
+-- ground in its last frame, but is still at the end.
 local END_NEAR = 0.25
-local END_STUDS = 0.03
-local END_SPEED = 0.3
+local END_STUDS = 0.05
+local END_SPEED = 0.5
+local END_SAMPLE = 1 / 600
 
 local function contacts(
 	clip: Instance,
@@ -106,7 +109,7 @@ local function contacts(
 	for _, name in POPPING do
 		paths[name] = {}
 	end
-	-- Every part's place at the first frame, the one before the last, and the last.
+	-- Every part's place at the first frame, just before the last, and at the last.
 	local opening, beforeLast, last = {}, {}, {}
 	for frame = 0, frames do
 		local time = frame / rate
@@ -130,10 +133,19 @@ local function contacts(
 		for name, path in paths do
 			path[frame + 1] = tracked[name].position
 		end
-		if frame == 0 or frame >= frames - 1 then
-			local into = if frame == frames then last elseif frame == frames - 1 then beforeLast else opening
-			for name, part in tracked do
-				into[name] = part.position
+		-- Unrounded, from the placed parts: over END_SAMPLE seconds, a thousandth of a stud
+		-- of rounding alone would read as 0.6 studs a second.
+		if frame == 0 then
+			for name, cframe in placed do
+				opening[name] = cframe.Position
+			end
+		elseif frame == frames then
+			for name, cframe in placed do
+				last[name] = cframe.Position
+			end
+			local early = Pose.place(scan, transformsAt(channels, time - END_SAMPLE), identity)
+			for name, cframe in early do
+				beforeLast[name] = cframe.Position
 			end
 		end
 		for foot, list in feet do
@@ -171,8 +183,8 @@ local function contacts(
 	end
 
 	-- Ending in the pose it began in, at rest, for a clip that doesn't loop.
-	local function distance(a: { number }, b: { number }): number
-		return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2)
+	local function distance(a: Vector3, b: Vector3): number
+		return (a - b).Magnitude
 	end
 	if not (clip :: any).Loop and frames >= 2 then
 		local off, offPart = 0, ""
@@ -183,7 +195,7 @@ local function contacts(
 				if apart > off then
 					off, offPart = apart, name
 				end
-				local speed = distance(beforeLast[name], last[name]) * rate
+				local speed = distance(beforeLast[name], last[name]) / END_SAMPLE
 				if speed > fastest then
 					fastest, fastPart = speed, name
 				end
@@ -209,7 +221,7 @@ local function contacts(
 				message = `The clip returns to near its starting pose but is still moving at its end: "{fastPart}" moves {rounded(
 					fastest,
 					2
-				)} studs a second over the last frame, and stops dead when the clip does. Arrive at the final pose a few frames before the end and hold it, or ease into it with flat tangents.`,
+				)} studs a second at the clip's end, and stops dead when the clip does. Arrive at the final pose a few frames before the end and hold it, or ease into it with flat tangents.`,
 				joints = { fastPart },
 				time = ending,
 				measured = rounded(fastest, 2),
