@@ -33,7 +33,9 @@ Ops.add_keyframe = {
 			newKeyframe(sequence, operation.time, changed)
 			return
 		end
-		local index = tonumber(string.match(where, "%d+")) :: number
+		-- `where` names the operation as the agent's list counts it, from 0; the poses held
+		-- are kept by the batch's own place, from 1.
+		local index = (tonumber(string.match(where, "%d+")) :: number) + 1
 		local poses = context.held and context.held[index]
 		if not poses then
 			Errors.throw(

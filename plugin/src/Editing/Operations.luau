@@ -89,7 +89,7 @@ function Operations.check(operations: any, joints: { [string]: any })
 		Errors.throw("LIMIT_EXCEEDED", `A batch holds at most {Operations.MAX_OPERATIONS} operations.`)
 	end
 	for index, operation in operations do
-		local where = `operations[{index}]`
+		local where = `operations[{index - 1}]`
 		if type(operation) ~= "table" then
 			refuse(where, "is not an object.")
 		end
@@ -141,7 +141,7 @@ function Operations.run(
 		if before then
 			before(index)
 		end
-		operations_[operation.type].apply(`operations[{index}]`, sequence, operation, context, changed)
+		operations_[operation.type].apply(`operations[{index - 1}]`, sequence, operation, context, changed)
 	end
 	return changed
 end

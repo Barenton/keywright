@@ -165,11 +165,11 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 				end
 				local found = clips[name] or (sampled[name] and sampled[name].source)
 				if not found then
-					found = Shared.otherClip(working, name, model, `operations[{index}].from_clip`)
+					found = Shared.otherClip(working, name, model, `operations[{index - 1}].from_clip`)
 					if found == working.instance then
 						Errors.throw(
 							"INVALID_ARGUMENT",
-							`operations[{index}].from_clip names this working copy itself.`,
+							`operations[{index - 1}].from_clip names this working copy itself.`,
 							"Leave from_clip out to copy a pose within the clip."
 						)
 					end
@@ -179,7 +179,7 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 					if operation.from > length + Clips.TIME_TOLERANCE then
 						Errors.throw(
 							"INVALID_ARGUMENT",
-							`operations[{index}]: the clip to copy from ends at {math.round(length * 1000) / 1000} seconds, before from.`
+							`operations[{index - 1}]: the clip to copy from ends at {math.round(length * 1000) / 1000} seconds, before from.`
 						)
 					end
 					sampled[name] = sampled[name] or { source = found, times = {} }

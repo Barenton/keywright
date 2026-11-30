@@ -29,10 +29,11 @@ case("a batch is checked before anything is applied", function()
 	refused("an unknown type", sequence, { { type = "explode" } }, 'unknown operation type "explode"')
 	local unknown = refusal(sequence, { { type = "explode" } }) :: any
 	check("the hint lists the types", string.find(unknown.hint, "set_pose") and string.find(unknown.hint, "scale_time"))
+	-- Named as the agent's own list counts them, from 0, as JSON is indexed: the second is [1].
 	refused("the place in the list is named", sequence, {
 		{ type = "add_keyframe", time = 0 },
 		{ type = "add_keyframe", time = -1 },
-	}, "operations[2]")
+	}, "operations[1]")
 	check("nothing was applied", #Operations.keyframes(sequence) == 0)
 end)
 
@@ -159,7 +160,7 @@ case("a batch that fails on a scratch copy leaves the clip alone", function()
 	}) :: any
 	check(
 		"the third operation is the one refused",
-		string.find(problem.message, "operations[3]", 1, true) ~= nil,
+		string.find(problem.message, "operations[2]", 1, true) ~= nil,
 		problem.message
 	)
 	check("the scratch copy took the first two", Digest.of(scratch) ~= fingerprint)

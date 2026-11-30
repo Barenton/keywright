@@ -132,7 +132,7 @@ function Curves.check(operations_: any, joints: { [string]: any })
 		Errors.throw("LIMIT_EXCEEDED", `A batch holds at most {Store.MAX_OPERATIONS} operations.`)
 	end
 	for index, operation in operations_ do
-		local where = `operations[{index}]`
+		local where = `operations[{index - 1}]`
 		if type(operation) ~= "table" then
 			Need.refuse(where, "is not an object.")
 		end
@@ -155,7 +155,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			before(index)
 		end
 		local found = operations[operation.type]
-		local where = `operations[{index}]`
+		local where = `operations[{index - 1}]`
 		if found.wraps then
 			Seam.apply(where, clip, operation, context, changed, found.apply)
 		else
