@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 **New**
 
 - **A clip that returns to its stance must end in it, at rest:** for clips that don't loop and end close to the pose they began in, `validate_animation` reports `END_NEAR_START` when the end is a little off that pose (over 0.05 studs) and `END_MOVING` when a part is still moving at the very end (over 0.6 studs a second; a motion eased to a stop isn't). Over the 75 clips in the test place, they report two: one ending 0.09 studs off its stance, one that never settles. Either shows as a snap when the clip loops in the Animation Editor or hands over to the next.
@@ -213,7 +215,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Barenton/keywright/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Barenton/keywright/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/Barenton/keywright/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/Barenton/keywright/compare/v0.9.0...v0.10.0
