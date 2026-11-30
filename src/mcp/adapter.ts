@@ -26,6 +26,33 @@ export const ADAPTER_VERSION = VERSION;
  * otherwise works out by trial: it stops at a clip that validates, or looks at timing
  * without looking at the poses.
  */
+/**
+ * How long after a broker starts an empty list of Studio windows is not believed: a
+ * plugin that lost its broker retries at most every 5 seconds, so on a broker just
+ * started by this adapter, a connected Studio can take that long to appear.
+ */
+export const SESSIONS_SETTLE_MS = 7000;
+
+/** What an empty list of Studio windows means, and what to do about it. */
+export const NO_SESSIONS_HINT =
+	"No Studio window is connected. Ask the person to open the place in Roblox Studio and turn on agent access in the Keywright panel. If they say it is already on, call get_workspace again in about 10 seconds: the plugin reconnects on its own every few seconds, for example after the broker was restarted. If the panel shows a pairing code, use pair_studio with that code.";
+
+/**
+ * The Studio windows the broker has, waiting while the broker is new enough that a
+ * connected Studio may not have found it yet. Returns as soon as one is there.
+ */
+export async function settledSessions(connection: { request: (method: string) => Promise<unknown> }, settleMs = SESSIONS_SETTLE_MS): Promise<SessionInfo[]> {
+	let answer = (await connection.request("broker.sessions")) as { sessions: SessionInfo[]; uptimeMs?: number };
+	if (answer.sessions.length > 0 || typeof answer.uptimeMs !== "number" || answer.uptimeMs >= settleMs) return answer.sessions;
+	const deadline = Date.now() + (settleMs - answer.uptimeMs);
+	while (Date.now() < deadline) {
+		await new Promise((done) => setTimeout(done, 250));
+		answer = (await connection.request("broker.sessions")) as { sessions: SessionInfo[]; uptimeMs?: number };
+		if (answer.sessions.length > 0) break;
+	}
+	return answer.sessions;
+}
+
 export const SERVER_INSTRUCTIONS = `Keywright makes animations for rigs in Roblox Studio. How to work with it:
 
 1. Before animating, read the guide: get_guide (topic workflow) for how to plan, block, review and finish a clip, then the topic for what you are making (moves for walks, runs, strikes and the rest; rig for which way joints turn; review for reading the pictures and fixing what they show).
@@ -204,7 +231,7 @@ export function createAdapter(options: AdapterOptions): McpServer {
 		async () => {
 			try {
 				const connection = await broker();
-				const { sessions } = (await connection.request("broker.sessions")) as { sessions: SessionInfo[] };
+				const sessions = await settledSessions(connection);
 				const workspaces = await Promise.all(
 					sessions.map(async (session) => {
 						try {
@@ -217,7 +244,12 @@ export function createAdapter(options: AdapterOptions): McpServer {
 				);
 				// An adapter that runs for days asks again once a day; this call shows the last answer.
 				void refreshLatest(options.home);
-				return ok("get_workspace", {}, { adapter_version: VERSION, ...updateAvailable(options.home, VERSION), sessions: workspaces });
+				return ok("get_workspace", {}, {
+					adapter_version: VERSION,
+					...updateAvailable(options.home, VERSION),
+					sessions: workspaces,
+					...(workspaces.length === 0 ? { hint: NO_SESSIONS_HINT } : {}),
+				});
 			} catch (error) {
 				return fail(error);
 			}

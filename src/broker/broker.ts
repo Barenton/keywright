@@ -107,6 +107,9 @@ export class Broker {
 	private readonly sessions = new Map<string, Peer>();
 	private readonly pending = new Map<string, PendingRequest>();
 	private pairing?: PendingPairing;
+	/** When it began listening: an adapter that finds no Studio window on a broker only just
+	 * started waits for the plugins, which retry every few seconds, to find it. */
+	private listeningSince = 0;
 	private nextRequestId = 1;
 	private idleTimer?: NodeJS.Timeout;
 	private secretTimer?: NodeJS.Timeout;
@@ -135,6 +138,7 @@ export class Broker {
 		});
 		this.server = server;
 		this.wss = wss;
+		this.listeningSince = Date.now();
 		writeBrokerState(this.options.home, {
 			port: this.options.port,
 			pid: process.pid,
@@ -415,7 +419,7 @@ export class Broker {
 			};
 		}
 		if (method === "broker.sessions") {
-			return { sessions: [...this.sessions.values()].map((peer) => peer.session) };
+			return { sessions: [...this.sessions.values()].map((peer) => peer.session), uptimeMs: Date.now() - this.listeningSince };
 		}
 		if (method === "broker.pair_register") {
 			const code = (params as { code?: unknown } | undefined)?.code;

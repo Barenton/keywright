@@ -4,6 +4,10 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**Fixed**
+
+- **An agent no longer reports that Studio isn't connected when it is.** When an adapter had to start the broker, for example after the computer restarted, it asked for Studio windows at once, before the plugin, which retries every few seconds, had found the new broker: `get_workspace` came back empty. It now waits up to 7 seconds on a broker that has only just started, answering as soon as a window connects, and an empty list says what it means and what to do.
+
 ## [0.10.0] - 2026-11-28
 
 **New**

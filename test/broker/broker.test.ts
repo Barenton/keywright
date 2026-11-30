@@ -137,6 +137,9 @@ describe("broker", () => {
 			const { sessions } = (await adapter.request("broker.sessions")) as { sessions: Array<{ id: string }> };
 			return sessions.some((session) => session.id === SESSION_A);
 		});
+		// It says how long it has been listening, for an adapter to know whether to wait.
+		const { uptimeMs } = (await adapter.request("broker.sessions")) as { uptimeMs: number };
+		assert.ok(typeof uptimeMs === "number" && uptimeMs >= 0 && uptimeMs < 60_000, String(uptimeMs));
 		again.close();
 	});
 
