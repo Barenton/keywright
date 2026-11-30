@@ -263,6 +263,9 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())
 			apply()
 			local gone = follow()
+			-- The contacts have followed the retiming: the clip's new length is theirs.
+			local current = plan :: ContactPlan.Plan
+			current.duration, current.looping = Store.duration(clip), looping()
 			if gone > 0 then
 				count(changed, "contacts_forgotten", gone)
 			end
@@ -270,7 +273,9 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			apply()
 		end
 	end
-	if plan then
+	-- Any edit of a clip with contacts checks them against its loop, so a loop changed on
+	-- its own (a new length, looping turned off) is seen at once.
+	if plan or ContactPlan.has(clip) then
 		local current = planOf()
 		ContactPlan.save(clip, current)
 		changed.contacts_remembered = #current.contacts

@@ -110,8 +110,17 @@ function ContactReplay.run(
 				table.insert(reset, interval)
 			end
 		end
+		-- Whether one of these contacts writes the clip's last frame.
+		local writesEnd = false
+		for _, contact in members do
+			for _, interval in ContactPlan.window(contact.args, duration, looping) do
+				if interval[2] >= duration - Store.TIME_TOLERANCE then
+					writesEnd = true
+				end
+			end
+		end
 		ContactPlan.sync(clip, plan, part, region)
-		ContactPlan.reset(clip, plan, part, reset)
+		ContactPlan.reset(clip, plan, part, reset, writesEnd)
 	end
 
 	local results = changed.contacts or {}

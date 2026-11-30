@@ -56,6 +56,7 @@ local KEPT = {
 	"blend_out",
 	"fresh",
 }
+-- (`at` is kept for a contact that carries on from another; see remember.)
 
 local RATE = Store.FRAME_RATE
 local TOLERANCE = Store.TIME_TOLERANCE
@@ -346,8 +347,14 @@ local function holdingFrames(args: { [string]: any }, duration: number, looping:
 	local from, to = span(args, duration)
 	local frames = {}
 	local loopFrames = math.round(duration * RATE)
-	local first = math.ceil((from - (args.blend_in or 0)) * RATE - FRAME_SLACK)
-	local last = math.floor((to + (args.blend_out or 0)) * RATE + FRAME_SLACK)
+	-- A blend's outer end has no weight: the limb is all its own motion there.
+	local blendIn, blendOut = args.blend_in or 0, args.blend_out or 0
+	local first = if blendIn > 0
+		then math.floor((from - blendIn) * RATE + FRAME_SLACK) + 1
+		else math.ceil(from * RATE - FRAME_SLACK)
+	local last = if blendOut > 0
+		then math.ceil((to + blendOut) * RATE - FRAME_SLACK) - 1
+		else math.floor(to * RATE + FRAME_SLACK)
 	for frame = first, last do
 		if looping and loopFrames > 0 then
 			frames[frame % loopFrames] = true
@@ -565,6 +572,11 @@ function ContactPlan.remember(
 			end
 		end
 	end
+	-- One carrying on from another is pinned again from where that one puts the limb at
+	-- its reference time, so it keeps that time; any other keeps its target instead.
+	if follows then
+		kept.at = args.at
+	end
 	local contact: Contact = {
 		id = plan.next,
 		part = args.part,
@@ -693,12 +705,17 @@ function ContactPlan.sync(clip: Instance, plan: Plan, part: string, region: { In
 end
 
 -- Sets the limb's keys over `region` back to its own.
-function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { Interval })
+function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { Interval }, keepEnd: boolean?)
 	local limb = limbOf(plan, part)
-	-- If setting the keys back would shorten the clip, its last keys stay: pins reaching its
-	-- end would otherwise be refused. A pin writing that frame writes it again anyway.
+	-- Setting the keys back must not shorten the clip, or pins reaching its end would be
+	-- refused. If a contact pinned again next writes its last frame (`keepEnd`), its last
+	-- keys stay, as that pin writes the frame again anyway; in a loop the keys at its start
+	-- stay with them, the same moment, so the loop stays closed. Otherwise a key holding
+	-- the limb's own value there keeps the length, changing nothing of its motion.
 	local clipEnd = Store.duration(clip)
+	local looping = (clip :: any).Loop == true
 	local ending: { { curve: Instance, key: Key } } = {}
+	local starting: { { curve: Instance, key: Key } } = {}
 	for _, channel in channelsOf(part) do
 		local own: { any } = limb.own[channel.name] or {}
 		local curve = Store.channel(clip, channel.joint, channel.channel, #own > 0)
@@ -707,8 +724,10 @@ function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { I
 			for _, key in Store.keys(curve) do
 				if not inside(key.time, region) then
 					table.insert(kept, key)
-				elseif key.time >= clipEnd - TOLERANCE and not at(own, key.time, "t") then
+				elseif key.time >= clipEnd - TOLERANCE then
 					table.insert(ending, { curve = curve :: Instance, key = key })
+				elseif key.time <= TOLERANCE then
+					table.insert(starting, { curve = curve :: Instance, key = key })
 				end
 			end
 			for _, packed in own do
@@ -722,11 +741,37 @@ function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { I
 			Store.setKeys(curve :: Instance, kept)
 		end
 	end
-	if #ending > 0 and Store.duration(clip) < clipEnd - TOLERANCE then
-		for _, item in ending do
+	if #ending == 0 or Store.duration(clip) >= clipEnd - TOLERANCE then
+		return
+	end
+	local function put(curve: Instance, key: Key)
+		local keys = {}
+		for _, other in Store.keys(curve) do
+			if math.abs(other.time - key.time) >= TOLERANCE then
+				table.insert(keys, other)
+			end
+		end
+		table.insert(keys, key)
+		table.sort(keys, function(a: Key, b: Key)
+			return a.time < b.time
+		end)
+		Store.setKeys(curve, keys)
+	end
+	for _, item in ending do
+		local key = item.key
+		if not keepEnd then
+			key = table.clone(key)
 			local keys = Store.keys(item.curve)
-			table.insert(keys, item.key)
-			Store.setKeys(item.curve, keys)
+			-- A channel with no keys of its own is at rest.
+			key.value = if #keys > 0 then Store.evaluate(keys, key.time) else 0
+			key.interpolation = "Cubic"
+			key.left, key.right = 0, 0
+		end
+		put(item.curve, key)
+	end
+	if keepEnd and looping then
+		for _, item in starting do
+			put(item.curve, item.key)
 		end
 	end
 end
@@ -760,7 +805,14 @@ end
 
 -- Before a contact is forgotten: the keys it wrote stay as they are, so over its frames the
 -- limb's keys as they are now become its own.
-function ContactPlan.release(clip: Instance, plan: Plan, contact: Contact, duration: number, looping: boolean)
+function ContactPlan.release(
+	clip: Instance,
+	plan: Plan,
+	contact: Contact,
+	duration: number,
+	looping: boolean,
+	skip: { Interval }?
+)
 	local limb = plan.limbs[contact.part]
 	if not limb then
 		return
@@ -769,17 +821,24 @@ function ContactPlan.release(clip: Instance, plan: Plan, contact: Contact, durat
 	for _, channel in channelsOf(contact.part) do
 		local own: { any } = limb.own[channel.name] or {}
 		local left: { any } = limb.left[channel.name] or {}
+		-- Frames a contact that moved now holds keep its records, untouched.
+		local function mine(time: number): boolean
+			return inside(time, region) and not (skip and inside(time, skip))
+		end
 		for index = #own, 1, -1 do
-			if inside(own[index].t, region) then
+			if mine(own[index].t) then
 				table.remove(own, index)
 			end
 		end
 		for index = #left, 1, -1 do
-			if inside(left[index][1], region) then
+			if mine(left[index][1]) then
 				table.remove(left, index)
 			end
 		end
 		for _, key in keysIn(clip, channel.joint, channel.channel, region) do
+			if not mine(key.time) then
+				continue
+			end
 			table.insert(own, packKey(key))
 			-- Recorded as left too, so that if the agent deletes it, the next comparison sees
 			-- that and lets it go.
@@ -948,6 +1007,9 @@ local function apply(move: Move, duration: number)
 	for _, contact in move.group do
 		contact.args.time_from = moved(contact.args.time_from)
 		contact.args.time_to = moved(contact.args.time_to)
+		if contact.args.at ~= nil then
+			contact.args.at = moved(contact.args.at)
+		end
 	end
 end
 
@@ -1019,6 +1081,7 @@ function ContactPlan.prepare(
 					end
 					if
 						not wholeFrames(operation.offset)
+						or not onFrame(duration)
 						or whole.offFrame
 						or atSeam(region, duration)
 						or atSeam(after, duration)
@@ -1077,13 +1140,17 @@ function ContactPlan.prepare(
 		end
 	end
 	return function(): number
+		local arrived: { Interval } = {}
 		for _, move in moves do
 			apply(move, duration)
+			for _, interval in ContactPlan.region(move.group, duration, looping) do
+				table.insert(arrived, interval)
+			end
 		end
 		local parts: { [string]: boolean } = {}
 		for _, contact in forgotten do
 			parts[contact.part] = true
-			ContactPlan.release(clip, plan, contact, duration, looping)
+			ContactPlan.release(clip, plan, contact, duration, looping, arrived)
 		end
 		for _, contact in forgotten do
 			ContactPlan.forget(plan, contact)

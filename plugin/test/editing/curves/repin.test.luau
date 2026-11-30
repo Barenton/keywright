@@ -896,4 +896,179 @@ case("stored values of the wrong kind are dropped, not run", function()
 	check("a bad key drops the limb's keys, and repin still runs", refusal(clip, { { type = "repin" } }) == nil)
 end)
 
+-- Fourth review's findings.
+
+case("an exact shift that lengthens a loop keeps a contact clear of its end", function()
+	local clip = squat(0.3)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.65, time_to = 0.8 },
+	})
+	local changed = realRun(clip, { { type = "shift_time", time_from = 0, time_to = 1, offset = 0.2 } }) :: any
+	check("kept", changed.contacts_forgotten == nil and #contacts(clip) == 1, changed.contacts_forgotten)
+	check("and moved", math.abs(contacts(clip)[1].args.time_from - 0.85) < 1e-6)
+end)
+
+case("a replacement doesn't feed itself the old pin's last key", function()
+	-- Hips that move, and no key at the end but the pin's.
+	local function hips(clip: any)
+		realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, 0, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 0.9, position = { 0, -0.5, 0.3 } },
+			{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 10, 0, 0 } },
+		})
+	end
+	local reference = blank()
+	hips(reference)
+	realRun(reference, { { type = "pin", part = "LeftFoot", time_from = 0.6, time_to = 0.8 } })
+	local clip = blank()
+	hips(clip)
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { -40, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.6, time_to = 1 },
+		{ type = "clear_keys", joints = { "LeftUpperLeg" }, channels = { "rotation" }, time_from = 1, time_to = 1 },
+	})
+	check("(the clip is a second long only by the pin's keys)", math.abs(Curves.duration(clip) - 1) < 1e-6)
+	local changed = refusal(clip, { { type = "pin", part = "LeftFoot", time_from = 0.6, time_to = 0.8 } })
+	check("the replacement runs", changed == nil, changed and changed.message)
+	local off = (footAt(clip, 0.7) - footAt(reference, 0.7)).Magnitude
+	check("and holds as a pin of the leg without that key does", off < 0.01, off)
+end)
+
+case("a follower with its own reference time pins again from it", function()
+	local clip = squat(0.3)
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, 0, -1 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.2, time_to = 0.4, travel = { 0, 0, 0.5 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.385, time_to = 0.6, at = 0.4, travel = { 0, 0, 0.5 } },
+	})
+	check("it follows", contacts(clip)[2] and contacts(clip)[2].follows == contacts(clip)[1].id)
+	check("and a repin changes nothing", changeless(clip))
+end)
+
+case("blends meeting where both have no weight are no circle", function()
+	local clip = squat(0.2)
+	realRun(clip, {
+		{
+			type = "pin",
+			part = "LeftHand",
+			time_from = 0.2,
+			time_to = 0.4,
+			blend_out = 0.1,
+			relative_to = "RightLowerArm",
+		},
+		{
+			type = "pin",
+			part = "RightHand",
+			time_from = 0.6,
+			time_to = 0.8,
+			blend_in = 0.1,
+			relative_to = "LeftLowerArm",
+		},
+	})
+	check("repin runs", refusal(clip, { { type = "repin" } }) == nil)
+end)
+
+case("forgetting a cut group after a shift leaves a moved one's keys to it", function()
+	local clip = squat(0.4)
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 2, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 19 / 30, rotation = { 5, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1.5, rotation = { -30, 0, 0 } },
+		{ type = "auto_tangents", joints = { "LeftUpperLeg" }, time_from = 0, time_to = 1.5 },
+		{ type = "pin", part = "LeftFoot", time_from = 0.3, time_to = 0.5 },
+		{ type = "pin", part = "LeftFoot", time_from = 0.6, time_to = 0.8 },
+		-- A gap in the first pin's keys, so the second can move into its frames.
+		{
+			type = "clear_keys",
+			joints = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" },
+			channels = { "rotation" },
+			time_from = 0.4,
+			time_to = 0.5,
+		},
+	})
+	-- The second contact's own keys (the swing under it) before the shift.
+	local function ownKeys(): { [string]: number }
+		local found = {}
+		local limb = ContactPlan.load(clip).limbs.LeftFoot
+		for _, packed in (limb and limb.own["LeftUpperLeg rotation.x"]) or {} do
+			found[string.format("%.4f", packed.t)] = packed.v
+		end
+		return found
+	end
+	local before = ownKeys()
+	-- The shift cuts the first group (its last frame moves, the rest stays) and moves the
+	-- second whole, into the first one's frames.
+	local changed = realRun(clip, { { type = "shift_time", time_from = 0.51, time_to = 1.2, offset = -4 / 30 } }) :: any
+	check("the cut group is forgotten", changed.contacts_forgotten == 1, changed.contacts_forgotten)
+	check("the other moved", #contacts(clip) == 1 and math.abs(contacts(clip)[1].args.time_from - 14 / 30) < 1e-6)
+	-- Its own keys arrive four frames earlier as they were, not replaced by its pin's output.
+	local after = ownKeys()
+	local intact, checked = true, 0
+	for frame = 17, 25 do
+		local was = before[string.format("%.4f", frame / 30)]
+		if was then
+			checked += 1
+			local now = after[string.format("%.4f", (frame - 4) / 30)]
+			if now == nil or math.abs(now - was) > 1e-9 then
+				intact = false
+			end
+		end
+	end
+	check("its own keys moved with it, as they were", checked > 0 and intact, checked)
+end)
+
+case("a wrapped shift on a loop that isn't whole frames long forgets contacts", function()
+	local clip = squat(0.3)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 1.015, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.75, time_to = 0.85 },
+	})
+	local changed =
+		realRun(clip, { { type = "shift_time", time_from = 0, time_to = 1.015, offset = 0.5, wrap = true } }) :: any
+	check("forgotten", changed.contacts_forgotten == 1, changed.contacts_forgotten)
+end)
+
+case("an edit that changes the loop on its own is seen at once", function()
+	local clip = squat(0.3)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.9, time_to = 0.1 },
+	})
+	local off = realRun(clip, { { type = "set_properties", loop = false } }) :: any
+	check(
+		"turning looping off forgets the contact across the end",
+		off.contacts_forgotten == 1 and #contacts(clip) == 0,
+		off.contacts_forgotten
+	)
+	local longer = squat(0.3)
+	longer.Loop = true
+	realRun(longer, {
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.9, time_to = 0.1 },
+	})
+	local grown = realRun(longer, { { type = "set_key", joint = "Head", time = 2, rotation = { 0, 0, 0 } } }) :: any
+	check("so does making the loop longer", grown.contacts_forgotten == 1, grown.contacts_forgotten)
+end)
+
+case("a loop whose only end keys a contact across it wrote pins again, still closed", function()
+	local clip = blank()
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 10, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "pin", part = "LeftFoot", time_from = 0.9, time_to = 0.1, position = { -0.5, -2.8, -0.3 } },
+	})
+	-- Only the pin's keys keep the loop a second long now.
+	realRun(clip, { { type = "clear_keys", joints = { "Head" }, time_from = 1, time_to = 1 } })
+	check("(still a second long)", math.abs(Curves.duration(clip) - 1) < 1e-6, Curves.duration(clip))
+	local problem = refusal(clip, { { type = "repin" } })
+	check("repin runs", problem == nil, problem and problem.message)
+end)
+
 finish()
