@@ -29,6 +29,7 @@
 local Frames = require("./CurveEdit/Frames")
 local ClipOps = require("./CurveEdit/ClipOps")
 local ContactPlan = require("./CurveEdit/ContactPlan")
+local ContactReplay = require("./CurveEdit/ContactReplay")
 local AimOp = require("./CurveEdit/AimOp")
 local Contacts = require("./CurveEdit/Contacts")
 local Convert = require("./CurveEdit/Convert")
@@ -163,8 +164,8 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 	local changed: Changed = {}
 	local reaching = false
 	-- The contacts the clip remembers, read when the batch first needs them and written back
-	-- at its end. Each key a pin leaves is recorded straight after it runs (see
-	-- ContactPlan.mark), so nothing later in the batch is taken for its own.
+	-- at its end. What the pins left is recorded straight after they run (see
+	-- ContactPlan.mark), so nothing later in the batch is taken for theirs.
 	local plan: ContactPlan.Plan? = nil
 	local function planOf(): ContactPlan.Plan
 		if not plan then
@@ -174,22 +175,6 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 	end
 	local function looping(): boolean
 		return (clip :: any).Loop == true
-	end
-	-- The contacts of the same limb a pin replaces, the last made first, so where they share
-	-- frames the earliest one's keys from before are what is left.
-	local function replace(operation: any, restore: boolean)
-		local current = planOf()
-		local replaced = ContactPlan.replaced(current, operation, Store.duration(clip), looping())
-		table.sort(replaced, function(a: any, b: any)
-			return a.id > b.id
-		end)
-		for _, old in replaced do
-			if restore then
-				ContactPlan.restore(clip, old)
-			end
-			ContactPlan.forget(current, old)
-			count(changed, "contacts_replaced")
-		end
 	end
 	for index, operation in list do
 		reaching = reaching or REACHING[operation.type] == true
@@ -205,44 +190,79 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				found.apply(where, clip, operation, context, changed)
 			end
 		end
-		if operation.type == "pin" and not (operation.fit_hips or operation.keep) then
-			-- A pin is remembered as a contact. One it holds more than a shared frame with on
-			-- the same limb is replaced: its limb's own keys put back first, so the new pin
-			-- is worked out from them, not from what the old one left.
-			replace(operation, true)
+		if operation.type == "pin" then
+			local current = planOf()
 			local duration = Store.duration(clip)
-			local input = ContactPlan.capture(clip, operation.part, ContactPlan.window(operation, duration, looping()))
-			context.holds = {}
-			apply()
-			local hold = (context.holds :: any).last
-			context.holds = nil
-			if hold then
-				local contact = ContactPlan.remember(planOf(), operation, hold, input, duration, looping())
-				if contact then
-					ContactPlan.mark(clip, contact)
+			local part = operation.part
+			local replaced = ContactPlan.replaced(current, operation, duration, looping())
+			local remembered = not (operation.fit_hips or operation.keep)
+			if remembered then
+				-- The limb's keys compared with what its pins left, this pin's frames
+				-- included, before it writes there.
+				local region = ContactPlan.region(ContactPlan.ofPart(current, part), duration, looping())
+				for _, interval in ContactPlan.window(operation, duration, looping()) do
+					table.insert(region, interval)
+				end
+				ContactPlan.sync(clip, current, part, region)
+			end
+			if #replaced > 0 then
+				-- A contact this pin holds more than a shared frame with is replaced. With the
+				-- contacts it shares frames with, its frames are set back to the limb's own
+				-- keys and those contacts pinned again, so the new pin is worked out from the
+				-- limb's own motion, not from what the old one left. A fit_hips or keep pin
+				-- only forgets it: pinning again couldn't undo what that pin does.
+				local group = ContactPlan.grow(current, replaced, duration, looping())
+				local old = ContactPlan.region(replaced, duration, looping())
+				for _, contact in replaced do
+					if not remembered then
+						ContactPlan.release(clip, current, contact, duration, looping())
+					end
+					ContactPlan.forget(current, contact)
+					count(changed, "contacts_replaced")
+				end
+				if remembered then
+					local rest = {}
+					for _, contact in group do
+						if not table.find(replaced, contact) then
+							table.insert(rest, contact)
+						end
+					end
+					local again =
+						ContactReplay.run(where, clip, current, rest, context, changed, { part = part, region = old })
+					if #again > 0 then
+						count(changed, "contacts_pinned_again", #again)
+					end
+				else
+					ContactPlan.prune(current, part, duration, looping())
+				end
+			end
+			if remembered then
+				context.holds = {}
+				apply()
+				local hold = (context.holds :: any).last
+				context.holds = nil
+				if hold and ContactPlan.remember(current, operation, hold, duration, looping()) then
+					ContactPlan.mark(clip, current, part, duration, looping())
 				else
 					count(changed, "contacts_not_remembered")
 				end
+			else
+				apply()
+				count(changed, "contacts_not_remembered")
 			end
-		elseif operation.type == "pin" then
-			-- fit_hips and keep change the hips and other limbs: pinning again couldn't undo
-			-- that, so such a pin is not remembered; a contact it pins over is forgotten, or
-			-- a repin would put the old one back over it.
-			replace(operation, false)
-			apply()
-			count(changed, "contacts_not_remembered")
 		elseif operation.type == "repin" or operation.type == "forget_contacts" then
 			context.plan = planOf()
 			apply()
 			context.plan = nil
+		elseif MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
+			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())
+			apply()
+			local gone = follow()
+			if gone > 0 then
+				count(changed, "contacts_forgotten", gone)
+			end
 		else
 			apply()
-			if MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
-				local gone = ContactPlan.follow(planOf(), operation, Store.duration(clip), looping())
-				if gone > 0 then
-					count(changed, "contacts_forgotten", gone)
-				end
-			end
 		end
 	end
 	if plan then
