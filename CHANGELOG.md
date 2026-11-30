@@ -4,6 +4,10 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**Fixed**
+
+- **A refused batch names the operation the way an agent counts its list, from 0.** It counted from 1, so an agent looking at "operations[3]" in its own list looked one operation too far: the fourth instead of the third.
+
 ## [0.10.1] - 2026-11-30
 
 **Fixed**
