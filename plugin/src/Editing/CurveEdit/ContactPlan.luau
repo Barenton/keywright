@@ -254,13 +254,18 @@ function ContactPlan.summary(clip: Instance): { any }?
 	if #plan.contacts == 0 then
 		return nil
 	end
+	-- Times as a person would write them: a time worked out (moved round a loop) can carry
+	-- a rounding error of a few billionths.
+	local function shown(time: number): number
+		return math.round(time * 1e6) / 1e6
+	end
 	local list = {}
 	for _, contact in plan.contacts do
 		table.insert(list, {
 			id = contact.id,
 			part = contact.part,
-			time_from = contact.args.time_from,
-			time_to = contact.args.time_to,
+			time_from = shown(contact.args.time_from),
+			time_to = shown(contact.args.time_to),
 			pivot = contact.args.pivot,
 			follows = contact.follows,
 		})

@@ -1159,6 +1159,16 @@ case("a mirror with an offset carries one leg's contacts to the other, exactly",
 	end
 	check("on the right foot, half a cycle later", #right == 3 and math.abs(right[1].args.time_from - 0.5) < 1e-6)
 	check("the toe roll runs across the loop's end", right[3] and right[3].args.time_from > right[3].args.time_to)
+	local listed = (Curves.read(clip, {}) :: any).contacts
+	local tidy = true
+	for _, entry in listed do
+		for _, time in { entry.time_from, entry.time_to } do
+			if math.abs(time * 1e6 - math.round(time * 1e6)) > 1e-9 then
+				tidy = false
+			end
+		end
+	end
+	check("read lists their times rounded", tidy)
 	check("as a chain", right[2] and right[2].follows == right[1].id and right[3].follows == right[2].id)
 	local once = bothLegs(clip)
 	local problem = refusal(clip, { { type = "repin" } })
