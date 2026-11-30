@@ -79,6 +79,12 @@ test("facing is the turn about the vertical from the root or another part, count
 		measured: Array<Record<string, unknown>>;
 	};
 	assert.deepEqual(sampled.measured[0]?.values, [[0, 0], [1, 45]]);
+	// Times asked for out of order are unwrapped in time order, and listed as asked.
+	const shuffled = measureResult(
+		{ measure: [{ part: "LowerTorso", along: "facing" }] },
+		{ frames: [0, 2, 1].map((time) => ({ time, parts: { LowerTorso: { position: [0, 0, 0], facing: [0, 120, -120][time] } } })) },
+	) as { measured: Array<Record<string, unknown>> };
+	assert.deepEqual(shuffled.measured[0]?.values, [[0, 0], [2, 240], [1, 120]]);
 	// A plugin that doesn't send facing.
 	const old = measureResult({ measure: [{ part: "LeftFoot", along: "facing" }] }, { frames: [{ time: 0, parts: { LeftFoot: { position: [0, -3, 0] } } }] }) as {
 		measured: Array<Record<string, unknown>>;

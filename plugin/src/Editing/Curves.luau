@@ -337,9 +337,13 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			end
 		elseif operation.type == "restore_revision" then
 			apply()
-			-- The whole clip back brings back the contacts it remembered then, read afresh.
+			-- The whole clip back brings back the contacts it remembered then, read afresh;
+			-- those the batch made or pinned before it are gone, and their ids may be used
+			-- again, so they aren't listed.
 			if Frames.restoresWhole(operation) then
 				plan = nil
+				changed.new_contacts = nil
+				changed.contacts = nil
 			end
 		elseif MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
 			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())

@@ -184,7 +184,7 @@ function Pose.track(
 		-- The front across the floor; for a part tipped to face straight up or down, the way
 		-- its top or bottom points instead.
 		local look = cframe.LookVector
-		if look.X * look.X + look.Z * look.Z < 0.01 then
+		if look.X * look.X + look.Z * look.Z < 1e-6 then
 			look = if look.Y > 0 then -cframe.UpVector else cframe.UpVector
 		end
 		tracked[name] = {

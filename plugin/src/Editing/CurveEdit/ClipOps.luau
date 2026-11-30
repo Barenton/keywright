@@ -162,7 +162,8 @@ Ops.restore_revision = {
 		end
 		local earlier = found :: Instance
 		if Frames.restoresWhole(operation) then
-			-- Everything comes back: keys, markers, settings, and the contacts it remembered.
+			-- Everything comes back: keys, markers, settings and name, and the contacts it
+			-- remembered.
 			for _, child in clip:GetChildren() do
 				child.Parent = nil
 			end
@@ -171,6 +172,7 @@ Ops.restore_revision = {
 			end
 			(clip :: any).Loop = (earlier :: any).Loop;
 			(clip :: any).Priority = (earlier :: any).Priority
+			clip.Name = earlier.Name
 			clip:SetAttribute(ContactPlan.ATTRIBUTE, earlier:GetAttribute(ContactPlan.ATTRIBUTE))
 			count(changed, "restored")
 			return
@@ -234,7 +236,27 @@ Ops.restore_revision = {
 			table.sort(keys, function(a, b)
 				return a.time < b.time
 			end)
-			local curve = entry.now or Store.channel(clip, entry.joint, entry.channel, true)
+			local curve: Instance? = entry.now
+			if entry.now == nil then
+				-- A rotation the clip didn't animate turns in the order the revision's did:
+				-- the same keys in another order are another pose.
+				local newGroup = string.sub(entry.channel, 1, 8) == "rotation"
+					and Store.channel(clip, entry.joint, "rotation.x", false) == nil
+					and Store.channel(clip, entry.joint, "rotation.y", false) == nil
+					and Store.channel(clip, entry.joint, "rotation.z", false) == nil
+				curve = Store.channel(clip, entry.joint, entry.channel, true)
+				local theirs = entry.before and (entry.before :: Instance).Parent
+				local ours = (curve :: Instance).Parent
+				if
+					newGroup
+					and theirs
+					and ours
+					and theirs:IsA("EulerRotationCurve")
+					and ours:IsA("EulerRotationCurve")
+				then
+					(ours :: any).RotationOrder = (theirs :: any).RotationOrder
+				end
+			end
 			Store.setKeys(curve :: Instance, keys)
 		end
 		count(changed, "keys_restored", restored)

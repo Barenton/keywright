@@ -40,14 +40,17 @@ case("on its own, the whole clip comes back: keys, settings and contacts", funct
 		{ type = "set_key", joint = "LowerTorso", time = 0.5, position = { 0, -0.8, 0 } },
 		{ type = "set_key", joint = "RightUpperArm", time = 0.5, rotation = { 40, 0, 0 } },
 		{ type = "forget_contacts" },
-		{ type = "set_properties", loop = true, priority = "Action" },
+		{ type = "set_properties", loop = true, priority = "Action", name = "Renamed" },
 	})
 	check("the edit changed the clip", Digest.of(clip) ~= before)
 	kept.r2 = r2
 	local changed = edit(clip, kept, { { type = "restore_revision", revision = "r2" } })
 	check("it says so", changed.restored == 1, changed.restored)
 	check("the keys are as they were", Digest.of(clip) == before)
-	check("so are the settings", (clip :: any).Loop == false and (clip :: any).Priority ~= "Action")
+	check(
+		"so are the settings and the name",
+		(clip :: any).Loop == false and (clip :: any).Priority ~= "Action" and clip.Name ~= "Renamed"
+	)
 	check("and the contacts", clip:GetAttribute(ContactPlan.ATTRIBUTE) == contacts and changed.contacts_remembered == 1)
 	-- The contact brought back is pinned again by repin, from where the hips now are.
 	local held = placedAt(clip, 0.5).LeftFoot.Position
@@ -79,6 +82,36 @@ case("a restore after other edits in one batch undoes them too", function()
 	})
 	check("the keys are as they were", Digest.of(clip) == before)
 	check("and the pin's contact isn't kept", clip:GetAttribute(ContactPlan.ATTRIBUTE) == nil)
+end)
+
+case("contacts a batch made before a whole restore aren't listed, since their ids are used again", function()
+	local clip = squat(0.5)
+	local kept: { [string]: any } = { previous = squat(0.5) }
+	local changed = edit(clip, kept, {
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 1 },
+		{ type = "restore_revision", revision = "previous" },
+		{ type = "pin", part = "RightFoot", time_from = 0, time_to = 1 },
+	})
+	local listed = changed.new_contacts or {}
+	check("only the one made after", #listed == 1 and listed[1].part == "RightFoot", #listed)
+	check("by the id it has", listed[1] and listed[1].id == ContactPlan.load(clip).contacts[1].id)
+end)
+
+case("a rotation brought back where the clip had none turns in the revision's order", function()
+	local clip = squat(0.5)
+	local kept: { [string]: any } = {}
+	local earlier = squat(0.5)
+	Curves.run(
+		earlier,
+		{ { type = "set_key", joint = "Head", time = 0.5, rotation = { 20, 30, 0 } } },
+		{ joints = Kit.REAL }
+	)
+	local group = (Curves.channel(earlier, "Head", "rotation.x", false) :: any).Parent
+	group.RotationOrder = Kit.Roblox.Enum.RotationOrder.ZYX
+	kept.r1 = earlier
+	edit(clip, kept, { { type = "restore_revision", revision = "r1", joints = { "Head" } } })
+	local restored = (Curves.channel(clip, "Head", "rotation.x", false) :: any).Parent
+	check("in the same order", restored.RotationOrder == Kit.Roblox.Enum.RotationOrder.ZYX, restored.RotationOrder)
 end)
 
 case("with joints, channels and a range, only those keys come back", function()

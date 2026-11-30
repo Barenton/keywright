@@ -138,15 +138,25 @@ export function measureAt(measure: Measure, positions: Record<string, Vec>, faci
  */
 export function measureAll(measures: Measure[], moments: Moment[]): unknown[] {
 	return measures.map((measure) => {
-		const values: Array<[number, number]> = [];
-		let last: number | undefined;
-		for (const moment of moments) {
-			let value = measureAt(measure, moment.positions, moment.facing);
-			// A turn carries on past 180 rather than jumping back to -180: a spin counts on.
-			if (value !== undefined && measure.along === "facing" && last !== undefined) value = last + wrapped(value - last);
-			if (value !== undefined) last = value;
-			if (value !== undefined && Number.isFinite(moment.time)) values.push([rounded(moment.time, 3), rounded(value, measure.along === "facing" ? 1 : 3)]);
+		const measured = moments.map((moment) => measureAt(measure, moment.positions, moment.facing));
+		if (measure.along === "facing") {
+			// A turn carries on past 180 rather than jumping back to -180, so a spin counts on:
+			// taken in time order, each from the moment before, the nearer way round.
+			const order = moments.map((_, index) => index).sort((a, b) => (moments[a]?.time ?? 0) - (moments[b]?.time ?? 0));
+			let last: number | undefined;
+			for (const index of order) {
+				const value = measured[index];
+				if (value === undefined) continue;
+				const unwrapped = last === undefined ? value : last + wrapped(value - last);
+				measured[index] = unwrapped;
+				last = unwrapped;
+			}
 		}
+		const values: Array<[number, number]> = [];
+		moments.forEach((moment, index) => {
+			const value = measured[index];
+			if (value !== undefined && Number.isFinite(moment.time)) values.push([rounded(moment.time, 3), rounded(value, measure.along === "facing" ? 1 : 3)]);
+		});
 		const described = { part: measure.part, relative_to: measure.relative_to ?? "root", along: measure.along };
 		if (values.length === 0) return { ...described, status: "unavailable", reason: measure.along === "facing" ? "the preview returned no facing for these parts" : "the preview returned no positions for these parts" };
 		let least = values[0] as [number, number];
