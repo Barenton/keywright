@@ -35,7 +35,7 @@ What follows from that:
 | Raise the right arm out to the side | `RightUpperArm` +Z (90 = horizontal) |
 | Raise the left arm out to the side | `LeftUpperArm` −Z |
 | Raise an arm forward | the upper arm +X |
-| Raise both arms overhead (a cheer, a V) | the upper arms **forward and up**, X 150–165, with Z 15–25 outward for the V (right +Z, left −Z) and the elbows bent 15–30. Not sideways by Z alone: past shoulder height an arm raised by Z still faces forward, as no shoulder does, and its elbow bends toward the viewer instead of toward the head |
+| Raise both arms overhead (a cheer, a V) | the upper arms **forward and up**, X 150–165, with Z 15–25 outward for the V (right +Z, left −Z) and the elbows bent 15–30; for the hands well above the head, as a cheer's peak, X 165–175 and the elbows bent only 5–15 (at X 150 with the elbows bent 30, the hands reach about the top of the head). Not sideways by Z alone: past shoulder height an arm raised by Z still faces forward, as no shoulder does, and its elbow bends toward the viewer instead of toward the head |
 | Bend an elbow with the forearm forward | the lower arm +X |
 | Lift a knee forward | the upper leg +X |
 | Bend a knee (shin back) | the lower leg −X |

@@ -24,6 +24,14 @@ and snappier, slower as heavier or tired.
   stance and the impact. Pin it with `on_floor`, `pivot: "toe"` and `swivel: true` over the
   whole kick: one pin, turning with the hips. Without `swivel`, a pin keeps the foot's
   facing from `at` and the hips twist the leg against it.
+- **A roundhouse to start from** (right leg, from a stance with the hips at −30 Y): the
+  chamber at about frame 9, the hips turned to +55 Y and tilted +15 Z, the thigh X 45 and
+  Z 60 (out to the side), the knee −130; the impact at about frame 13, held 2 frames, the
+  hips at +85 to +88 Y and +22 Z (leaning away), the chest −25 Y and +8 X against them, the
+  thigh X 12 and Z 76, the knee −5; the chamber again by about frame 19 (thigh X 50, Z 55,
+  knee −125), the foot down by frame 24 and settled by 33. Move the hips over the standing
+  foot as it turns: about 0.3 studs toward it and 0.6 forward by the impact. Measure where
+  the hips face with `measure` (`along: "facing"`).
 - A kick's **chamber** (knee up, foot tucked) comes before the extension and again before
   the foot comes down. Without the second, the leg swings like a pendulum.
 - **The fist turns over as it lands:** from the guard, where the palm faces in, it rotates
@@ -54,15 +62,22 @@ and snappier, slower as heavier or tired.
 - **Keep the fist's path straight:** from a guard with a twisted upper arm to the extended
   impact, the angles' in-betweens can swing the fist across the centre line, a hook's
   path. Track it over the drive (`measure` the fist `right` of the head, every frame),
-  and if it strays, key the arm halfway out on the straight line, the twist partly taken
-  off, a frame or two before impact.
+  and if it strays, key the arm halfway out on the straight line a frame or two before
+  impact, with the upper arm's twist partly taken off (Y nearer 0 than the in-between
+  gives). Don't straighten the path with Z: on an arm raised forward and twisted, a Z turn
+  swings it about a tilted axis and lifts the fist instead.
 - **Check the fist's turn:** from the side (`left` or `right`), the dark mark on each hand
   is its palm: palm-down at impact puts it under the fist. From the front the fist covers
   the face at impact, and from above a palm-down mark is hidden.
 - The non-striking arm guards the face or pulls back to balance the strike. A guard hand
   turns away with the chest as the strike drives through: to keep it at the face, pin it
   `relative_to` the head with `hold: "position"` over the whole strike, from before the
-  wind-up until after the settle, not only through the drive.
+  wind-up until after the settle, not only through the drive. Where the head is held
+  toward the opponent (`aim`) while the chest turns more than about 30° under it, as a
+  cross from a bladed stance does, the shoulder swings away from a point held to the head,
+  and the pin falls short at one end of the move or the other (`cause: "too_far"`): pin
+  it `relative_to` the `UpperTorso` instead, at the chin, so the shoulder turns with what
+  the hand is held to.
 - **Check:** the reach at impact with `measure` (the fist from the head, `forward`, the
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm
   should turn round once, at the load, and the fist travel in a slight arc to the target.
@@ -118,8 +133,11 @@ alive, as a 2.4 s loop:
   off. Swing the foot ahead in the air and let it pull back as it lands, so it meets the
   floor moving with it. `clear_floor` (clearance 0.05–0.1) on the swing stops scuffs.
 - **Swing:** the knee bends most, about 60–70°, just after toe-off, and the thigh swings
-  forward to about 30–35° before the heel lands. A lower swing scuffs, late in the swing
-  most of all, as the hips drop toward the next contact while the leg reaches forward.
+  forward to about 30–35° before the heel lands. A foot key turns the foot from the shin,
+  so with the knee bent the foot hangs toes down unless it is keyed up: about +35 X at
+  passing keeps it level, easing back to about 0 by the heel strike. A lower swing
+  scuffs, late in the swing most of all, as the hips drop toward the next contact while
+  the leg reaches forward.
 - **Starting numbers** for a 1-second walk on this rig: the hips about 0.05 studs below
   rest at passing and 0.13 at their lowest (position y −0.05 and −0.13); at the heel
   strike, the front thigh about +40 X and its knee about −23 X (lower leg), which is what a
@@ -142,18 +160,40 @@ alive, as a 2.4 s loop:
 
 ## Run cycle
 
-- 14–20 frames. Faster and longer flight than a walk, with **no** frame where both feet
-  touch: each foot's stance is short, and both are in the air between.
+- 16–22 frames for the cycle (a jog about 22, a sprint 16), and an **even** number: the
+  other side is the first mirrored half a cycle later, and an odd cycle puts that half
+  between frames, so its keys and contacts can't be mirrored exactly. Faster and longer
+  flight than a walk, with **no** frame where both feet touch: each foot's stance is
+  short, and both are in the air between.
 - A forward lean (hips and chest −X: 10–15° together for a jog, 25–30° for a sprint) with
   the head tipped back to stay level, and the chest twisting against the hips.
 - **The arms drive the run.** Each upper arm swings well forward **and well back**, about
   ±60° (a sprint, +75° to −65°), peaking forward as the opposite foot is at mid-stance.
-  The elbows stay bent at 85–100° all through the swing and don't open as the arm goes
-  back. The arms stay close to the body, and the hands swing in toward the middle as they
-  come forward. Arms that swing mostly forward, with little backswing, look like jogging
-  on the spot at a crossing.
+  The elbow stays bent all through, a little more as the arm comes forward (forearm about
+  100–110 X) and a little less as it goes back (75–85), never straight; at one angle
+  throughout, the arm swings as one stiff piece.
+- **The swing is forward and back, beside the body, not across it.** Twist the upper arm
+  in only a little at the forward peak (Y about 10–15, right + and left −, back to 0
+  behind), so the hand comes up to about the bottom of the chest, toward the middle but
+  not past it, and at the back reaches the hip or behind it. A larger twist (30–45) swings
+  the forearms across the chest at shoulder height: the pump of a power walk, which is
+  what the upper body then reads as, however well the legs run. Arms that swing mostly
+  forward, with little backswing, look like jogging on the spot at a crossing.
+- **What makes the upper body read as a run:** the lean, the arms' range, a chest that
+  twists against the hips (±10–15° Y) and dips with each landing a frame or two after the
+  hips, and loose hands and forearms trailing the swing (`overlap` on the forearms and
+  hands, `lag` about 0.06, `bounce` 0.2, `limit_degrees` 20). Check it in a side strip at
+  both arm extremes, and from the front, where the hands should stay inside the shoulders
+  but not cross the middle.
 - **The feet land nearly in line,** under the body, not hip-width apart: turn the thighs
   slightly inward rather than outward.
+- **Starting numbers** for a jog on this rig (a 22-frame cycle): the hips about 0.08 studs
+  below rest at their highest, in flight, and 0.27 at their lowest, 2 frames after contact;
+  a lean of about −5 X on the hips and −12 on the chest, the head +10 to stay level. At
+  contact, the thigh about +40 X and the knee about −28; through the absorb, the knee to
+  about −57; at toe-off, the thigh about −17 and the knee −21; at passing, the knee folded
+  to about −115 with the thigh at +15; reaching forward two frames before contact, the
+  thigh about +58 and the knee −80.
 - **The hips' height over one step** (contact at frame 0, a 10-frame step): coming down
   at contact, still sinking for 2 frames (the absorb, lowest at frame 2), rising through
   push-off, highest in mid-flight, falling to the next contact. Key the hips' position
@@ -167,7 +207,8 @@ alive, as a 2.4 s loop:
   must not stop partway. The knee folds as the foot passes under the body, the foot well
   clear of the floor (a few tenths of a stud on a standard rig), then the leg reaches
   forward and pulls back so the foot lands moving with the floor.
-- Build the cycle as for a walk.
+- Build the cycle as for a walk: one leg and the opposite arm keyed, then `mirror` with
+  `offset` half the cycle.
 - **Check:** `measure` `LowerTorso` `up` over a step (lowest 2–3 frames after contact);
   the feet's height at passing for clearance; the motion summary for a speed jump in the feet (a
   thigh stopping mid-swing); that the head doesn't simply ride the hips (`aim` with
@@ -183,6 +224,12 @@ alive, as a 2.4 s loop:
   a visible pattern; over a whole looping clip it ends where it began.
 - **Hips first, then feet:** noise or offsets on the hips move the feet with them, so add
   them before pinning the feet, or pin again afterwards (`fresh: true`).
+- **Centre the stance:** a pin holds each foot where it is at `at`, so pin the stance at a
+  frame where the hips are over the middle of the feet, or give each foot's `position`
+  (feet about ±0.5–0.6 studs either side, `track` `LeftFoot` and `RightFoot` to read
+  them). Pinned at a frame where the hips are shifted to one side, the stance is planted
+  off-centre, one foot wide and the other close in, and the weight shift sways about the
+  wrong point.
 - **A breath over the whole loop:** an `add_offset` whose range and blends reach round the
   loop's end must either be the whole loop exactly (0 to its end, no blends) or leave at
   least 0.1 seconds of it out.
@@ -218,6 +265,10 @@ alive, as a 2.4 s loop:
   instead: a near-straight knee turns fast for a small move of the hips.
 - **Check the absorb** with `measure` `LowerTorso` `up`: lowest several frames after
   touchdown, not at it.
+- **Arms that lag a landing:** `overlap` follows turns, so on a landing where the body only
+  drops, without turning, it does nothing. Key the lag instead: the arms a frame or two
+  behind the hips going down (`add_offset` on the upper arms, a few degrees up as the hips
+  drop, easing out over the absorb).
 - Pin a landing at the **settled** pose (`at` set to the end of the range), not at
   touchdown, or the foot is held where it first touched. End the pin, and any `blend_out`,
   where the foot leaves the floor, or it slides.
@@ -319,8 +370,26 @@ From a board or ledge, as a swimmer dives:
 
 - **Fall:** the knees give, the hips drop, the body rotates as a whole toward the floor; the
   arms reach to break it. Speed builds: it's slow at first and fast at the end.
+- **Timing** for a fall from standing: the knees buckle over 4–6 frames, the body drops
+  over 6–10, speeding up, the impact takes 1–2 with a small rebound over 3–4 (the head a
+  frame after the body), and the body settles over 6–10 more. A sit-down fall is the same,
+  the hips meeting the floor first.
 - **On the floor:** `place_on_floor` with `mode: "touch"` and the parts that should rest
-  (name the torso rather than the head for lying on the back: the head's box is deeper).
+  (name the torso rather than the head for lying on the back: the head's box is deeper;
+  name the thighs, `LeftUpperLeg` and `RightUpperLeg`, with the hips when sitting, or the
+  body sits on its heels). It replaces the hips' position keys over its range with one a
+  frame: to run it again after changing the pose, bring back the hips' own keys first
+  (`restore_revision` with `joints: ["LowerTorso"]`, `channels: ["position"]` and its
+  range), or it works from its own result.
+- **A hand breaking the fall:** pinned flat with `on_floor`, the wrist sits about half the
+  hand's height above the floor, so the arm must come down to it: bring the body low enough
+  that the shoulder is within an arm's length (`cause: "too_far"` says it isn't), the arm
+  reaching forward and down, and blend the hand in over 2–3 frames as it lands.
+- **Arms near the floor:** `overlap` on an arm that slaps down can carry it into the floor
+  and, where it ends, snap it back: give it a `limit_degrees` and a `blend_out`, and check
+  `validate_animation` for `BELOW_FLOOR` on the upper and lower arm. An upper arm in the
+  floor is lifted by turning it at the shoulder: `add_offset` on the upper arm over those
+  frames (a few degrees of X or Z away from the floor), with blends.
 - **Get-up:** roll to the side or sit up, plant a hand and a foot, push up; each stage
   needs its own contacts pinned. Weight moves over the planted foot before the body rises.
 

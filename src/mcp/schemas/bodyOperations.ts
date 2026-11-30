@@ -12,10 +12,10 @@ export const bodyOperations = [
 		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]).describe("The end of the limb to hold."),
 		time_from: spanFrom,
 		time_to: spanTo,
-		at: time("The time whose pose is held: the part stays where it is then. Default time_from.").optional(),
+		at: time("The time whose pose is held: the part stays where it is then. Default time_from. It may be outside the range: a foot held from before it lands where it is at the frame it settles, or a hand where it will be later.").optional(),
 		position: vec3
 			.optional()
-			.describe("Where the part's middle is to be instead, in studs from the root part: x toward the rig's right, y up, z toward its back. With relative_to, in studs from that part's middle along its own directions instead."),
+			.describe("Where the part's middle is to be instead, in studs from the root part: x toward the rig's right, y up, z toward its back. With relative_to, in studs from that part's middle along its own directions instead: x toward its right, y toward its top, z toward its back, so in front of the face is negative z from the Head, and below the chin negative y."),
 		pivot: z
 			.enum(["ankle", "toe", "heel"])
 			.optional()

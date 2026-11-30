@@ -191,7 +191,13 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   `sample_from` / `sample_to` around each contact that starts or ends: 48 samples over
   1.6 seconds is one a frame. A `largest_speed_jump` at the contact, or a part whose step
   from one frame to the next suddenly changes by a tenth of a stud or more, is a seam,
-  unless it's an impact you meant.
+  unless it's an impact you meant. **Lift-off is not a seam:** a foot that pushes off and
+  leaves the floor (a jump's take-off, a run's toe-off) goes from still to fast in a frame
+  or two because it should. Where the leg's own keys already carry the foot up from where
+  the pin held it, the pin ends at take-off with no `blend_out`: one would hold the foot
+  back toward the floor while the leg straightens and snap the knee. Check it by where the
+  foot is, not by its speed: at the pin's last frame and the one after, it should be in
+  the same place, going up.
 - **Things that aren't in the place.** A `pin` with `position` puts a foot or hand exactly
   where a stair, ledge or box would be, though none is there: a foot on a stair 0.8 studs
   up and 1 deep is at `y` −2.85 + 0.8 on a standard rig (the foot's middle is 2.85 below
