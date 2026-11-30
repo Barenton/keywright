@@ -66,7 +66,10 @@ local MOVING_FLOOR = 0.5
 -- before and the one just after, as where a pin, a blend or place_on_floor begins or ends
 -- while the part moves. Its step there must be POP_FACTOR times theirs and at least
 -- POP_STUDS more. A smooth acceleration, a strike that stops dead or a foot lifting off
--- each have a step on one side as long as theirs, so they are not pops.
+-- each have a step on one side as long as theirs, so they are not pops. Over two frames,
+-- the part must also go out and come back (its two steps more than a right angle apart),
+-- as hips that dip for a frame or a foot whipped back and forward: a snap that bursts two
+-- frames one way from rest to rest, as a stylised strike, is not a pop.
 local POP_FACTOR = 3
 local POP_STUDS = 0.06
 local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "LowerTorso" }
@@ -156,9 +159,12 @@ local function contacts(
 	for _, name in POPPING do
 		local path = paths[name]
 		local steps: { number } = {}
+		local moves: { { number } } = {}
 		for frame = 2, #path do
 			local a, b = path[frame], path[frame - 1]
-			steps[frame - 1] = math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2)
+			local move = { a[1] - b[1], a[2] - b[2], a[3] - b[3] }
+			moves[frame - 1] = move
+			steps[frame - 1] = math.sqrt(move[1] ^ 2 + move[2] ^ 2 + move[3] ^ 2)
 		end
 		local count = #steps
 		local function step(index: number): number?
@@ -180,7 +186,12 @@ local function contacts(
 						inside = math.min(inside, steps[index])
 						longest = math.max(longest, steps[index])
 					end
-					if inside > POP_FACTOR * outside and inside - outside > POP_STUDS then
+					local back = true
+					if span == 2 then
+						local m, n = moves[first], moves[first + 1]
+						back = m[1] * n[1] + m[2] * n[2] + m[3] * n[3] < 0
+					end
+					if back and inside > POP_FACTOR * outside and inside - outside > POP_STUDS then
 						for index = first, first + span - 1 do
 							found[index] = true
 						end

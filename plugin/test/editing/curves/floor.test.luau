@@ -301,6 +301,21 @@ case("a part that jumps in a frame or two is reported as a pop; smooth motion is
 		{ type = "auto_tangents", joints = { "RightUpperArm" }, time_from = 0, time_to = 0.5, snap_at = { 0.2 } },
 	})
 	check("a strike stopping dead doesn't pop", pops(strike).RightHand == nil, pops(strike).RightHand)
+	-- A snap: the hand bursts two frames one way, from rest to rest.
+	local snap = blank()
+	realRun(snap, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.3, rotation = { 0, 0, 0 }, interpolation = "Linear" },
+		{
+			type = "set_key",
+			joint = "RightUpperArm",
+			time = 11 / 30,
+			rotation = { 90, 0, 0 },
+			interpolation = "Linear",
+		},
+		{ type = "set_key", joint = "RightUpperArm", time = 0.6, rotation = { 90, 0, 0 } },
+	})
+	check("nor a snap two frames one way", pops(snap).RightHand == nil, pops(snap).RightHand)
 	-- The hips dropping for a single frame.
 	local dip = blank()
 	realRun(dip, {
