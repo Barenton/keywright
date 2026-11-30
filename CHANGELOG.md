@@ -4,12 +4,13 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-11-30
+
 **Fixed**
 
+- **An agent no longer reports that Studio isn't connected when it is.** When an adapter had to start the broker, for example after the computer restarted, it asked for Studio windows at once, before the plugin, which retries every few seconds, had found the new broker: `get_workspace` came back empty. It now waits up to 7 seconds on a broker that has only just started, answering as soon as a window connects, and an empty list says what it means and what to do.
 - **The limitations page described an older release.** It said there was no npm package, no tool to delete a saved clip, no playback in Studio and untuned speed limits, and that a force-driven joint's drift hadn't been measured; it now matches this release. The testing page lists what has since been checked in Studio by hand.
 - **The 0.10.0 notes overstated where the live view had been tried:** only on rigs with `AnimationConstraint` joints at the time. It has since been tried on a `Motor6D` rig too, where it plays a clip as the Animation Editor does.
-
-- **An agent no longer reports that Studio isn't connected when it is.** When an adapter had to start the broker, for example after the computer restarted, it asked for Studio windows at once, before the plugin, which retries every few seconds, had found the new broker: `get_workspace` came back empty. It now waits up to 7 seconds on a broker that has only just started, answering as soon as a window connects, and an empty list says what it means and what to do.
 
 ## [0.10.0] - 2026-11-28
 
