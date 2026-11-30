@@ -27,6 +27,10 @@ function ContactReplay.order(where: string, list: { Contact }, duration: number,
 		if other.id == contact.follows then
 			return true
 		end
+		if contact.id == other.follows then
+			-- Never after the contact that carries on from it, whatever their ids.
+			return false
+		end
 		if other.part == contact.part then
 			return other.id < contact.id and ContactPlan.overlap(contact, other, duration, looping)
 		end
@@ -136,6 +140,12 @@ function ContactReplay.run(
 		-- One carrying on from another keeps where that now put it, for if it is forgotten.
 		if followed and hold then
 			contact.hold = ContactPlan.heldAt(hold)
+		end
+		-- One entry a contact, however often an edit pins it again.
+		for index = #results, 1, -1 do
+			if results[index].id == contact.id then
+				table.remove(results, index)
+			end
 		end
 		table.insert(results, { id = contact.id, part = contact.part, status = "pinned" })
 	end

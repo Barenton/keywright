@@ -547,6 +547,27 @@ function ContactPlan.heldAt(hold: { [string]: any }): { tip: { number }, point: 
 	return { tip = tip, point = point, turn = components(hold.turn) }
 end
 
+-- Whether a pin (`next`) carries on from another (`before`) on the same limb: its first
+-- frame is that one's last (in a loop, the end being the start), it takes its pose from
+-- there, and is not put elsewhere by position.
+function ContactPlan.carriesOn(
+	before: { [string]: any },
+	next: { [string]: any },
+	duration: number,
+	looping: boolean
+): boolean
+	if before.part ~= next.part or next.position ~= nil then
+		return false
+	end
+	local first = ends(next, duration, looping)
+	if next.at ~= nil and math.abs(next.at * RATE - math.ceil(next.time_from * RATE - FRAME_SLACK)) >= 0.5 then
+		return false
+	end
+	local _, last = ends(before, duration, looping)
+	local loopFrames = math.round(duration * RATE)
+	return last == first or (looping and loopFrames > 0 and (last - first) % loopFrames == 0)
+end
+
 -- Adds a pin as a contact. `hold` is what the pin resolved to hold and its floor speed.
 function ContactPlan.remember(
 	plan: Plan,
@@ -562,21 +583,11 @@ function ContactPlan.remember(
 	for _, name in KEPT do
 		kept[name] = args[name]
 	end
-	-- Carrying on from the contact before it on the same limb: its first frame is that one's
-	-- last (in a loop, the end being the start), it takes its pose from there, and is not
-	-- put elsewhere by position.
+	-- Carrying on from the contact before it on the same limb (see carriesOn).
 	local follows: number? = nil
-	local first = ends(args, duration, looping)
-	local reads = args.at == nil or math.abs(args.at * RATE - math.ceil(args.time_from * RATE - FRAME_SLACK)) < 0.5
-	if args.position == nil and reads then
-		local loopFrames = math.round(duration * RATE)
-		for _, contact in plan.contacts do
-			if contact.part == args.part then
-				local _, last = ends(contact.args, duration, looping)
-				if last == first or (looping and loopFrames > 0 and (last - first) % loopFrames == 0) then
-					follows = contact.id
-				end
-			end
+	for _, contact in plan.contacts do
+		if ContactPlan.carriesOn(contact.args, args, duration, looping) then
+			follows = contact.id
 		end
 	end
 	-- One carrying on from another is pinned again from where that one puts the limb at

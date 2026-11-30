@@ -1296,4 +1296,55 @@ case("keys reduced away under a pin aren't taken for deleted ones", function()
 	check("the thigh's own key under the pin is still its own", kept)
 end)
 
+case("a toe roll carries on from a stance pinned again somewhere else", function()
+	local clip = squat(0.3)
+	realRun(clip, {
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 0.4, on_floor = true },
+		{
+			type = "pin",
+			part = "LeftFoot",
+			time_from = 0.4,
+			time_to = 0.6,
+			pivot = "toe",
+			roll = { 0, 30 },
+			on_floor = true,
+		},
+	})
+	-- The stance moved 0.1 studs to the side, pinned again over the same range.
+	local stanceAt = footAt(clip, 0.2)
+	local changed = realRun(clip, {
+		{
+			type = "pin",
+			part = "LeftFoot",
+			time_from = 0,
+			time_to = 0.4,
+			position = { stanceAt.X - 0.1, stanceAt.Y, stanceAt.Z },
+			on_floor = true,
+		},
+	}) :: any
+	check("the old stance is replaced", changed.contacts_replaced == 1, changed.contacts_replaced)
+	local list = contacts(clip)
+	local stance, roll
+	for _, contact in list do
+		if contact.args.pivot == "toe" then
+			roll = contact
+		else
+			stance = contact
+		end
+	end
+	check(
+		"the toe roll now carries on from the new stance",
+		roll and stance and roll.follows == stance.id,
+		roll and roll.follows
+	)
+	-- The roll starts where the stance ends: no sideways jump between 0.4 and the next frame.
+	local a, b = footAt(clip, 0.4), footAt(clip, 13 / 30)
+	check("the foot doesn't jump sideways where the roll begins", math.abs(b.X - a.X) < 0.01, math.abs(b.X - a.X))
+	local ids = {}
+	for _, entry in changed.contacts or {} do
+		check(`contact {entry.id} listed once`, not ids[entry.id])
+		ids[entry.id] = true
+	end
+end)
+
 finish()

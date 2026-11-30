@@ -202,6 +202,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			local part = operation.part
 			local replaced = ContactPlan.replaced(current, operation, duration, looping())
 			local remembered = not (operation.fit_hips or operation.keep)
+			local following: { any } = {}
 			if #replaced > 0 then
 				-- A contact this pin holds more than a shared frame with is replaced. With the
 				-- contacts it shares frames with, its frames are set back to the limb's own
@@ -210,6 +211,38 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				-- only forgets it: pinning again couldn't undo what that pin does.
 				local group = ContactPlan.grow(current, replaced, duration, looping())
 				local old = ContactPlan.region(replaced, duration, looping())
+				-- Contacts that carried on from a replaced one, and those carrying on from them:
+				-- pinned again after the new pin, from which they may now carry on.
+				local carried: { any } = {}
+				local function carriesFrom(id: number): boolean
+					for _, contact in replaced do
+						if contact.id == id then
+							return true
+						end
+					end
+					for _, contact in carried do
+						if contact.id == id then
+							return true
+						end
+					end
+					return false
+				end
+				local grew = true
+				while grew do
+					grew = false
+					for _, contact in current.contacts do
+						if
+							contact.follows
+							and not table.find(replaced, contact)
+							and not table.find(carried, contact)
+							and carriesFrom(contact.follows)
+						then
+							table.insert(carried, contact)
+							grew = true
+						end
+					end
+				end
+				following = carried
 				for _, contact in replaced do
 					if not remembered then
 						ContactPlan.release(clip, current, contact, duration, looping())
@@ -220,7 +253,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				if remembered then
 					local rest = {}
 					for _, contact in group do
-						if not table.find(replaced, contact) then
+						if not table.find(replaced, contact) and not table.find(carried, contact) then
 							table.insert(rest, contact)
 						end
 					end
@@ -246,8 +279,23 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				apply()
 				local hold = (context.holds :: any).last
 				context.holds = nil
-				if hold and ContactPlan.remember(current, operation, hold, duration, looping()) then
+				local made = if hold then ContactPlan.remember(current, operation, hold, duration, looping()) else nil
+				if made then
 					ContactPlan.mark(clip, current, part, duration, looping())
+					-- Those that carried on from what it replaced carry on from it, where they start
+					-- on its last frame, and are pinned again after it.
+					if #following > 0 then
+						for _, contact in following do
+							if
+								contact.follows == nil
+								and ContactPlan.carriesOn(made.args, contact.args, duration, looping())
+							then
+								contact.follows = made.id
+							end
+						end
+						local again = ContactReplay.run(where, clip, current, following, context, changed)
+						count(changed, "contacts_pinned_again", #again)
+					end
 				else
 					count(changed, "contacts_not_remembered")
 				end
