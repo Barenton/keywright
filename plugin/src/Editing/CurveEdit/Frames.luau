@@ -38,7 +38,8 @@ end
 -- Reports frames where a limb fell short of where an operation put it: added to the
 -- batch's totals, and listed for that operation on its own, by its place in the batch
 -- (counting from 0, as `where` names it) and the part, so that an agent can tell which of
--- several pins missed. Times are in seconds.
+-- several pins missed. Times are in seconds. `far` and `near` count the frames the point
+-- was beyond the limb straight, and nearer than it folds.
 local function missed(
 	changed: Changed,
 	where: string,
@@ -46,7 +47,9 @@ local function missed(
 	frames: number,
 	worst: number,
 	from: number,
-	to: number
+	to: number,
+	far: number?,
+	near: number?
 )
 	local function ms(value: number): number
 		return math.round(value * 1000) / 1000
@@ -65,6 +68,12 @@ local function missed(
 		largest_miss_studs = math.round(worst * 1000) / 1000,
 		from = ms(from),
 		to = ms(to),
+		-- Why: the limb can't stretch that far, or can't fold that close.
+		cause = if (far or 0) > 0 and (near or 0) > 0
+			then "too_far_and_too_near"
+			elseif (near or 0) > 0 then "too_near"
+			elseif (far or 0) > 0 then "too_far"
+			else nil,
 	})
 	changed.out_of_reach_by_operation = list
 end

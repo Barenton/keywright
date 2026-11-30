@@ -84,10 +84,23 @@ case("each pin that falls short is reported on its own, and none falling short s
 	check("by its place in the batch, counting from 0", entry.operation == 0, entry.operation)
 	check("with its part", entry.part == "RightFoot", entry.part)
 	check("its frames add up to the total", entry.frames == changed.frames_out_of_reach, entry.frames)
+	check("and why: the leg can't stretch that far", entry.cause == "too_far", entry.cause)
 	check("and when", entry.from > 0 and entry.to < 1 and entry.from <= entry.to, `{entry.from} to {entry.to}`)
 	local fine = realRun(squat(0.8), { { type = "pin", part = "LeftFoot", time_from = 0, time_to = 1 } }) :: any
 	check("every frame reached says 0", fine.frames_out_of_reach == 0, fine.frames_out_of_reach)
 	check("and lists nothing", fine.out_of_reach_by_operation == nil)
+end)
+
+case("a point nearer than the limb folds is said to be too near", function()
+	-- A foot held up at the hip (its ankle about where the knee folds it back to): even
+	-- folded up, the leg can't bring it that close.
+	local clip = squat(0.2)
+	local changed = realRun(clip, {
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 0.2, position = { -0.5, -0.35, -0.25 } },
+	}) :: any
+	local entry = changed.out_of_reach_by_operation and changed.out_of_reach_by_operation[1] or {}
+	check("it falls short", (changed.frames_out_of_reach or 0) > 0, changed.frames_out_of_reach)
+	check("because it's too near", entry.cause == "too_near", entry.cause)
 end)
 
 case("a pin over part of a clip leaves the rest of it as it was", function()

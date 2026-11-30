@@ -46,6 +46,8 @@ export type Solution = {
 	-- Whether the point was out of the limb's reach, too far or too near for it to fold
 	-- to, as against only softened.
 	beyond: boolean,
+	-- Which: "far" (beyond the limb straight) or "near" (nearer than it folds), when beyond.
+	short: string?,
 }
 
 local function turnOf(cframe: CFrame): CFrame
@@ -154,7 +156,8 @@ function Limb.solve(request: Request): Solution
 	-- As near as the end joint comes to the upper one, with the middle joint folded as far
 	-- as it goes: a point nearer than that is out of reach too.
 	local nearest = math.sqrt(math.max(0, n:Dot(n) + u:Dot(u) - 2 * u.X * n.X - 2 * size))
-	local beyond = distance > fullest + 1e-6 or distance < nearest - 1e-6
+	local tooFar = distance > fullest + 1e-6
+	local beyond = tooFar or distance < nearest - 1e-6
 	local soft = request.soft or 0
 	if soft > 0 and distance > 1e-6 then
 		local start = (1 - soft) * fullest
@@ -217,6 +220,7 @@ function Limb.solve(request: Request): Solution
 		},
 		miss = (reached - request.pivot).Magnitude,
 		beyond = beyond,
+		short = if tooFar then "far" elseif beyond then "near" else nil,
 	}
 end
 

@@ -333,6 +333,7 @@ Ops.pin = {
 		local frames: { { time: number, transforms: { CFrame } } } = {}
 		local missed, worst, softened = 0, 0, 0
 		local missedFrom, missedTo = math.huge, -math.huge
+		local far, near = 0, 0
 		for frame = firstFrame, lastFrame do
 			local time = frame / rate
 			local transforms = transformsAt(channels, time)
@@ -429,7 +430,7 @@ Ops.pin = {
 				end
 			end
 			local solution = if weight <= 0
-				then { transforms = current, miss = 0, beyond = false }
+				then { transforms = current, miss = 0, beyond = false } :: Limb.Solution
 				else Limb.solve({
 					parent = placed[Rig.R15_PARENTS[chain[1]]],
 					joints = limb,
@@ -452,6 +453,11 @@ Ops.pin = {
 				worst = math.max(worst, solution.miss)
 				missedFrom = math.min(missedFrom, time)
 				missedTo = math.max(missedTo, time)
+				if solution.short == "near" then
+					near += 1
+				else
+					far += 1
+				end
 			end
 			table.insert(frames, { time = time, transforms = result })
 		end
@@ -510,7 +516,7 @@ Ops.pin = {
 		end
 		if missed > 0 then
 			-- When, so the hips can be fixed there: the first and last frame out of reach.
-			Frames.missed(changed, where, operation.part, missed, worst, missedFrom, missedTo)
+			Frames.missed(changed, where, operation.part, missed, worst, missedFrom, missedTo, far, near)
 		end
 	end,
 }

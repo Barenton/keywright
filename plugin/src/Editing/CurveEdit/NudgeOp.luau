@@ -104,6 +104,7 @@ Ops.nudge = {
 		local frames: { { CFrame } } = {}
 		local missed, worst, softened, largest = 0, 0, 0, 0
 		local missedFrom, missedTo = math.huge, -math.huge
+		local far, near = 0, 0
 		for frame = firstFrame, lastFrame do
 			local time = frame / rate
 			local transforms = transformsAt(channels, time)
@@ -143,6 +144,11 @@ Ops.nudge = {
 				worst = math.max(worst, solution.miss)
 				missedFrom = math.min(missedFrom, time)
 				missedTo = math.max(missedTo, time)
+				if solution.short == "near" then
+					near += 1
+				else
+					far += 1
+				end
 			end
 			table.insert(frames, solution.transforms)
 		end
@@ -161,7 +167,7 @@ Ops.nudge = {
 			changed.largest_soft_studs = math.max(changed.largest_soft_studs or 0, rounded(softened, 3))
 		end
 		if missed > 0 then
-			Frames.missed(changed, where, operation.part, missed, worst, missedFrom, missedTo)
+			Frames.missed(changed, where, operation.part, missed, worst, missedFrom, missedTo, far, near)
 		end
 	end,
 }

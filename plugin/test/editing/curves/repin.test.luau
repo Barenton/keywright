@@ -47,6 +47,12 @@ case("a pinned foot is held where it was after the hips change, with one repin",
 		#contacts(clip) == 1 and changed.contacts_remembered == 1,
 		changed.contacts_remembered
 	)
+	local made = changed.new_contacts and changed.new_contacts[1] or {}
+	check(
+		"and its id given",
+		made.id == contacts(clip)[1].id and made.part == "LeftFoot" and made.operation == 0,
+		made.id
+	)
 	local held = placedAt(clip, 0.5).LeftFoot.Position
 	-- The hips go lower: without a repin, the foot goes down with them.
 	realRun(clip, {

@@ -282,6 +282,10 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				local made = if hold then ContactPlan.remember(current, operation, hold, duration, looping()) else nil
 				if made then
 					ContactPlan.mark(clip, current, part, duration, looping())
+					-- Its id, for repin's and forget_contacts' ids, without a read.
+					local listed = changed.new_contacts or {}
+					table.insert(listed, { id = made.id, part = made.part, operation = index - 1 })
+					changed.new_contacts = listed
 					-- Those that carried on from what it replaced carry on from it, where they start
 					-- on its last frame, and are pinned again after it.
 					if #following > 0 then
