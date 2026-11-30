@@ -25,7 +25,8 @@ measured so far, they were:
 | `LowerTorso`, `UpperTorso`, `Head` | top moves **back** | twist: the front turns to the rig's **left** | top moves to the rig's **left** |
 
 "Front" is the side that faces forward at rest, seen from above: +Y turns a head to look
-left, and turns the front of an arm or leg toward the rig's left.
+left, turns the front of an arm or leg toward the rig's left, and turns a foot's toes
+left. A foot's +X raises its toes; its +Z tips it onto its outer or inner edge.
 
 What follows from that:
 

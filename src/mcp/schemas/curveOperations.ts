@@ -6,7 +6,7 @@ export const curveOperations = [
 	z.object({
 		type: z
 			.literal("set_key")
-			.describe("Curve clips only. Put a key at a time on a joint's rotation curves, position curves, or both; a key already within a millisecond gets the new value and keeps its tangents (run auto_tangents over it if the value changed much). A new key starts with flat tangents; run auto_tangents afterwards for smooth motion, or set them with set_tangent."),
+			.describe("Curve clips only. Put a key at a time on a joint's rotation curves, position curves, or both; a key already within a millisecond gets the new value and keeps its tangents (run auto_tangents over it if the value changed much), except that changing its interpolation to Linear or Constant drops the tangent leaving it. A new key starts with flat tangents; run auto_tangents afterwards for smooth motion, or set them with set_tangent."),
 		joint,
 		time: time("Key time in seconds."),
 		rotation: vec3.optional().describe("Joint-local rotation as Euler angles in degrees, X, Y, Z order, each its own curve."),

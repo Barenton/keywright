@@ -13,6 +13,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 **Fixed**
 
 - **The guide, where agents went wrong:** walks pin their feet `on_floor` and key their own hips (`place_on_floor` works from the legs before they are pinned); hips are moved before feet are pinned; a snapped punch doesn't always bring a speed warning; the fist turns palm-down as it lands; a toe-off pin runs a frame past the toe leaving with a longer blend; and how `measure`'s heights relate to the hips' position keys. `set_key` says it keeps an existing key's tangents, a range across a loop's end says how much of the loop it must leave out, and `track`'s velocity says it is measured from the time listed before.
+- **`overlap` stays stable and keeps loops closed:** a long chain with a short `lag` could swing on for ever after the motion stopped, because each frame took a fixed number of steps however stiff the spring was; it now takes as many as it needs. In a looping clip, it now runs the loop until the springs settle into the cycle, instead of three times, and the loop's end is its start, so a long, springy lag in a short loop no longer opens a jump at the seam.
 - **A refused batch names the operation the way an agent counts its list, from 0.** It counted from 1, so an agent looking at "operations[3]" in its own list looked one operation too far: the fourth instead of the third.
 
 ## [0.10.1] - 2026-11-30

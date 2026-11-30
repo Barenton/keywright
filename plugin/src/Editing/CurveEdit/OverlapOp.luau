@@ -28,6 +28,11 @@ type Context = Frames.Context
 
 local Ops = {}
 
+-- The most frames a looping clip is run for, all rounds together, before the round that is
+-- kept: enough for a slow spring (a long, springy lag in a short loop) to settle into the
+-- cycle; most settle in a few rounds.
+local MAX_SETTLING_FRAMES = 20000
+
 Ops.overlap = {
 	-- Its range may run across a looping clip's end (see Seam).
 	wraps = true,
@@ -100,7 +105,9 @@ Ops.overlap = {
 		local limit = if operation.limit_degrees then math.rad(operation.limit_degrees) else nil
 		local largest = 0
 		local rate = Store.FRAME_RATE
-		local steps = 8
+		-- Steps small enough that the spring stays stable however stiff it is: a long chain
+		-- with a short lag is stiff, and too large a step makes it swing on for ever.
+		local steps = math.max(8, math.ceil(stiffness / rate / 0.2))
 		local dt = 1 / rate / steps
 		local duration = Store.duration(clip)
 		local whole = near(operation.time_from, 0) and near(operation.time_to, duration)
@@ -119,13 +126,9 @@ Ops.overlap = {
 		for _, name in chain do
 			turns[name] = {}
 		end
-		-- A looping clip is run round three times and the last kept, by when the springs
-		-- have settled into the cycle, so the motion comes back round to where it began.
-		local passes = if looping then 3 else 1
-		for pass = 1, passes do
-			-- In a loop the last frame is the first one again, so the round before the one
-			-- kept stops short of it.
-			local last = if pass < passes then frameCount - 1 else frameCount
+		-- One round of the range: each frame's springs stepped on from where they are. Only
+		-- the round that is kept records turns and how far they trail.
+		local function round(last: number, record: boolean)
 			for index = 1, last do
 				local time = (span.first + index - 1) / rate
 				local placed = frames[index]
@@ -162,17 +165,61 @@ Ops.overlap = {
 						end
 					end
 					local result = goal:Lerp(spring.turn, blend)
-					if pass == passes then
+					if record then
 						local _, trailing = (result * goal:Inverse()):ToAxisAngle()
 						largest = math.max(largest, trailing)
 					end
 					final[name] = result
-					if pass == passes then
+					if record then
 						turns[name][index] = Roblox.CFrame.new(animated[index][name].Position)
 							* (c0:Inverse() * parent:Inverse() * result * c1)
 					end
 				end
 			end
+		end
+		if looping then
+			-- A looping clip is run round until the springs come back to the loop's start as
+			-- they left it, and the round after that is kept, so the motion comes back round
+			-- to where it began. In a loop the last frame is the first one again, so the
+			-- rounds before the one kept stop short of it.
+			type Snapshot = { [string]: { turn: CFrame, spin: Vector3 } }
+			local function snapshot(): Snapshot
+				local taken: Snapshot = {}
+				for name, spring in state do
+					taken[name] = { turn = spring.turn, spin = spring.spin }
+				end
+				return taken
+			end
+			local function settled(a: Snapshot, b: Snapshot): boolean
+				for name, now in a do
+					local before = b[name]
+					if not before then
+						return false
+					end
+					local _, apart = (now.turn * before.turn:Inverse()):ToAxisAngle()
+					if apart > 1e-4 or (now.spin - before.spin).Magnitude > 1e-3 then
+						return false
+					end
+				end
+				return true
+			end
+			local previous: Snapshot? = nil
+			for _ = 1, math.max(3, math.floor(MAX_SETTLING_FRAMES / frameCount)) do
+				round(frameCount - 1, false)
+				local now = snapshot()
+				if previous and settled(now, previous) then
+					break
+				end
+				previous = now
+			end
+			round(frameCount, true)
+			-- The loop closes: its last frame is its first, even for a spring that hadn't
+			-- quite settled.
+			for _, name in chain do
+				turns[name][frameCount] = turns[name][1]
+			end
+		else
+			round(frameCount, true)
 		end
 		for _, name in chain do
 			writeTurns(clip, name, channels[name] or {}, span.first, span.last, turns[name], duration, changed, true)

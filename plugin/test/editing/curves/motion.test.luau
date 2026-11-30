@@ -169,6 +169,53 @@ case("overlap's limit keeps a fast, wide swing from bending the elbow backwards"
 	)
 end)
 
+case("overlap stays stable on a long, stiff chain, and keeps a loop closed", function()
+	-- Five joints with a very short lag make a stiff spring: it must settle once the arm stops.
+	local chain = { "LowerTorso", "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand" }
+	local stiff = blank()
+	realRun(stiff, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.1, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 2, rotation = { 30, 0, 0 } },
+		{ type = "auto_tangents", time_from = 0, time_to = 2 },
+		{ type = "overlap", joints = chain, time_from = 0, time_to = 2, lag = 0.02, bounce = 0, weight = 0.5 },
+	})
+	local swing = 0
+	for _, key in keysOf(stiff, "RightUpperArm", "rotation.x") do
+		if key.time > 1.5 then
+			swing = math.max(swing, math.abs(math.deg(key.value) - 30))
+		end
+	end
+	check("a stiff chain settles after the arm stops", swing < 1, swing)
+	-- A short loop with a long, springy lag: the springs settle into the cycle before the
+	-- round that is kept, so the loop's end is its start.
+	local loop = blank()
+	loop.Loop = true
+	local frame = 1 / 30
+	realRun(loop, {
+		{ type = "set_key", joint = "Head", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = frame, rotation = { 90, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 2 * frame, rotation = { 70, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 3 * frame, rotation = { 50, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 4 * frame, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 5 * frame, rotation = { 0, 0, 0 } },
+		{ type = "auto_tangents", time_from = 0, time_to = 5 * frame },
+		{
+			type = "overlap",
+			joints = { "Head" },
+			time_from = 0,
+			time_to = 5 * frame,
+			lag = 0.5,
+			bounce = 0.9,
+			weight = 0.5,
+			limit_degrees = 90,
+		},
+	})
+	local keys = keysOf(loop, "Head", "rotation.x")
+	local gap = math.abs(math.deg(keys[1].value - keys[#keys].value))
+	check("the loop's end is its start", gap < 0.5, gap)
+end)
+
 case("add_offset adds a turn over a range, easing in and out", function()
 	local original = lopsided()
 	local clip = lopsided()
