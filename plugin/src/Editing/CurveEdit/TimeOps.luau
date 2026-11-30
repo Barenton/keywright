@@ -2,6 +2,7 @@
 -- Timing: shifting, scaling and reversing ranges, and reducing a range to few keys.
 
 local Frames = require("./Frames")
+local Limb = require("../../Rigs/Limb")
 local Need = require("./Need")
 local Store = require("./Store")
 local Write = require("./Write")
@@ -322,7 +323,7 @@ Ops.reduce_keys = {
 		end
 	end,
 
-	apply = function(where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		if operation.time_to - operation.time_from > Store.MAX_REDUCE then
 			refuse(where, `at most {Store.MAX_REDUCE} seconds are reduced at once.`, "Reduce the clip in parts.")
 		end
@@ -334,6 +335,24 @@ Ops.reduce_keys = {
 			end
 		end
 		local degrees = math.rad(operation.rotation_degrees or Store.REDUCE_DEGREES)
+		-- The joints a remembered contact hangs from, kept closer by default so that a
+		-- planted foot or held hand stays where it is held: its limb, and the hips (with the
+		-- chest, for a hand), whose turn moves it just as much.
+		local pinned: { [string]: boolean } = {}
+		local plan = context.plan
+		if plan and operation.rotation_degrees == nil then
+			for _, contact in plan.contacts do
+				local chain: { string } = Limb.CHAINS[contact.part] or {}
+				for _, joint in chain do
+					pinned[joint] = true
+				end
+				pinned.LowerTorso = true
+				if string.find(contact.part, "Hand") then
+					pinned.UpperTorso = true
+				end
+			end
+		end
+		local pinnedDegrees = math.rad(Store.REDUCE_PINNED_DEGREES)
 		local studs = operation.position_studs or Store.REDUCE_STUDS
 		local before, after = 0, 0
 		for _, track in Store.tracks(clip) do
@@ -341,7 +360,9 @@ Ops.reduce_keys = {
 				continue
 			end
 			local keys = Store.keys(track.curve)
-			local tolerance = if string.sub(track.channel, 1, 8) == "rotation" then degrees else studs
+			local tolerance = if string.sub(track.channel, 1, 8) == "rotation"
+				then (if pinned[track.joint] then pinnedDegrees else degrees)
+				else studs
 			local out = reduced(keys, operation.time_from, operation.time_to, tolerance)
 			if out then
 				before += #keys

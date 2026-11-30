@@ -52,9 +52,13 @@ and snappier, slower as heavier or tired.
   path. Track it over the drive (`measure` the fist `right` of the head, every frame),
   and if it strays, key the arm halfway out on the straight line, the twist partly taken
   off, a frame or two before impact.
-- **Check the fist's turn:** in a front or top strip, the dark mark on each hand is its
-  palm: palm-down at impact puts it under the fist.
-- The non-striking arm guards the face or pulls back to balance the strike.
+- **Check the fist's turn:** from the side (`left` or `right`), the dark mark on each hand
+  is its palm: palm-down at impact puts it under the fist. From the front the fist covers
+  the face at impact, and from above a palm-down mark is hidden.
+- The non-striking arm guards the face or pulls back to balance the strike. A guard hand
+  turns away with the chest as the strike drives through: to keep it at the face, pin it
+  `relative_to` the head with `hold: "position"` over the whole strike, from before the
+  wind-up until after the settle, not only through the drive.
 - **Check:** the reach at impact with `measure` (the fist from the head, `forward`, the
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm
   should turn round once, at the load, and the fist travel in a slight arc to the target.
@@ -112,6 +116,17 @@ alive, as a 2.4 s loop:
 - **Swing:** the knee bends most, about 60–70°, just after toe-off, and the thigh swings
   forward to about 30–35° before the heel lands. A lower swing scuffs, late in the swing
   most of all, as the hips drop toward the next contact while the leg reaches forward.
+- **Starting numbers** for a 1-second walk on this rig: the hips about 0.05 studs below
+  rest at passing and 0.13 at their lowest (position y −0.05 and −0.13); at the heel
+  strike, the front thigh about +40 X and its knee about −23 X (lower leg), which is what a
+  heel pin solves there. Key the contact pose near that: a leg keyed straighter sits in the
+  floor late in the swing, `clear_floor` lifts it a long way, and the foot stops for a
+  frame mid-swing (`validate_animation` reports a `STALL`). A `clear_floor` lift over about
+  0.05 studs means the swing wants keying higher.
+- **A moving floor and the blend in:** with `travel`, a pin's held point moves with the
+  floor through its `blend_in` too, so where the blend starts the point is ahead of where
+  the heel lands. Key the swing's forward extreme at the frame the blend starts, the foot
+  slowing into it, so the foot meets the floor already moving back with it.
 - **Hip height** trades reach against clearance: too high and the planted leg can't reach
   (`pin` reports frames out of reach); too low and the swinging foot scuffs. Adjust the
   hips and add `repin` to the same batch: the feet stay where they were planted.
@@ -188,11 +203,15 @@ alive, as a 2.4 s loop:
 | Push-off | 3–4 | Legs straighten as the hips rise; arms swing up |
 | Rise and fall | depends on height | Ease out of the push-off and into the landing |
 | Landing | 1–2 | Feet touch first |
-| Absorb | 4–8 | Hips keep dropping for 2–3 frames after the feet touch, then hold and begin to rise; knees bend, arms come down a frame or two after the hips, head one after that |
+| Absorb | 4–8 | Hips keep dropping for 2–3 frames after the feet are flat (on a toe-first landing, count from the heels coming down, not the toes touching), then hold and begin to rise; knees bend, arms come down a frame or two after the hips, head one after that |
 | Recover | 8–12 | Rise back to standing |
 
 - The hips must rise **with** the legs straightening, or the feet push into the floor just
   before take-off. Add hip keys there if a strip or `track` shows it.
+- **Standing at the start or the end:** `soft` on a pin bends a leg straight at rest and
+  leaves the foot a little off the floor, so the clip no longer starts or ends at rest. Pin
+  the stance at the rest frames without `soft`, and ease the hips' first drop and last rise
+  instead: a near-straight knee turns fast for a small move of the hips.
 - **Check the absorb** with `measure` `LowerTorso` `up`: lowest several frames after
   touchdown, not at it.
 - Pin a landing at the **settled** pose (`at` set to the end of the range), not at

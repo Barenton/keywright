@@ -129,6 +129,9 @@ Now make it move well between the poses. Check each with the motion plot
 - **Overlap and follow-through.** Parts arrive at different times: hips first, then chest,
   then shoulders, head, arms, hands. Offset them by **2–4 frames**: one frame (0.03 s)
   doesn't read as overlap. `overlap` makes arms, hands and the head trail a move and settle.
+  It matters where what they hang from moves fast (a punch's turn, a landing, arms thrown);
+  on a slow idle it does next to nothing (`largest_overlap_degrees` near 0) and rewrites
+  the joints' keys as one a frame, so leave it out there.
 - **Never stop everything at once.** A whole body easing to rest together reads as a
   freeze. In a hold, keep something drifting: breathing, a slow settle, the head adjusting.
 - **Arcs.** Hands, feet and the head travel in curves. A path with no bow is a straight,

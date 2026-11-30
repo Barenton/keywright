@@ -4,6 +4,16 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **Hitches are found:** `validate_animation` reports `STALL` where a hand, foot, the head or the hips nearly stops for a single frame in the middle of a move (its step under 0.3 of the fast steps either side, which go the same way): as where `clear_floor` lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part landing, lifting off or turning round is not one. The 0.13.0 baseline's walk had one that validation passed.
+
+**Fixed**
+
+- **`reduce_keys` keeps planted feet planted:** on a limb holding a remembered contact, and the hips (and chest, for a hand) it hangs from, its default rotation tolerance is 0.02 degrees rather than 0.1, which let a planted foot creep. And the keys it reduces away under a pin are no longer taken for keys the agent deleted, which made the next `repin` drop the limb's own keys there.
+- **A pin result no longer lists an empty `contacts`** beside a replacement that pinned nothing again.
+- **The guide, from the 0.13.0 baseline runs:** starting numbers for a walk's hips and heel strike, and where a swing's forward extreme goes with a moving floor; `soft` bends a leg straight at rest, so a clip that starts or ends standing pins those frames without it (said in its description too); a toe-first landing counts from the heels coming down; a guard hand is pinned to the head over the whole strike; the palm is checked from the side; `overlap` is for fast moves.
+
 ## [0.13.0] - 2026-11-30
 
 **New**

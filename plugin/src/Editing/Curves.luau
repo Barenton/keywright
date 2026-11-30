@@ -259,6 +259,30 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			context.plan = planOf()
 			apply()
 			context.plan = nil
+		elseif operation.type == "reduce_keys" and (plan or ContactPlan.has(clip)) then
+			-- Reducing rewrites the keys the pins left: the limbs' own keys are taken in first,
+			-- and what is left afterwards is recorded as the pins', so that the keys reduced away
+			-- are not taken for ones the agent deleted.
+			local current = planOf()
+			local duration = Store.duration(clip)
+			local parts: { [string]: boolean } = {}
+			for _, contact in current.contacts do
+				parts[contact.part] = true
+			end
+			for part in parts do
+				ContactPlan.sync(
+					clip,
+					current,
+					part,
+					ContactPlan.region(ContactPlan.ofPart(current, part), duration, looping())
+				)
+			end
+			context.plan = current
+			apply()
+			context.plan = nil
+			for part in parts do
+				ContactPlan.mark(clip, current, part, Store.duration(clip), looping())
+			end
 		elseif MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
 			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())
 			apply()
@@ -270,7 +294,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				changed.contacts_not_mirrored = notCarried
 			end
 			-- The contacts have followed the retiming: the clip's new length is theirs.
-			local current = plan :: ContactPlan.Plan
+			local current = (plan :: any) :: ContactPlan.Plan
 			current.duration, current.looping = Store.duration(clip), looping()
 			if gone > 0 then
 				count(changed, "contacts_forgotten", gone)

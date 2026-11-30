@@ -139,7 +139,11 @@ function ContactReplay.run(
 		end
 		table.insert(results, { id = contact.id, part = contact.part, status = "pinned" })
 	end
-	changed.contacts = results
+	-- Listed only when something was pinned again: an empty list beside a replacement read
+	-- as if contacts had gone missing.
+	if #results > 0 then
+		changed.contacts = results
+	end
 	for part in parts do
 		ContactPlan.mark(clip, plan, part, duration, looping)
 	end

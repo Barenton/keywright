@@ -113,7 +113,7 @@ export const curveOperations = [
 		type: z
 			.literal("reduce_keys")
 			.describe(
-				"Curve clips only. Rebuild each channel in a range from as few keys as keep it within a tolerance of how it plays now, at every frame Studio shows. pin, place_on_floor and a squeeze leave a key on every frame; reducing them afterwards leaves curves a person can edit in the Curve Editor, and reads that are far shorter. The keys at the ends of the range stay as they are. At most 60 seconds at once. The result counts keys_removed.",
+				"Curve clips only. Rebuild each channel in a range from as few keys as keep it within a tolerance of how it plays now, at every frame Studio shows. pin, place_on_floor and a squeeze leave a key on every frame; reducing them afterwards leaves curves a person can edit in the Curve Editor, and reads that are far shorter. The keys at the ends of the range stay as they are. At most 60 seconds at once. On a limb holding a remembered contact, and the hips (and chest, for a hand) it hangs from, the default rotation tolerance is 0.02 degrees, so a planted foot or held hand stays where it is held. The result counts keys_removed.",
 			),
 		time_from: rangeFrom,
 		time_to: rangeTo,

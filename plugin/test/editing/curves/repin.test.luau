@@ -1227,4 +1227,73 @@ case("a mirror that can't carry contacts exactly forgets them and says why", fun
 	check("a mirror of part of the leg carries nothing", some.contacts_mirrored == nil, some.contacts_mirrored)
 end)
 
+-- reduce_keys and remembered contacts.
+
+-- An idle-like stance: both feet planted for 3 seconds under swaying hips, the left thigh
+-- keyed at its ends and once in the middle (1.5 s), under the pin.
+local function stance(): any
+	local clip = blank()
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0.1, -0.05, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 1.2, position = { -0.1, -0.08, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 2.1, position = { -0.06, -0.05, 0.02 } },
+		{ type = "set_key", joint = "LowerTorso", time = 3, position = { 0.1, -0.05, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 3, 0, -4 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1.5, rotation = { 6, 0, -4 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 3, rotation = { 3, 0, -4 } },
+		{ type = "auto_tangents", time_from = 0, time_to = 3 },
+		{
+			type = "add_noise",
+			joints = { "LowerTorso" },
+			time_from = 0,
+			time_to = 3,
+			rotation_degrees = 0.6,
+			position_studs = 0.01,
+		},
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 3, at = 1.2, on_floor = true },
+		{ type = "pin", part = "RightFoot", time_from = 0, time_to = 3, at = 1.2, on_floor = true },
+	})
+	return clip
+end
+
+local function creepAfter(reduce: { [string]: any }): number
+	local clip = stance()
+	local held = {}
+	for frame = 0, 90 do
+		held[frame] = footAt(clip, frame / 30)
+	end
+	realRun(clip, { reduce })
+	local worst = 0
+	for frame = 0, 90 do
+		worst = math.max(worst, (footAt(clip, frame / 30) - held[frame]).Magnitude)
+	end
+	return worst
+end
+
+case("reduce_keys keeps a pinned limb closer than its default elsewhere", function()
+	local loose = creepAfter({ type = "reduce_keys", time_from = 0, time_to = 3, rotation_degrees = 0.1 })
+	local default = creepAfter({ type = "reduce_keys", time_from = 0, time_to = 3 })
+	check(
+		"the planted foot creeps less by default than at 0.1 degrees",
+		default < loose * 0.5,
+		`{default} against {loose}`
+	)
+	check("under 3 thousandths of a stud", default < 0.003, default)
+end)
+
+case("keys reduced away under a pin aren't taken for deleted ones", function()
+	local clip = stance()
+	realRun(clip, { { type = "reduce_keys", time_from = 0, time_to = 3 } })
+	-- The next comparison of the limb's keys, as any pin or repin makes.
+	realRun(clip, { { type = "repin", parts = { "LeftFoot" } } })
+	local own = ContactPlan.load(clip).limbs.LeftFoot.own["LeftUpperLeg rotation.x"]
+	local kept = false
+	for _, packed in own do
+		if math.abs(packed.t - 1.5) < 1e-6 and math.abs(packed.v - math.rad(6)) < 1e-4 then
+			kept = true
+		end
+	end
+	check("the thigh's own key under the pin is still its own", kept)
+end)
+
 finish()

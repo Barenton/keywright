@@ -43,7 +43,7 @@ export const bodyOperations = [
 			.min(0)
 			.max(0.5)
 			.optional()
-			.describe("Soften the limb's reach over this last share of it, from 0 to 0.5: near full stretch the point is reached for ever more slowly and never quite reached, so the knee or elbow never locks straight or snaps through its last degrees, as hips rising off a planted foot. 0.02 to 0.05 suits a planted foot; 0.1 keeps the knee well bent. The result gives largest_soft_studs, how far short of the point that left the part; such frames are not out of reach. Default 0."),
+			.describe("Soften the limb's reach over this last share of it, from 0 to 0.5: near full stretch the point is reached for ever more slowly and never quite reached, so the knee or elbow never locks straight or snaps through its last degrees, as hips rising off a planted foot. 0.02 to 0.05 suits a planted foot; 0.1 keeps the knee well bent. The result gives largest_soft_studs, how far short of the point that left the part; such frames are not out of reach. It softens every frame of the range, a leg straight at rest included, which it bends a little and leaves short of the floor: in a clip that starts or ends standing at rest, leave soft out of the pins over those frames (pin them on their own), and ease the hips' first drop and last rise instead, since a near-straight knee turns fast for a small move of the hips. Default 0."),
 		on_floor: z
 			.boolean()
 			.optional()

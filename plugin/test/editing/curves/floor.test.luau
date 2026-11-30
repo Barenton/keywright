@@ -379,4 +379,46 @@ case("a clip that returns to its starting pose must end in it, at rest", functio
 	check("a loop is left to the loop checks", not codes(looped).END_NEAR_START)
 end)
 
+case("a part that nearly stops for a frame mid-move is reported as a stall", function()
+	local function stalls(clip: any): number
+		local n = 0
+		for _, issue in Validate.run(clip, { joints = REAL }, assert(Validate.thresholds({}))).issues do
+			if issue.code == "STALL" then
+				n += 1
+			end
+		end
+		return n
+	end
+	-- An arm swinging up at an even speed.
+	local smooth = blank()
+	realRun(smooth, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 }, interpolation = "Linear" },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.6, rotation = { 120, 0, 0 }, interpolation = "Linear" },
+	})
+	check("an even swing doesn't stall", stalls(smooth) == 0, stalls(smooth))
+	-- The same swing, stopped for one frame halfway.
+	local hitch = blank()
+	realRun(hitch, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 }, interpolation = "Linear" },
+		{ type = "set_key", joint = "RightUpperArm", time = 9 / 30, rotation = { 60, 0, 0 }, interpolation = "Linear" },
+		{
+			type = "set_key",
+			joint = "RightUpperArm",
+			time = 10 / 30,
+			rotation = { 61, 0, 0 },
+			interpolation = "Linear",
+		},
+		{ type = "set_key", joint = "RightUpperArm", time = 0.6, rotation = { 120, 0, 0 }, interpolation = "Linear" },
+	})
+	check("one stopped frame mid-swing stalls", stalls(hitch) >= 1, stalls(hitch))
+	-- Up and straight back down: a turn-round, not a stall.
+	local back = blank()
+	realRun(back, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 }, interpolation = "Linear" },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.3, rotation = { 90, 0, 0 }, interpolation = "Linear" },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.6, rotation = { 0, 0, 0 }, interpolation = "Linear" },
+	})
+	check("turning round doesn't stall", stalls(back) == 0, stalls(back))
+end)
+
 finish()

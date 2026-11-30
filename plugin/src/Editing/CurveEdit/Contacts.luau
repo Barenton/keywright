@@ -73,6 +73,13 @@ local MOVING_FLOOR = 0.5
 local POP_FACTOR = 3
 local POP_STUDS = 0.06
 local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "LowerTorso" }
+-- A stall: the same parts nearly stopping for a single frame in the middle of a move, its
+-- step there under STALL_FACTOR of the steps either side, both at least STALL_STUDS (3
+-- studs a second) and going the same way. A hitch a person sees, as where clear_floor
+-- lifts a swing a long way, or a blend meets the limb's own motion going elsewhere. A part
+-- landing or lifting off (one side still) or turning round (the sides opposed) is not one.
+local STALL_FACTOR = 0.3
+local STALL_STUDS = 0.1
 -- A clip that doesn't loop and ends close to the pose it began in, within END_NEAR studs
 -- at every part, is taken to return to it, as a strike back to its stance: it should end
 -- in that pose (no part more than END_STUDS from it) and at rest (no part moving faster
@@ -252,6 +259,43 @@ local function contacts(
 				return steps[(index - 1) % count + 1]
 			end
 			return nil
+		end
+		-- Stalls: a step far shorter than the fast ones either side, which go the same way.
+		local function move(index: number): { number }?
+			if index >= 1 and index <= count then
+				return moves[index]
+			elseif looping and count > 2 then
+				return moves[(index - 1) % count + 1]
+			end
+			return nil
+		end
+		for index = 1, count do
+			local before, after = step(index - 1), step(index + 1)
+			local into, onward = move(index - 1), move(index + 1)
+			if before and after and into and onward then
+				local slower = math.min(before, after)
+				local sameWay = into[1] * onward[1] + into[2] * onward[2] + into[3] * onward[3] > 0
+				if slower >= STALL_STUDS and steps[index] < STALL_FACTOR * slower and sameWay then
+					local from, to = (index - 1) / rate, index / rate
+					report({
+						code = "STALL",
+						severity = "warning",
+						message = `"{name}" nearly stops for a frame in the middle of a move, between {milliseconds(
+							from
+						)} and {milliseconds(to)} seconds: {rounded(steps[index], 3)} studs against {rounded(
+							slower,
+							3
+						)} or more in the frames either side, going the same way. A hitch, as where clear_floor lifts a swing a long way (key the swing higher), or a blend meets the limb's own motion going elsewhere.`,
+						joints = { name },
+						time = milliseconds(from),
+						time_from = milliseconds(from),
+						time_to = milliseconds(to),
+						measured = rounded(steps[index], 3),
+						threshold = rounded(STALL_FACTOR * slower, 3),
+						unit = "studs",
+					})
+				end
+			end
 		end
 		local found: { [number]: boolean } = {}
 		for span = 1, 2 do

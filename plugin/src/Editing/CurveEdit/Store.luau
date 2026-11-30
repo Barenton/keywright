@@ -28,6 +28,9 @@ Store.MIRROR_MODES = { "flip", "left_to_right", "right_to_left" }
 Store.MIN_SCALE = 0.01
 -- How far a reduced curve may stray from the original at any frame, by default.
 Store.REDUCE_DEGREES = 0.1
+-- On a limb holding a remembered contact: three joints' small errors add up at the hand or
+-- foot, and 0.1 lets a planted foot creep a few hundredths of a stud.
+Store.REDUCE_PINNED_DEGREES = 0.02
 Store.REDUCE_STUDS = 0.002
 -- The longest range reduced in one go: the work grows with the square of its frames.
 Store.MAX_REDUCE = 60
