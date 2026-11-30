@@ -23,9 +23,24 @@ and snappier, slower as heavier or tired.
 - A kick's **chamber** (knee up, foot tucked) comes before the extension and again before
   the foot comes down. Without the second, the leg swings like a pendulum.
 - **The fist turns over as it lands:** from the guard, where the palm faces in, it rotates
-  palm-down through the drive, flat at impact. Twist the right forearm (or hand) about +60
-  to +90 Y, the left −60 to −90 Y, starting partway through the drive. A fist that lands
-  palm-in reads as a push, not a punch. Check it in a front strip at the impact.
+  palm-down through the drive, flat at impact. Turn it mostly from the shoulder: the right
+  upper arm about +60 Y, the forearm about +20 more (the left −60 and −20), starting
+  partway through the drive, so the elbow swings out and the arm turns over as one. A
+  forearm twisted alone faces outward against the upper arm. A fist that lands palm-in
+  reads as a push, not a punch. Check it in a front strip at the impact.
+- **Back to the guard, at rest:** a strike that recovers to its stance ends in exactly the
+  pose it began in (`copy_pose` from 0 to the last key, for every joint), arrived at a few
+  frames before the end and held, or eased into with flat tangents. Ending a little off
+  the start, or still moving, shows as a snap when it stops, when it loops in the
+  Animation Editor, or when the next move takes over: `validate_animation` reports
+  `END_NEAR_START` and `END_MOVING`.
+- **Never two equal values in a row on a swing:** where a key mid-swing has the same value
+  as the one before on a channel, `auto_tangents` takes it for a turning point and stops
+  the limb there, and the strike reads as a push. Give every key on the way a value
+  further along, and check the drive's speed with `measure` or a motion plot.
+- **A hand held at the face** (a guard) is pinned with `relative_to` the head or chest and
+  `hold: "position"`, so the hand keeps its own turn; with the default `hold: "full"` it
+  keeps the turn it has at `at`, which can flip it as the arm moves.
 - The non-striking arm guards the face or pulls back to balance the strike.
 - **Check:** the reach at impact with `measure` (the fist from the head, `forward`, the
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm
@@ -160,7 +175,7 @@ alive, as a 2.4 s loop:
 | Push-off | 3–4 | Legs straighten as the hips rise; arms swing up |
 | Rise and fall | depends on height | Ease out of the push-off and into the landing |
 | Landing | 1–2 | Feet touch first |
-| Absorb | 4–8 | Hips drop below standing height, knees bend, arms come down a frame or two after the hips, head one after that |
+| Absorb | 4–8 | Hips keep dropping for 2–3 frames after the feet touch, then hold and begin to rise; knees bend, arms come down a frame or two after the hips, head one after that |
 | Recover | 8–12 | Rise back to standing |
 
 - The hips must rise **with** the legs straightening, or the feet push into the floor just

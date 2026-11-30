@@ -35,14 +35,16 @@ What follows from that:
 | Raise the right arm out to the side | `RightUpperArm` +Z (90 = horizontal) |
 | Raise the left arm out to the side | `LeftUpperArm` −Z |
 | Raise an arm forward | the upper arm +X |
+| Raise both arms overhead (a cheer, a V) | the upper arms **forward and up**, X 150–165, with Z 15–25 outward for the V (right +Z, left −Z) and the elbows bent 15–30. Not sideways by Z alone: past shoulder height an arm raised by Z still faces forward, as no shoulder does, and its elbow bends toward the viewer instead of toward the head |
 | Bend an elbow with the forearm forward | the lower arm +X |
 | Lift a knee forward | the upper leg +X |
 | Bend a knee (shin back) | the lower leg −X |
 | Lean the body forward | `LowerTorso` or `UpperTorso` −X |
+| Tilt the hips for weight on the left leg (left hip higher) | `LowerTorso` −Z: +Z lowers the left hip and raises the right |
 | Tilt the head toward the right shoulder | `Head` −Z |
 | Look to the right | `Head` −Y |
 | Point a foot's toes down | the foot −X |
-| Turn a fist palm-down at the end of a punch | the right forearm (or hand) +Y, the left −Y: at rest a palm faces the body, and with the arm raised forward +90 turns the right palm flat down |
+| Turn a fist palm-down at the end of a punch | mostly the right **upper arm** +Y (about +60), the forearm adding about +20; the left −Y. At rest a palm faces the body; with the arm raised forward, +80 in all turns the right palm flat down and swings the elbow out, as a shoulder turning in does. The forearm twisted alone turns the palm too, but leaves it turned against the upper arm, which reads as wrong |
 
 Check every new pose in a pose strip anyway: these are a starting point, not a guarantee.
 

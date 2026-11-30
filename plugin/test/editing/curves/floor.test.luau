@@ -334,4 +334,49 @@ case("a part that jumps in a frame or two is reported as a pop; smooth motion is
 	check("hips dipping for a frame pop", (pops(dip).LowerTorso or 0) >= 1, pops(dip).LowerTorso)
 end)
 
+case("a clip that returns to its starting pose must end in it, at rest", function()
+	local function codes(clip: any): { [string]: boolean }
+		local seen = {}
+		for _, issue in Validate.run(clip, { joints = REAL }, assert(Validate.thresholds({}))).issues do
+			seen[issue.code] = true
+		end
+		return seen
+	end
+	-- An arm that swings up and comes back down to rest.
+	local function swing(back: number, settle: boolean): any
+		local clip = blank()
+		local ops = {
+			{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+			{ type = "set_key", joint = "RightUpperArm", time = 0.4, rotation = { 80, 0, 0 } },
+		}
+		if settle then
+			table.insert(ops, { type = "set_key", joint = "RightUpperArm", time = 0.9, rotation = { back, 0, 0 } })
+			table.insert(ops, { type = "set_key", joint = "RightUpperArm", time = 1, rotation = { back, 0, 0 } })
+		else
+			table.insert(ops, { type = "set_key", joint = "RightUpperArm", time = 1, rotation = { back, 0, 0 } })
+		end
+		table.insert(ops, { type = "auto_tangents", time_from = 0, time_to = 1 })
+		realRun(clip, ops)
+		return clip
+	end
+	local home = codes(swing(0, true))
+	check("ending in the start pose, at rest: nothing", not home.END_NEAR_START and not home.END_MOVING)
+	local off = codes(swing(5, true))
+	check("ending a little off the start pose is reported", off.END_NEAR_START == true)
+	local moving = blank()
+	realRun(moving, {
+		{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 0.5, rotation = { 80, 0, 0 } },
+		{ type = "set_key", joint = "RightUpperArm", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "set_tangent", joint = "RightUpperArm", time = 1, channel = "rotation.x", ["in"] = -60 },
+	})
+	local still = codes(moving)
+	check("arriving still moving is reported", still.END_MOVING == true)
+	local away = codes(swing(80, true))
+	check("ending somewhere else, as meant: nothing", not away.END_NEAR_START and not away.END_MOVING)
+	local looped = swing(5, true)
+	looped.Loop = true
+	check("a loop is left to the loop checks", not codes(looped).END_NEAR_START)
+end)
+
 finish()

@@ -73,6 +73,15 @@ local MOVING_FLOOR = 0.5
 local POP_FACTOR = 3
 local POP_STUDS = 0.06
 local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "LowerTorso" }
+-- A clip that doesn't loop and ends close to the pose it began in, within END_NEAR studs
+-- at every part, is taken to return to it, as a strike back to its stance: it should end
+-- in that pose (no part more than END_STUDS from it) and at rest (no part moving faster
+-- than END_SPEED studs a second over the last frame). Ending a little off, or still
+-- moving, shows as a snap when it stops, loops in the Animation Editor, or hands over to
+-- the next clip. A clip that ends somewhere else is left alone.
+local END_NEAR = 0.25
+local END_STUDS = 0.03
+local END_SPEED = 0.3
 
 local function contacts(
 	clip: Instance,
@@ -97,6 +106,8 @@ local function contacts(
 	for _, name in POPPING do
 		paths[name] = {}
 	end
+	-- Every part's place at the first frame, the one before the last, and the last.
+	local opening, beforeLast, last = {}, {}, {}
 	for frame = 0, frames do
 		local time = frame / rate
 		local transforms = transformsAt(channels, time)
@@ -118,6 +129,12 @@ local function contacts(
 		end
 		for name, path in paths do
 			path[frame + 1] = tracked[name].position
+		end
+		if frame == 0 or frame >= frames - 1 then
+			local into = if frame == frames then last elseif frame == frames - 1 then beforeLast else opening
+			for name, part in tracked do
+				into[name] = part.position
+			end
 		end
 		for foot, list in feet do
 			-- Where the toe, the heel and the middle of the sole are across the floor.
@@ -149,6 +166,55 @@ local function contacts(
 				measured = rounded(entry.deepest, 3),
 				threshold = thresholds.floor_studs,
 				unit = "studs",
+			})
+		end
+	end
+
+	-- Ending in the pose it began in, at rest, for a clip that doesn't loop.
+	local function distance(a: { number }, b: { number }): number
+		return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2)
+	end
+	if not (clip :: any).Loop and frames >= 2 then
+		local off, offPart = 0, ""
+		local fastest, fastPart = 0, ""
+		for _, name in Rig.R15_ORDER do
+			if opening[name] and last[name] and beforeLast[name] then
+				local apart = distance(opening[name], last[name])
+				if apart > off then
+					off, offPart = apart, name
+				end
+				local speed = distance(beforeLast[name], last[name]) * rate
+				if speed > fastest then
+					fastest, fastPart = speed, name
+				end
+			end
+		end
+		local ending = milliseconds(frames / rate)
+		if off < END_NEAR and off > END_STUDS then
+			report({
+				code = "END_NEAR_START",
+				severity = "warning",
+				message = `The clip ends close to the pose it began in but not in it: "{offPart}" is {rounded(off, 3)} studs from where it started. If it returns to its starting pose, as a strike back to its stance, copy_pose from 0 to the last key for every joint, or it snaps when it loops or hands over to the next clip.`,
+				joints = { offPart },
+				time = ending,
+				measured = rounded(off, 3),
+				threshold = END_STUDS,
+				unit = "studs",
+			})
+		end
+		if off < END_NEAR and fastest > END_SPEED then
+			report({
+				code = "END_MOVING",
+				severity = "warning",
+				message = `The clip returns to near its starting pose but is still moving at its end: "{fastPart}" moves {rounded(
+					fastest,
+					2
+				)} studs a second over the last frame, and stops dead when the clip does. Arrive at the final pose a few frames before the end and hold it, or ease into it with flat tangents.`,
+				joints = { fastPart },
+				time = ending,
+				measured = rounded(fastest, 2),
+				threshold = END_SPEED,
+				unit = "studs per second",
 			})
 		end
 	end

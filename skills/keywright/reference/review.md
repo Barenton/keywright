@@ -117,6 +117,8 @@ in curve clips: that is Studio's frame rate, not a problem.
 |---|---|---|
 | `FOOT_SLIDE` | A planted foot creeps | `pin` it over its stance (with `travel` in a cycle made on the spot) |
 | `FOOT_SCUFF` | A foot drags while moving fast near the floor: often a swing skimming just before landing | `clear_floor` on the swing, or swing the foot higher |
+| `END_NEAR_START` | A clip that returns to its stance ends a little off it | `copy_pose` from 0 to the last key, every joint |
+| `END_MOVING` | It returns to its stance still moving, and stops dead | Arrive at the final pose a few frames before the end and hold it, or ease in with flat tangents |
 | `POP` | A part jumps in a frame or two: a seam where a pin, blend or `place_on_floor` begins or ends while it moves | Give it a `blend_in` / `blend_out` of 3–5 frames; if it has one, key the limb's own motion over the blend nearer the hold (a swing keyed to start before a toe pin's blend ends), then `repin` |
 | `BELOW_FLOOR` | A part goes into the floor | `place_on_floor`, or raise the hips at that time, or bend the knees |
 | `LOOP_ROTATION_MISMATCH`, `LOOP_POSITION_MISMATCH` | The last pose differs from the first | `copy_pose` the first frame to the last |

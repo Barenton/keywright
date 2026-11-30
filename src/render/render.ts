@@ -108,7 +108,20 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 				const layout = paired
 					? "one column for each pair of times in order; top row this clip, labelled with its times, bottom row the clip it is compared with, labelled with the times it was sampled at"
 					: "one column for each time in order, labelled with the time in seconds; top row this clip, bottom row the clip it is compared with";
-				rest.render = { status: "ok", layout, views: [view], frames: frames.length, width: both.width, height: both.height, legend, style };
+				// A comparison takes the second row, so it is drawn from one view: say so when more
+				// were asked for, rather than leave them out unsaid.
+				const dropped = rows.slice(1);
+				rest.render = {
+					status: "ok",
+					layout,
+					views: [view],
+					...(dropped.length > 0 ? { views_not_drawn: dropped, note: `A comparison is drawn from one view, the first asked for (${view}); ask again with another view first to see it.` } : {}),
+					frames: frames.length,
+					width: both.width,
+					height: both.height,
+					legend,
+					style,
+				};
 				return { payload: rest, image: both.png.toString("base64") };
 			}
 			const strip = renderStrip(frames, rows, each, resting, times);

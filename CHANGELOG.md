@@ -4,6 +4,16 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **A clip that returns to its stance must end in it, at rest:** for clips that don't loop and end close to the pose they began in, `validate_animation` reports `END_NEAR_START` when the end is a little off that pose (over 0.03 studs) and `END_MOVING` when a part is still moving over the last frame (over 0.3 studs a second). Either shows as a snap when the clip loops in the Animation Editor or hands over to the next.
+
+**Fixed**
+
+- **The guide, from the 0.11.0 baseline runs:** arms go overhead forward and up (X 150–165, Z 15–25 for a V), not sideways by Z alone, which on this rig leaves the arm facing forward and the elbow bending the wrong way; a fist turns over mostly from the shoulder (the upper arm about +60 Y, the forearm about +20), not by the forearm alone, which turns it against the upper arm; a strike ends in its stance at rest; two equal values in a row mid-swing stop the limb; a hand held at the face is pinned with `hold: "position"`; which way the hips tilt for weight on one leg; a landing's hips keep dropping 2–3 frames after contact, in the jump table as in the workflow.
+- **A comparison says when it drew fewer views than asked:** `compare_with` with `render` draws from one view, as the other clip takes the second row; it now says so in `views_not_drawn` instead of leaving them out unsaid.
+- **`save_animation` says how many saved clips there are** (`saved_clips_total`) when its list stops at 50, as `get_workspace` does.
+
 ## [0.11.0] - 2026-11-30
 
 **New**

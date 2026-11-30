@@ -117,10 +117,17 @@ function Save.install(methods: { [string]: (params: any) -> any }, kit: Shared.K
 			error(result, 0)
 		end
 		Clips.markSaved(working, name)
+		local savedNames, savedTotal = Saves.names(model, ServerStorage)
 		return {
 			clip_id = working.id,
 			revision = current,
-			saved = { name = name, rig = model.Name, saved_clips = (Saves.names(model, ServerStorage)) },
+			saved = {
+				name = name,
+				rig = model.Name,
+				saved_clips = savedNames,
+				-- Present only when the list above is not all of them, as in get_workspace.
+				saved_clips_total = if savedTotal > #savedNames then savedTotal else nil,
+			},
 		}
 	end
 

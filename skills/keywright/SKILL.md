@@ -217,6 +217,7 @@ It's done when **all** of these hold:
 - The motion has no stops, pops or straight lines you didn't plan.
 - Planted feet stay planted, nothing sinks into the floor, and swinging feet clear it.
 - A loop closes: last pose equals first.
+- A clip that returns to its starting pose ends in exactly that pose, at rest (`copy_pose` 0 to the end); `END_NEAR_START` and `END_MOVING` say when it doesn't.
 - Every landing absorbs: the hips are lowest 2–3 frames after contact (checked with `measure`).
 - No seams: every contact that starts or ends mid-motion is blended, checked frame by frame.
 - No limb stops mid-swing: no large speed jump you didn't plan in the motion summary.
