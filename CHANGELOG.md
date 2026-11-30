@@ -6,13 +6,16 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 **Fixed**
 
+- **The limitations page described an older release.** It said there was no npm package, no tool to delete a saved clip, no playback in Studio and untuned speed limits, and that a force-driven joint's drift hadn't been measured; it now matches this release. The testing page lists what has since been checked in Studio by hand.
+- **The 0.10.0 notes overstated where the live view was tried:** on rigs with `AnimationConstraint` joints, not yet on `Motor6D` ones. Corrected above.
+
 - **An agent no longer reports that Studio isn't connected when it is.** When an adapter had to start the broker, for example after the computer restarted, it asked for Studio windows at once, before the plugin, which retries every few seconds, had found the new broker: `get_workspace` came back empty. It now waits up to 7 seconds on a broker that has only just started, answering as soon as a window connects, and an empty list says what it means and what to do.
 
 ## [0.10.0] - 2026-11-28
 
 **New**
 
-- **Live view:** watch the agent work. The Keywright panel's live view plays the clip an agent opened or changed most recently and reloads it moments after every change. It is laid out like a video player and fills the panel at any size: drag to turn the camera, scroll to zoom, or pick Side, Front or ¾; the camera follows a clip that travels, over a floor with a grid and a mark where the clip starts. A clip plays once and stops on its last frame, or loops with the repeat button; it plays at 1×, 0.5× or 0.25×, and the bar under it stops at any moment and marks the clip's keys. The box button plays it on a copy of the rig in the place instead. Nothing of it is saved with the place; a reload takes about 9 ms and a frame 0.02 ms, measured in Studio on rigs with `Motor6D` and `AnimationConstraint` joints.
+- **Live view:** watch the agent work. The Keywright panel's live view plays the clip an agent opened or changed most recently and reloads it moments after every change. It is laid out like a video player and fills the panel at any size: drag to turn the camera, scroll to zoom, or pick Side, Front or ¾; the camera follows a clip that travels, over a floor with a grid and a mark where the clip starts. A clip plays once and stops on its last frame, or loops with the repeat button; it plays at 1×, 0.5× or 0.25×, and the bar under it stops at any moment and marks the clip's keys. The box button plays it on a copy of the rig in the place instead. Nothing of it is saved with the place; a reload takes about 9 ms and a frame 0.02 ms, measured in Studio on a rig with `AnimationConstraint` joints.
 - **Whether the agent is done:** a dot in the live view pulses amber while the agent is at work on the clip, stays amber for a draft it has left unsaved (saying so when it has changed since it was last saved), and turns green once the version showing has been saved. A rough first pass isn't taken for the result.
 - **Each edit shows:** a line names the last edit, its operations and the parts it changed, and those parts light up on the rig for a moment.
 - **Notes to the agent:** stop at a moment in the live view, write a note and send it. The agent gets it at the front of its next result (`notes_from_person`), with the clip, revision and moment, and is told to treat it as your feedback.

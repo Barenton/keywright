@@ -7,13 +7,13 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 - **Studio on Windows only, so far.** macOS should work, but nobody has tried it yet.
 - **WSL networking.** Running the AI app and adapter inside WSL works with both WSL's default (NAT) networking and mirrored networking. In mirrored mode, a connection to a port nobody listens on can hang instead of being refused; Keywright allows for this when it starts a broker.
 - **AI apps.** Claude Code, Claude Desktop and Codex have each made and saved an animation through Keywright. Cursor and other MCP apps haven't been tried.
-- **Downloaded from GitHub.** There is no npm package, app bundle or Creator Store plugin yet. Setup needs Node.js 22 or later.
+- **Installed with Node.js.** Keywright runs from npm (`npx -y keywright@latest`) or from the files on GitHub's releases page, and needs Node.js 22 or later. There is no app bundle or Creator Store plugin yet.
 
 ## Rigs
 
 - **R15 only.** A rig needs a Humanoid of rig type R15, must be under Workspace, must have the 15 standard R15 joints, and no two parts may share a name. R6 rigs and custom rigs are refused with `UNSUPPORTED_RIG`.
 - **The 15 standard joints only.** Extra joints a rig has, such as for accessories, tools or a tail, can't be animated and aren't drawn in pose pictures.
-- **`Motor6D` and `AnimationConstraint` joints.** Both have been measured to behave the same. Joints driven through forces (`AnimationConstraint` with `IsKinematic` off) are reported with a warning, since what Studio shows can then differ from the clip; how far it differs hasn't been measured.
+- **`Motor6D` and `AnimationConstraint` joints.** Both have been measured to behave the same. Joints driven through forces (`AnimationConstraint` with `IsKinematic` off) are reported with a warning by `inspect_rig`, since Studio then moves the parts by physics instead of following the clip: measured on 2026-11-28, a hand ended 2.3 studs and 104° away from where the clip put it.
 
 ## Clips
 
@@ -22,18 +22,19 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 - **Content Keywright doesn't understand is kept, not edited.** Anything else a clip holds is left as it is, and `validate_animation` counts it as `OTHER_CONTENT`.
 - **Limits per clip and per call:** clips up to 300 seconds long, up to 2,000 keyframes, or up to 2,000 keys per curve; up to 256 operations in one batch; up to 32 joints in one read or preview; up to 64 KiB of text in one read, with the rest in further reads.
 - **Saved clips stay in the place.** Saving puts the clip where the Animation Editor keeps that rig's clips, inside the place. Keywright doesn't upload animations to Roblox; publish them from the Animation Editor. Save the place itself to keep them.
-- **No tool deletes a saved clip.** Delete it in Studio's Explorer, or with Ctrl+Z straight after saving.
+- **Deleting a saved clip needs you.** An agent can ask to delete one of a rig's saved clips with `delete_saved_clip`, and you approve or reject it in the Keywright panel; nothing is deleted until you do, and one Studio undo puts it back.
 
 ## Seeing the animation
 
 - **No Studio screenshots.** The agent sees pose pictures: the rig drawn as boxes from the joint positions, not its real look. The screenshot code exists but is switched off until its behaviour has been checked independently.
-- **No playback in Studio.** Keywright can't play a clip in the viewport for you. Open the saved clip in the Animation Editor to watch it.
-- **The Keywright panel is small.** It has the access switch, pairing, and the approval of a replaced clip. It doesn't yet list connected AI apps, show validation results, or scrub through a clip.
+- **The live view plays one clip at a time:** the one an agent opened or changed most recently. It shows the clip on a copy of the rig, in the panel or beside the rig; to watch a saved clip on the rig itself, use the Animation Editor. It has been tried on rigs with `AnimationConstraint` joints; `Motor6D` rigs, the case Roblox documents for the panel's 3D view, haven't been tried in it yet.
+- **Notes wait for the agent.** A note sent from the live view reaches the agent with its next tool call. An agent that has finished its turn doesn't see it until you ask it to look, for example to check for your notes.
+- **The panel's icons are Roblox images.** If one can't be loaded, its button shows its name instead. The panel doesn't list connected AI apps or show validation results.
 
 ## The checks
 
 - **Measurements, not taste.** `validate_animation` finds structural errors, and measures things like speed, loops and contact with the floor. It can't say whether a motion looks good.
-- **The default speed limits are rough.** 2,000° a second and 40 studs a second weren't tuned against real animations. A fast strike can go over them and still be right.
+- **The default speed limits are measured, not exact.** A joint turning faster than 2,500° a second, or a part moving faster than 40 studs a second, is reported. They were set from real clips (a sprint's foot at 2,054° a second, a backflip's hips at 13.4 studs a second), so ordinary motion stays under them; a fast, snapping strike can still go over and be right.
 - **The floor is flat.** It is taken to be the rig's lowest point at rest. Parts are measured as boxes with rounded corners, so a part whose mesh is more rounded than that can be reported a little lower than it looks. The lower legs are left out of the floor check.
 - **Feet:** when a foot comes down, it takes on the floor's speed in one frame, not gradually. A foot skimming the floor just before it lands can count as touching it.
 
