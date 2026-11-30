@@ -264,7 +264,7 @@ local function contacts(
 				scuffed = true
 				local from, to = times(first, step)
 				local against = if moving
-					then ` against the floor, which moves {rounded(math.sqrt(floorX ^ 2 + floorZ ^ 2) * rate, 2)} studs a second in this cycle made on the spot`
+					then ` against the floor, which moves {rounded(math.sqrt(floorX ^ 2 + floorZ ^ 2) * rate, 2)} studs a second in this cycle made on the spot (as measured from the soles' steps, so a little off a travel given to pin)`
 					else ""
 				report({
 					code = "FOOT_SCUFF",

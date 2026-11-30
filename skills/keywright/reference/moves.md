@@ -68,7 +68,9 @@ alive, as a 2.4 s loop:
   one, hips highest), up (pushing off the toe).
 - **Build:** key one side (one leg and the opposite arm) over the whole cycle; `copy_pose`
   the first frame to the last; then `mirror` `left_to_right` with `offset` half the cycle
-  builds the other side.
+  builds the other side. Pin that side's foot first and the mirror carries its contacts to
+  the other foot too, so after any fix to the keyed side, mirror again and `repin`; fixes
+  are typed once, not for each leg.
 - **Hips:** they rise and fall twice per cycle (lowest just after each contact) and sway
   toward the standing leg. Key the hips' height yourself and `auto_tangents` them, as for
   a run: `place_on_floor` works from the legs as keyed, before the pins correct them, so a
@@ -79,6 +81,9 @@ alive, as a 2.4 s loop:
   small `roll` as it lands, flat, then `pivot: "toe"` with `roll` up to 20–30 as it pushes
   off. Swing the foot ahead in the air and let it pull back as it lands, so it meets the
   floor moving with it. `clear_floor` (clearance 0.05–0.1) on the swing stops scuffs.
+- **Swing:** the knee bends most, about 60–70°, just after toe-off, and the thigh swings
+  forward to about 30–35° before the heel lands. A lower swing scuffs, late in the swing
+  most of all, as the hips drop toward the next contact while the leg reaches forward.
 - **Hip height** trades reach against clearance: too high and the planted leg can't reach
   (`pin` reports frames out of reach); too low and the swinging foot scuffs. Adjust the
   hips and add `repin` to the same batch: the feet stay where they were planted.

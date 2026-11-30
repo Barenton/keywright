@@ -156,7 +156,9 @@ changed the hips or legs: it pins every contact again, holding each hand and foo
 was held, with the limbs solved to the new hips, and it never drifts however often you
 repin. Don't clear the legs and send every pin again. To move a contact, pin it again:
 that replaces it. `forget_contacts` drops ones you no longer want. Pins with `fit_hips` or
-`keep` aren't remembered. If `pin` reports frames out of reach, the hips
+`keep` aren't remembered. Put `clear_floor` after the `repin`, in the same batch: `repin`
+takes its lifts in a contact's blend frames as the leg's own motion and eases them toward
+the hold, so they come out smaller. If `pin` reports frames out of reach, the hips
 are too far from the foot there: lower them, end the pin earlier, or roll the foot onto
 its toe (`pivot: "toe"`) for the last frames of the stance. Details for walks, landings,
 toe stances and kneeling are in [reference/moves.md](reference/moves.md).
@@ -166,8 +168,16 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   foot to a new place replaces its old contact. If a stray key left between stances makes
   a foot jump in a single frame, `clear_keys` the leg's three joints
   (`channels: ["rotation"]`) over the swing, key one clean pose, `auto_tangents`, `repin`.
+  `clear_keys` takes the keys at both ends of its range too: to spare the ones the blends
+  left on the frames either side, give a range just inside them (0.71 to 0.85, not 0.7 to
+  0.867).
 - **No seams.** Wherever a pin or `place_on_floor` begins or ends while the part is still
-  moving, give it a `blend_in` or `blend_out` of 3–5 frames. A foot pinned at its landing
+  moving, give it a `blend_in` or `blend_out` of 3–5 frames. A blend eases between the
+  hold and the limb's own motion over its frames, so that motion must be near the hold
+  there: if a leg's swing is keyed to start before a toe pin's `blend_out` ends, the leg's
+  own motion is already far forward and the foot whips through in a frame or two (the
+  held toe moves back with the floor, then the foot snaps ahead). Key the leg near the
+  toe-off pose over the blend's frames, easing into the swing, then `repin`. A foot pinned at its landing
   spot with no blend jumps there from wherever its swing has it; hips handed to
   `place_on_floor` with no blend drop to its height in one frame. A person sees these as
   jitter, and the floor checks don't. To find them, preview with `samples` and

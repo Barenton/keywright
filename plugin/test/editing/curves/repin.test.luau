@@ -151,14 +151,19 @@ case("contacts keep in step with edits to timing and sides, and can be forgotten
 	for _, contact in contacts(clip) do
 		table.insert(parts, contact.part)
 	end
+	table.sort(parts)
 	check(
-		"a mirror forgets the contacts on the side it writes over",
-		#parts == 1 and parts[1] == "RightFoot",
+		"a mirror replaces the contacts on the side it writes with the other side's",
+		table.concat(parts, ",") == "LeftFoot,RightFoot",
 		table.concat(parts, ",")
 	)
-	check("and says so", mirrored.contacts_forgotten == 1, mirrored.contacts_forgotten)
-	local forgotten = realRun(clip, { { type = "forget_contacts", parts = { "RightFoot" } } }) :: any
-	check("forget_contacts forgets the parts named", #contacts(clip) == 0 and forgotten.contacts_forgotten == 1)
+	check(
+		"and says so",
+		mirrored.contacts_forgotten == 1 and mirrored.contacts_mirrored == 1,
+		mirrored.contacts_forgotten
+	)
+	local forgotten = realRun(clip, { { type = "forget_contacts", parts = { "RightFoot", "LeftFoot" } } }) :: any
+	check("forget_contacts forgets the parts named", #contacts(clip) == 0 and forgotten.contacts_forgotten == 2)
 	check("and with none left, nothing is kept on the clip", clip:GetAttribute(ContactPlan.ATTRIBUTE) == nil)
 end)
 
@@ -1069,6 +1074,147 @@ case("a loop whose only end keys a contact across it wrote pins again, still clo
 	check("(still a second long)", math.abs(Curves.duration(clip) - 1) < 1e-6, Curves.duration(clip))
 	local problem = refusal(clip, { { type = "repin" } })
 	check("repin runs", problem == nil, problem and problem.message)
+end)
+
+-- Mirroring carries contacts across.
+
+-- A left leg stepping in a 1-second loop: heel roll, flat, toe roll, on a moving floor.
+local function leftStep(clip: any)
+	clip.Loop = true
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, -0.25, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 0.5, position = { 0, -0.25, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, -0.25, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0, rotation = { 25, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0.5, rotation = { -20, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 0.8, rotation = { 30, 0, 0 } },
+		{ type = "set_key", joint = "LeftUpperLeg", time = 1, rotation = { 25, 0, 0 } },
+		{ type = "set_key", joint = "LeftLowerLeg", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "LeftLowerLeg", time = 0.7, rotation = { -60, 0, 0 } },
+		{ type = "set_key", joint = "LeftLowerLeg", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "auto_tangents", time_from = 0, time_to = 1 },
+		{
+			type = "pin",
+			part = "LeftFoot",
+			time_from = 0,
+			time_to = 0.1,
+			pivot = "heel",
+			roll = { 15, 0 },
+			on_floor = true,
+			travel = { 0, 0, 3 },
+		},
+		{ type = "pin", part = "LeftFoot", time_from = 0.1, time_to = 0.4, on_floor = true, travel = { 0, 0, 3 } },
+		{
+			type = "pin",
+			part = "LeftFoot",
+			time_from = 0.4,
+			time_to = 0.6,
+			pivot = "toe",
+			roll = { 0, 25 },
+			on_floor = true,
+			travel = { 0, 0, 3 },
+			blend_out = 0.1,
+		},
+	})
+end
+
+-- Both legs' keys, by joint, channel and time.
+local function bothLegs(clip: any): { [string]: number }
+	local found = {}
+	for _, joint in { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot" } do
+		for _, channel in { "rotation.x", "rotation.y", "rotation.z" } do
+			for _, key in keysOf(clip, joint, channel) do
+				found[string.format("%s %s %.4f", joint, channel, key.time)] = key.value
+			end
+		end
+	end
+	return found
+end
+
+-- Whether two such sets of keys are the same keys, values within a millionth of a radian.
+local function sameKeys(a: { [string]: number }, b: { [string]: number }): boolean
+	for name, value in a do
+		if b[name] == nil or math.abs(b[name] - value) > 1e-6 then
+			return false
+		end
+	end
+	for name in b do
+		if a[name] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+case("a mirror with an offset carries one leg's contacts to the other, exactly", function()
+	local clip = squat(0)
+	leftStep(clip)
+	local changed = realRun(clip, { { type = "mirror", mode = "left_to_right", offset = 0.5 } }) :: any
+	check("three contacts carried", changed.contacts_mirrored == 3, changed.contacts_mirrored)
+	local right = {}
+	for _, contact in contacts(clip) do
+		if contact.part == "RightFoot" then
+			table.insert(right, contact)
+		end
+	end
+	check("on the right foot, half a cycle later", #right == 3 and math.abs(right[1].args.time_from - 0.5) < 1e-6)
+	check("the toe roll runs across the loop's end", right[3] and right[3].args.time_from > right[3].args.time_to)
+	check("as a chain", right[2] and right[2].follows == right[1].id and right[3].follows == right[2].id)
+	local once = bothLegs(clip)
+	local problem = refusal(clip, { { type = "repin" } })
+	check("repin runs", problem == nil, problem and problem.message)
+	check("and changes nothing on either leg", sameKeys(bothLegs(clip), once))
+	-- The right foot steps as the left one does, half a cycle later and mirrored.
+	local worst = 0
+	for frame = 0, 29 do
+		local time = frame / 30
+		local l = placedAt(clip, time).LeftFoot.Position
+		local r = placedAt(clip, (time + 0.5) % 1).RightFoot.Position
+		worst = math.max(worst, (r - Kit.roblox.Vector3.new(-l.X, l.Y, l.Z)).Magnitude)
+	end
+	check("the right foot mirrors the left", worst < 0.002, worst)
+	-- And after the hips change, a repin holds both feet as before.
+	local planted = { placedAt(clip, 0.25).LeftFoot.Position, placedAt(clip, 0.75).RightFoot.Position }
+	realRun(clip, {
+		{ type = "set_key", joint = "LowerTorso", time = 0.25, position = { 0, -0.4, 0 } },
+		{ type = "set_key", joint = "LowerTorso", time = 0.75, position = { 0, -0.4, 0 } },
+		{ type = "auto_tangents", joints = { "LowerTorso" }, time_from = 0, time_to = 1 },
+		{ type = "repin" },
+	})
+	local drift = math.max(
+		(placedAt(clip, 0.25).LeftFoot.Position - planted[1]).Magnitude,
+		(placedAt(clip, 0.75).RightFoot.Position - planted[2]).Magnitude
+	)
+	check("both feet stay planted after the hips change", drift < 0.002, drift)
+end)
+
+case("a flip swaps the contacts' sides, exactly", function()
+	local clip = squat(0)
+	leftStep(clip)
+	realRun(clip, { { type = "mirror", mode = "flip" } })
+	local sides = {}
+	for _, contact in contacts(clip) do
+		sides[contact.part] = (sides[contact.part] or 0) + 1
+	end
+	check("all on the right now", sides.RightFoot == 3 and sides.LeftFoot == nil)
+	local once = bothLegs(clip)
+	check("repin runs", refusal(clip, { { type = "repin" } }) == nil)
+	check("and changes nothing", sameKeys(bothLegs(clip), once))
+end)
+
+case("a mirror that can't carry contacts exactly forgets them and says why", function()
+	local clip = squat(0)
+	leftStep(clip)
+	local changed = realRun(clip, { { type = "mirror", mode = "left_to_right", offset = 0.51 } }) :: any
+	check("none carried", changed.contacts_mirrored == nil, changed.contacts_mirrored)
+	check("with the reason", type(changed.contacts_not_mirrored) == "string", changed.contacts_not_mirrored)
+	local partial = squat(0)
+	leftStep(partial)
+	local some = realRun(
+		partial,
+		{ { type = "mirror", mode = "left_to_right", offset = 0.5, joints = { "LeftUpperLeg" } } }
+	) :: any
+	check("a mirror of part of the leg carries nothing", some.contacts_mirrored == nil, some.contacts_mirrored)
 end)
 
 finish()

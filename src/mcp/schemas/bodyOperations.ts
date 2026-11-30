@@ -78,7 +78,7 @@ export const bodyOperations = [
 		type: z
 			.literal("forget_contacts")
 			.describe(
-				"Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are, as the limb's own motion. Contacts are also forgotten by restore_source and by a mirror on the side it writes over. Retiming moves a contact only when it moves all of the contact's keys together by whole frames (a shift_time covering it, or a ripple after it); any other retiming of its frames forgets it, as does a wrapped shift at the loop's end, or changing a loop's length or looping for a contact across its end. The result counts contacts_forgotten.",
+				"Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are, as the limb's own motion. Contacts are also forgotten by restore_source; a mirror replaces those on the side it writes with the copied side's, mirrored. Retiming moves a contact only when it moves all of the contact's keys together by whole frames (a shift_time covering it, or a ripple after it); any other retiming of its frames forgets it, as does a wrapped shift at the loop's end, or changing a loop's length or looping for a contact across its end. The result counts contacts_forgotten.",
 			),
 		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
 		ids: z.array(z.number().int()).min(1).optional().describe("Only these contacts, by id. Default: every contact."),

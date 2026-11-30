@@ -404,7 +404,7 @@ Curve clips only. Play a time range backward: each key at time t moves to time_f
 
 #### mirror
 
-Curve clips only. Mirror motion across the rig's middle, from its left side to its right. flip turns the whole clip into its mirror image: a punch with the right hand becomes the same punch with the left, the hips' and chest's turns and sideways moves reversed. left_to_right and right_to_left copy one side's motion onto the other side, mirrored, and leave the middle and the side copied from as they are. The keys themselves are mirrored, tangents included, so the result is exact and keeps the keys it had, editable in the Curve Editor. A joint copied from that does not move leaves its mirror not moving. Refused on a rig whose sides are not mirror images of each other.
+Curve clips only. Mirror motion across the rig's middle, from its left side to its right. flip turns the whole clip into its mirror image: a punch with the right hand becomes the same punch with the left, the hips' and chest's turns and sideways moves reversed. left_to_right and right_to_left copy one side's motion onto the other side, mirrored, and leave the middle and the side copied from as they are. The keys themselves are mirrored, tangents included, so the result is exact and keeps the keys it had, editable in the Curve Editor. A joint copied from that does not move leaves its mirror not moving. Remembered contacts (see repin) go with the motion: those of the side copied from are copied to the side written, mirrored and moved by offset, replacing the contacts that side had, so pinning one leg and mirroring it gives both legs their contacts; a flip swaps every contact's side. Where that can't be exact (an offset or loop length not whole frames, a contact's keys between frames, joints naming only part of a limb), the written side's contacts are forgotten and contacts_not_mirrored says why. The result counts contacts_mirrored. Refused on a rig whose sides are not mirror images of each other.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -450,7 +450,7 @@ Curve clips only. Pin the contacts the working copy remembers again, after chang
 
 #### forget_contacts
 
-Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are, as the limb's own motion. Contacts are also forgotten by restore_source and by a mirror on the side it writes over. Retiming moves a contact only when it moves all of the contact's keys together by whole frames (a shift_time covering it, or a ripple after it); any other retiming of its frames forgets it, as does a wrapped shift at the loop's end, or changing a loop's length or looping for a contact across its end. The result counts contacts_forgotten.
+Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are, as the limb's own motion. Contacts are also forgotten by restore_source; a mirror replaces those on the side it writes with the copied side's, mirrored. Retiming moves a contact only when it moves all of the contact's keys together by whole frames (a shift_time covering it, or a ripple after it); any other retiming of its frames forgets it, as does a wrapped shift at the loop's end, or changing a loop's length or looping for a contact across its end. The result counts contacts_forgotten.
 
 | Field | Type | Required | Description |
 |---|---|---|---|

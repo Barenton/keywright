@@ -262,7 +262,13 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		elseif MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
 			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())
 			apply()
-			local gone = follow()
+			local gone, carried, notCarried = follow()
+			if carried and carried > 0 then
+				count(changed, "contacts_mirrored", carried)
+			end
+			if notCarried then
+				changed.contacts_not_mirrored = notCarried
+			end
 			-- The contacts have followed the retiming: the clip's new length is theirs.
 			local current = plan :: ContactPlan.Plan
 			current.duration, current.looping = Store.duration(clip), looping()
