@@ -11,6 +11,11 @@ Each is given, word for word, to a fresh agent: one that knows nothing but Keywr
 3. **Cheer.** "Make a 2-second cheer: a happy jump of both arms into the air, then back to standing."
 4. **Cross.** "Make a 1.2-second heavy right cross from a fighting stance, with the recovery back to the stance."
 5. **Jump.** "Make a 1.5-second jump on the spot: a crouch, the jump, and a landing that absorbs the weight."
+6. **Run.** "Make a 0.7-second looping run cycle, made on the spot, light and athletic."
+7. **Kick.** "Make a 1.2-second right roundhouse kick from a fighting stance, with the recovery back to the stance."
+8. **Fall.** "Make a 3-second fall: knocked backward off the feet onto the floor, then getting back up to standing."
+
+Requests 6 to 8 were added for 0.14.0, once the first five read as asked; compare them from that release on.
 
 The agent is told the Studio session and rig to use, to save the result under a given name, and to leave everything else in the place alone. It is not told how to animate: that is what is being measured.
 
