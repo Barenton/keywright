@@ -591,4 +591,47 @@ case("fresh clears what an earlier pin left in the range, so at reads the motion
 	)
 end)
 
+case("a swivelling foot stays flat and planted on its ball while it turns with the hips", function()
+	-- The hips, lowered so the leg can follow, turn 45 degrees to the left over a second,
+	-- the left leg going with them.
+	local function turning(swivel: boolean?): (any, any)
+		local clip = blank()
+		local changed = realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, rotation = { 0, 0, 0 }, position = { 0, -0.4, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 1, rotation = { 0, 45, 0 }, position = { 0, -0.4, 0 } },
+			{ type = "auto_tangents", joints = { "LowerTorso" }, time_from = 0, time_to = 1 },
+			{
+				type = "pin",
+				part = "LeftFoot",
+				time_from = 0,
+				time_to = 1,
+				on_floor = true,
+				pivot = "toe",
+				swivel = swivel,
+			},
+		})
+		return clip, changed
+	end
+	local size = REAL.LeftFoot.part1.Size
+	local function ball(foot: any): any
+		return foot:PointToWorldSpace(roblox.Vector3.new(0, -size.Y / 2, -size.Z / 2))
+	end
+	local held = turning(false)
+	local fixedTurn = turnBetween(placedAt(held, 0).LeftFoot, placedAt(held, 1).LeftFoot)
+	check("without swivel the foot keeps its facing", fixedTurn < 1, fixedTurn)
+	local clip, changed = turning(true)
+	check("reached at every frame", changed.frames_out_of_reach == 0, changed.frames_out_of_reach)
+	local start = placedAt(clip, 0).LeftFoot
+	local drift, tilt = 0, 0
+	for frame = 0, 30 do
+		local foot = placedAt(clip, frame / 30).LeftFoot
+		drift = math.max(drift, (ball(foot) - ball(start)).Magnitude)
+		tilt = math.max(tilt, math.deg(math.acos(math.clamp(foot.UpVector.Y, -1, 1))))
+	end
+	check("the ball of the foot stays put", drift < 0.005, drift)
+	check("the foot stays flat", tilt < 0.5, tilt)
+	local turned = turnBetween(start, placedAt(clip, 1).LeftFoot)
+	check("and turns with the hips", turned > 40 and turned < 50, turned)
+end)
+
 finish()

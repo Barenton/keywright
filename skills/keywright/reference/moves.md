@@ -20,6 +20,10 @@ and snappier, slower as heavier or tired.
 - `snap_at` the impact key on the striking limb (curve clips), so it arrives fast and
   stops dead. A good snap usually stays under the 2,500° a second limit; if a speed
   warning does come at the impact, it's meant.
+- **A roundhouse's standing foot pivots** as the hips turn over: up to 90–120° between the
+  stance and the impact. Pin it with `on_floor`, `pivot: "toe"` and `swivel: true` over the
+  whole kick: one pin, turning with the hips. Without `swivel`, a pin keeps the foot's
+  facing from `at` and the hips twist the leg against it.
 - A kick's **chamber** (knee up, foot tucked) comes before the extension and again before
   the foot comes down. Without the second, the leg swings like a pendulum.
 - **The fist turns over as it lands:** from the guard, where the palm faces in, it rotates
@@ -336,5 +340,8 @@ finished clip, a few joints at a time, and compare with `compare_with`:
 ## Turns and spins
 
 - Lead with the head and eyes, then the chest, then the hips, then the feet.
-- In a spin, the planted foot must stay put while the hips turn about it: pin it, and
-  check with a strip from above (`top`) or two views.
+- In a spin, the planted foot must stay put while the hips turn about it: pin it with
+  `on_floor`, `pivot: "toe"` and `swivel: true`, so it stays flat on the ball of the foot
+  and turns with the leg instead of keeping one facing; give the hips room (lowered, and
+  moved over the foot) or the leg can't follow the ankle round. Check with a strip from
+  above (`top`) or two views.

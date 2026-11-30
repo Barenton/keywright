@@ -4,6 +4,14 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **A planted foot can pivot:** `pin` with `on_floor` takes `swivel: true`, so the foot stays flat and held at its point (with `pivot: "toe"`, the ball of the foot) while it turns about the vertical with the leg's own motion at each frame, instead of keeping one facing: the standing foot of a roundhouse kick, a spin or a turning step. The 0.14.0 baseline's kick built this from 33 single-frame pins.
+
+**Fixed**
+
+- **A toe roll carries on from a stance pinned again in a new place:** pinning a stance again replaced it, but the toe roll that carried on from it kept its old target, leaving a sideways jump where flat hands over to toe. Contacts that carried on from a replaced one are now pinned again after the new pin, carrying on from it; a result lists each contact once.
+
 ## [0.14.0] - 2026-11-30
 
 **New**

@@ -57,6 +57,7 @@ local KEPT = {
 	"blend_in",
 	"blend_out",
 	"fresh",
+	"swivel",
 }
 -- (`at` is kept for a contact that carries on from another; see remember.)
 
@@ -148,7 +149,7 @@ local function soundContact(contact: any): boolean
 			return false
 		end
 	end
-	for _, name in { "on_floor", "fresh" } do
+	for _, name in { "on_floor", "fresh", "swivel" } do
 		if args[name] ~= nil and type(args[name]) ~= "boolean" then
 			return false
 		end

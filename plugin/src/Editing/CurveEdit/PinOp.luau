@@ -113,6 +113,15 @@ Ops.pin = {
 		if operation.on_floor ~= nil and type(operation.on_floor) ~= "boolean" then
 			refuse(where, "on_floor must be true or false.")
 		end
+		if operation.swivel ~= nil and type(operation.swivel) ~= "boolean" then
+			refuse(where, "swivel must be true or false.")
+		end
+		if operation.swivel and not operation.on_floor then
+			refuse(where, "swivel turns a foot flat on the floor, so it needs on_floor.")
+		end
+		if operation.swivel and operation.hold == "position" then
+			refuse(where, "swivel sets the foot's facing; hold position leaves it to the leg instead.")
+		end
 		if operation.on_floor and operation.relative_to ~= nil then
 			refuse(where, "on_floor holds the part on the floor, so it cannot also be relative_to another part.")
 		end
@@ -339,13 +348,27 @@ Ops.pin = {
 			if travel then
 				moved = travel * (time - (operation.at or from))
 			end
+			-- With swivel, the foot stays flat where it is held but faces, about the vertical,
+			-- the way the leg's own motion turns it at this frame: a standing foot pivoting
+			-- under a roundhouse or a spin.
+			local facing = heldTurn
+			local standingTip = tipLocal
+			if operation.swivel then
+				local own = anchor:Inverse() * placed[chain[3]]
+				local look = own.LookVector
+				local heading = Roblox.Vector3.new(look.X, 0, look.Z)
+				if heading.Magnitude > 1e-6 then
+					facing = Roblox.CFrame.lookAt(Roblox.Vector3.new(), heading.Unit)
+					standingTip = Roblox.CFrame.new(tipLocal.Position) * facing
+				end
+			end
 			if rolling then
 				local along = smoothstep((time - from) / math.max(to - from, 1e-6))
 				local angle = rollFrom + (rollTo - rollFrom) * along
-				local turned = heldTurn * Roblox.CFrame.Angles(lift * angle, 0, 0)
+				local turned = facing * Roblox.CFrame.Angles(lift * angle, 0, 0)
 				tip = anchor * Roblox.CFrame.new(pointLocal + moved) * turned * Roblox.CFrame.new(-offset)
-			elseif travel then
-				tip = anchor * (tipLocal + moved)
+			elseif travel or operation.swivel then
+				tip = anchor * (standingTip + moved)
 			end
 			local weight = 1
 			if time < from - Store.TIME_TOLERANCE then
