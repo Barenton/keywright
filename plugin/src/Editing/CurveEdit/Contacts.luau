@@ -83,7 +83,7 @@ local POPPING = { "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head", "Low
 -- ground in its last frame, but is still at the end.
 local END_NEAR = 0.25
 local END_STUDS = 0.05
-local END_SPEED = 0.5
+local END_SPEED = 0.6
 local END_SAMPLE = 1 / 600
 
 local function contacts(
