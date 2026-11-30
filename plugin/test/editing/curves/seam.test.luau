@@ -148,7 +148,7 @@ case("a planted foot is held across a loop's end", function()
 	local clip = swaying(-0.5)
 	local changed = realRun(clip, { planted })
 	check("every frame of the range and its blends is written", changed.frames_pinned == 13, changed.frames_pinned)
-	check("all within reach", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("all within reach", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local worst = 0
 	local previous = placedAt(clip, 0.9).LeftFoot.Position
 	-- Exact frames: 28/30 to 30/30, then 1/30 to 3/30.

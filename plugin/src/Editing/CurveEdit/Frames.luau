@@ -19,10 +19,44 @@ local Frames = {}
 -- operation gives them (copy_pose's from_clip).
 export type Context = { joints: { [string]: any }, source: Instance?, clips: { [string]: Instance }? }
 
-export type Changed = { [string]: number }
+-- What an edit reports: counts, largest values and times, by name; and, under
+-- out_of_reach_by_operation, a list of the operations that fell short (see missed).
+export type Changed = { [string]: any }
 
 local function count(changed: Changed, what: string, by: number?)
 	changed[what] = (changed[what] or 0) + (by or 1)
+end
+
+-- Reports frames where a limb fell short of where an operation put it: added to the
+-- batch's totals, and listed for that operation on its own, by its place in the batch
+-- (counting from 0, as `where` names it) and the part, so that an agent can tell which of
+-- several pins missed. Times are in seconds.
+local function missed(
+	changed: Changed,
+	where: string,
+	part: string,
+	frames: number,
+	worst: number,
+	from: number,
+	to: number
+)
+	local function ms(value: number): number
+		return math.round(value * 1000) / 1000
+	end
+	count(changed, "frames_out_of_reach", frames)
+	changed.largest_miss_studs = math.max(changed.largest_miss_studs or 0, math.round(worst * 1000) / 1000)
+	changed.out_of_reach_from = math.min(changed.out_of_reach_from or math.huge, ms(from))
+	changed.out_of_reach_to = math.max(changed.out_of_reach_to or -math.huge, ms(to))
+	local list = changed.out_of_reach_by_operation or {}
+	table.insert(list, {
+		operation = tonumber(string.match(where, "%d+")),
+		part = part,
+		frames = frames,
+		largest_miss_studs = math.round(worst * 1000) / 1000,
+		from = ms(from),
+		to = ms(to),
+	})
+	changed.out_of_reach_by_operation = list
 end
 
 local function near(a: number, b: number): boolean
@@ -104,6 +138,7 @@ local function spanOf(where: string, clip: Instance, operation: any): Span
 end
 
 Frames.count = count
+Frames.missed = missed
 Frames.near = near
 Frames.readChannels = readChannels
 Frames.transformsAt = transformsAt

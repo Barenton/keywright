@@ -148,9 +148,14 @@ function Curves.check(operations_: any, joints: { [string]: any })
 	end
 end
 
+-- Operations that place a hand or foot, and so may report frames out of reach.
+local REACHING = { pin = true, nudge = true, clear_floor = true }
+
 function Curves.run(clip: Instance, list: { any }, context: Context, before: ((index: number) -> ())?): Changed
 	local changed: Changed = {}
+	local reaching = false
 	for index, operation in list do
+		reaching = reaching or REACHING[operation.type] == true
 		if before then
 			before(index)
 		end
@@ -161,6 +166,10 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		else
 			found.apply(where, clip, operation, context, changed)
 		end
+	end
+	-- Every frame reached is said, not left to be guessed from a missing number.
+	if reaching and changed.frames_out_of_reach == nil then
+		changed.frames_out_of_reach = 0
 	end
 	return changed
 end

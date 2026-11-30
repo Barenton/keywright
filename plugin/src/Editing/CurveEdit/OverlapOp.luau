@@ -50,6 +50,10 @@ Ops.overlap = {
 		if weight ~= nil and (not isFinite(weight) or weight < 0 or weight > 1) then
 			refuse(where, "weight must be from 0 to 1.")
 		end
+		local limit = operation.limit_degrees
+		if limit ~= nil and (not isFinite(limit) or limit <= 0 or limit > 180) then
+			refuse(where, "limit_degrees must be over 0 and at most 180.")
+		end
 		needBlends(where, operation)
 	end,
 
@@ -91,6 +95,10 @@ Ops.overlap = {
 		local stiffness = #chain / lag
 		local damping = 1 - (operation.bounce or 0.3)
 		local weight = operation.weight or 1
+		-- The most a part may trail from where the clip puts it: on a fast, wide swing the
+		-- spring would otherwise lag far enough to bend an elbow or knee the wrong way.
+		local limit = if operation.limit_degrees then math.rad(operation.limit_degrees) else nil
+		local largest = 0
 		local rate = Store.FRAME_RATE
 		local steps = 8
 		local dt = 1 / rate / steps
@@ -144,7 +152,20 @@ Ops.overlap = {
 							spring.turn = Roblox.CFrame.fromAxisAngle(step.Unit, step.Magnitude) * spring.turn
 						end
 					end
+					if limit then
+						local _, behind = (spring.turn * goal:Inverse()):ToAxisAngle()
+						if behind > limit then
+							-- Held at the limit, and its spin eased by as much, so it doesn't
+							-- push on past it.
+							spring.turn = goal:Lerp(spring.turn, limit / behind)
+							spring.spin *= limit / behind
+						end
+					end
 					local result = goal:Lerp(spring.turn, blend)
+					if pass == passes then
+						local _, trailing = (result * goal:Inverse()):ToAxisAngle()
+						largest = math.max(largest, trailing)
+					end
 					final[name] = result
 					if pass == passes then
 						turns[name][index] = Roblox.CFrame.new(animated[index][name].Position)
@@ -157,6 +178,8 @@ Ops.overlap = {
 			writeTurns(clip, name, channels[name] or {}, span.first, span.last, turns[name], duration, changed, true)
 		end
 		count(changed, "frames_with_overlap", frameCount)
+		changed.largest_overlap_degrees =
+			math.max(changed.largest_overlap_degrees or 0, math.round(math.deg(largest) * 10) / 10)
 	end,
 }
 

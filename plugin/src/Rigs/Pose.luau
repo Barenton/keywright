@@ -50,7 +50,7 @@ function Pose.place(scan: Rig.Scan, transforms: { [string]: CFrame }, identity: 
 end
 
 Pose.TURNS_NOTE =
-	"For each joint: where the far end of its part moves when the pose's rotation about X, then Y, then Z, is positive, in the rig's own directions. \"twist\" means the part turns about its own length. A negative rotation goes the other way."
+	"For each joint: where the far end of its part moves when the pose's rotation about X, then Y, then Z, is positive, in the rig's own directions. \"twist\" means the part turns about its own length, and says which way its front (the side that faces forward at rest: a face, a chest, the front of an arm or leg, a foot's toes) turns, seen from above with the rig standing at rest. For a foot, X also says which way its toes go. A negative rotation goes the other way."
 
 local function direction(move: Vector3, length: number): string
 	if move.Magnitude < 0.3 * length then
@@ -108,11 +108,29 @@ function Pose.turns(scan: Rig.Scan, identity: CFrame): { [string]: { string } }
 		end
 		reach = best * reach:Dot(best)
 		local length = math.max(reach.Magnitude, 1e-6)
-		turns[name] = {
-			direction(pivot.RightVector:Cross(reach), length),
-			direction(pivot.UpVector:Cross(reach), length),
-			direction((-pivot.LookVector):Cross(reach), length),
-		}
+		local axes = { pivot.RightVector, pivot.UpVector, -pivot.LookVector }
+		local words = {}
+		for index, axis in axes do
+			local word = direction(axis:Cross(reach), length)
+			if word == "twist" then
+				-- Which way the part's front turns: its front, as the rig faces at rest.
+				local front = part.LookVector
+				local turned = axis:Cross(front)
+				local flat = turned - identity.UpVector * turned.Y
+				if flat.Magnitude > 0.3 then
+					word = "twist, front turns " .. direction(flat, 1)
+				end
+			end
+			words[index] = word
+		end
+		-- A foot: whether a positive X raises its toes or points them down.
+		local size = joint.part1 and (joint.part1 :: BasePart).Size
+		if (name == "LeftFoot" or name == "RightFoot") and size then
+			local toe = part.Position - part.UpVector * (size.Y / 2) + part.LookVector * (size.Z / 2)
+			local lifted = axes[1]:Cross(toe - pivot.Position)
+			words[1] = `{words[1]} (toes {if lifted.Y > 0 then "up" else "down"})`
+		end
+		turns[name] = words
 	end
 	return turns
 end

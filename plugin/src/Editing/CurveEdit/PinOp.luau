@@ -459,11 +459,8 @@ Ops.pin = {
 			changed.largest_soft_studs = math.max(changed.largest_soft_studs or 0, rounded(softened, 3))
 		end
 		if missed > 0 then
-			count(changed, "frames_out_of_reach", missed)
-			changed.largest_miss_studs = math.max(changed.largest_miss_studs or 0, rounded(worst, 3))
 			-- When, so the hips can be fixed there: the first and last frame out of reach.
-			changed.out_of_reach_from = math.min(changed.out_of_reach_from or math.huge, milliseconds(missedFrom))
-			changed.out_of_reach_to = math.max(changed.out_of_reach_to or -math.huge, milliseconds(missedTo))
+			Frames.missed(changed, where, operation.part, missed, worst, missedFrom, missedTo)
 		end
 	end,
 }

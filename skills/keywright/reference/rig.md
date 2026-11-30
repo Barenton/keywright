@@ -21,8 +21,11 @@ measured so far, they were:
 
 | Joints | +X | +Y | +Z |
 |---|---|---|---|
-| Arms, legs, hands, feet | far end moves **forward** | twist about the part's length | far end moves to the rig's **right** |
-| `LowerTorso`, `UpperTorso`, `Head` | top moves **back** | twist | top moves to the rig's **left** |
+| Arms, legs, hands, feet | far end moves **forward** (a foot: toes **up**) | twist: the front turns to the rig's **left** | far end moves to the rig's **right** |
+| `LowerTorso`, `UpperTorso`, `Head` | top moves **back** | twist: the front turns to the rig's **left** | top moves to the rig's **left** |
+
+"Front" is the side that faces forward at rest, seen from above: +Y turns a head to look
+left, and turns the front of an arm or leg toward the rig's left.
 
 What follows from that:
 
@@ -36,6 +39,9 @@ What follows from that:
 | Bend a knee (shin back) | the lower leg −X |
 | Lean the body forward | `LowerTorso` or `UpperTorso` −X |
 | Tilt the head toward the right shoulder | `Head` −Z |
+| Look to the right | `Head` −Y |
+| Point a foot's toes down | the foot −X |
+| Turn a fist palm-down at the end of a punch | the right forearm (or hand) +Y, the left −Y: at rest a palm faces the body, and with the arm raised forward +90 turns the right palm flat down |
 
 Check every new pose in a pose strip anyway: these are a starting point, not a guarantee.
 

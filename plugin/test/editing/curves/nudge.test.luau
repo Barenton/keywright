@@ -50,7 +50,7 @@ case("the foot is moved by the offset, eased, and keeps travelling along its own
 		},
 	})
 	check("six frames are written, from 0.233 to 0.4", changed.frames_nudged == 6, changed.frames_nudged)
-	check("all within reach", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("all within reach", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local worst, turned = 0, 0
 	for frame = 7, 12 do
 		local time = frame / 30

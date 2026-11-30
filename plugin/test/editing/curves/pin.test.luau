@@ -33,7 +33,7 @@ case("a pinned foot stays where it was while the hips drop", function()
 	)
 	local changed = realRun(clip, { { type = "pin", part = "LeftFoot", time_from = 0, time_to = 1 } })
 	check("every frame is pinned", changed.frames_pinned == 31, changed.frames_pinned)
-	check("nothing was out of reach", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("nothing was out of reach", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local studs, degrees = 0, 0
 	for frame = 0, 30 do
 		local foot = placedAt(clip, frame / 30).LeftFoot
@@ -68,6 +68,26 @@ case("a foot that cannot stay is reached for, and the result says by how much it
 			and (changed.out_of_reach_to or 1) < 1,
 		`{changed.out_of_reach_from} to {changed.out_of_reach_to}`
 	)
+end)
+
+case("each pin that falls short is reported on its own, and none falling short says 0", function()
+	-- The hips rise far in the middle of squat(-1): a foot pinned there falls short.
+	local clip = squat(-1)
+	local changed = realRun(clip, {
+		{ type = "pin", part = "RightFoot", time_from = 0, time_to = 1 },
+		-- With fit_hips, the hips are lowered wherever the foot would be out of reach.
+		{ type = "pin", part = "LeftFoot", time_from = 0, time_to = 1, fit_hips = true },
+	}) :: any
+	local list = changed.out_of_reach_by_operation
+	check("only the pin that fell short is listed", list and #list == 1, list and #list)
+	local entry = list and list[1] or {}
+	check("by its place in the batch, counting from 0", entry.operation == 0, entry.operation)
+	check("with its part", entry.part == "RightFoot", entry.part)
+	check("its frames add up to the total", entry.frames == changed.frames_out_of_reach, entry.frames)
+	check("and when", entry.from > 0 and entry.to < 1 and entry.from <= entry.to, `{entry.from} to {entry.to}`)
+	local fine = realRun(squat(0.8), { { type = "pin", part = "LeftFoot", time_from = 0, time_to = 1 } }) :: any
+	check("every frame reached says 0", fine.frames_out_of_reach == 0, fine.frames_out_of_reach)
+	check("and lists nothing", fine.out_of_reach_by_operation == nil)
 end)
 
 case("a pin over part of a clip leaves the rest of it as it was", function()
@@ -185,7 +205,7 @@ case("a pin relative to another part moves with that part", function()
 			position = { offset.X, offset.Y, offset.Z },
 		},
 	})
-	check("nothing was out of reach", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("nothing was out of reach", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local worst, travelled = 0, 0
 	local start = placedAt(clip, 0).RightHand.Position
 	for frame = 0, 30 do
@@ -242,7 +262,7 @@ case("a soft pin does not lock the knee straight, and says how short it fell", f
 	local hard = kneeSpeed()
 	local soft, changed = kneeSpeed(0.1)
 	check("the knee moves less suddenly as the hips first drop", soft < hard * 0.8, `{soft} against {hard}`)
-	check("softened frames are not out of reach", changed.frames_out_of_reach == nil, changed.frames_out_of_reach)
+	check("softened frames are not out of reach", (changed.frames_out_of_reach or 0) == 0, changed.frames_out_of_reach)
 	check("the result says how short it fell", (changed.largest_soft_studs or 0) > 0, changed.largest_soft_studs)
 end)
 
@@ -253,7 +273,7 @@ case("a pin with travel holds the foot on a floor that moves steadily", function
 	local changed = realRun(clip, {
 		{ type = "pin", part = "LeftFoot", time_from = 0.2, time_to = 0.6, travel = { 0, 0, 0.6 } },
 	})
-	check("reached at every frame", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("reached at every frame", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local worst, turned = 0, 0
 	for frame = 6, 18 do
 		local time = frame / 30
@@ -330,7 +350,7 @@ case("a pin with fit_hips lowers the hips just enough to reach, keeping other li
 			keep = { "RightFoot" },
 		},
 	})
-	check("with it, every frame is reached", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("with it, every frame is reached", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	check("the hips were lowered", (changed.largest_hip_drop_studs or 0) > 0.1, changed.largest_hip_drop_studs)
 	local placed = placedAt(clip, 0.5)
 	local miss = (placed.LeftFoot.Position - roblox.Vector3.new(far[1], far[2], far[3])).Magnitude
@@ -458,7 +478,7 @@ case("a pin with a toe or heel pivot rolls the foot over that point", function()
 		{ type = "pin", part = "LeftFoot", time_from = 0.6, time_to = 0.8, pivot = "toe", roll = { 30, 0 } },
 		{ type = "pin", part = "LeftFoot", time_from = 0.8, time_to = 1, on_floor = true },
 	})
-	check("reached at every frame", changed.frames_out_of_reach == nil, changed.largest_miss_studs)
+	check("reached at every frame", (changed.frames_out_of_reach or 0) == 0, changed.largest_miss_studs)
 	local start = placedAt(clip, 0).LeftFoot:PointToWorldSpace(toe)
 	local heading = yaw(placedAt(clip, 0).LeftFoot)
 	local drift, twisted = 0, 0

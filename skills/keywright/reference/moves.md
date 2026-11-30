@@ -18,9 +18,14 @@ and snappier, slower as heavier or tired.
 - The hips start the move and the fist or foot finishes it: offset hips, chest, upper arm,
   forearm and hand by 2–3 frames each.
 - `snap_at` the impact key on the striking limb (curve clips), so it arrives fast and
-  stops dead. Expect a speed warning there; it's meant.
+  stops dead. A good snap usually stays under the 2,500° a second limit; if a speed
+  warning does come at the impact, it's meant.
 - A kick's **chamber** (knee up, foot tucked) comes before the extension and again before
   the foot comes down. Without the second, the leg swings like a pendulum.
+- **The fist turns over as it lands:** from the guard, where the palm faces in, it rotates
+  palm-down through the drive, flat at impact. Twist the right forearm (or hand) about +60
+  to +90 Y, the left −60 to −90 Y, starting partway through the drive. A fist that lands
+  palm-in reads as a push, not a punch. Check it in a front strip at the impact.
 - The non-striking arm guards the face or pulls back to balance the strike.
 - **Check:** the reach at impact with `measure` (the fist from the head, `forward`, the
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm
@@ -65,10 +70,12 @@ alive, as a 2.4 s loop:
   the first frame to the last; then `mirror` `left_to_right` with `offset` half the cycle
   builds the other side.
 - **Hips:** they rise and fall twice per cycle (lowest just after each contact) and sway
-  toward the standing leg. `place_on_floor` with `mode: "touch"` gives the bob from the
-  legs; adjust with `add_offset`.
-- **Feet:** pin each foot over its stance with `travel` (or `travel: "match"`), since on the
-  spot the planted foot moves back steadily under the body. Roll it: `pivot: "heel"` with a
+  toward the standing leg. Key the hips' height yourself and `auto_tangents` them, as for
+  a run: `place_on_floor` works from the legs as keyed, before the pins correct them, so a
+  leg keyed a little off makes a one-frame dip in the hips.
+- **Feet:** pin each foot over its stance with `on_floor: true` and `travel` (or
+  `travel: "match"`), since on the spot the planted foot moves back steadily under the
+  body; without `on_floor`, a pin holds a foot where the keys left it, sunk or lifted. Roll it: `pivot: "heel"` with a
   small `roll` as it lands, flat, then `pivot: "toe"` with `roll` up to 20–30 as it pushes
   off. Swing the foot ahead in the air and let it pull back as it lands, so it meets the
   floor moving with it. `clear_floor` (clearance 0.05–0.1) on the swing stops scuffs.
@@ -100,7 +107,9 @@ alive, as a 2.4 s loop:
   and run `auto_tangents` on them; don't leave it to the legs.
 - **The stance:** pin the foot flat from contact for about two-thirds of the stance, then
   `pivot: "toe"` with a `roll` of 25–35 for the push-off, both with the same `travel`.
-  Pinning flat through toe-off leaves the leg out of reach as the hips rise.
+  Pinning flat through toe-off leaves the leg out of reach as the hips rise. Run the toe
+  pin a frame past the moment the toe leaves, with a `blend_out` of about 3 frames: a
+  shorter blend pulls a foot still near the floor across it, which reads as a scuff.
 - **The swing:** the thigh turns round just after toe-off and swings forward smoothly; it
   must not stop partway. The knee folds as the foot passes under the body, the foot well
   clear of the floor (a few tenths of a stud on a standard rig), then the leg reaches
@@ -119,6 +128,11 @@ alive, as a 2.4 s loop:
   `UpperTorso`, 1–2°), a slow weight shift between the feet, the head adjusting.
 - `add_noise` on the chest, head and arms (1–3°, `frequency` 0.3–0.8) gives life without
   a visible pattern; over a whole looping clip it ends where it began.
+- **Hips first, then feet:** noise or offsets on the hips move the feet with them, so add
+  them before pinning the feet, or pin again afterwards (`fresh: true`).
+- **A breath over the whole loop:** an `add_offset` whose range and blends reach round the
+  loop's end must either be the whole loop exactly (0 to its end, no blends) or leave at
+  least 0.1 seconds of it out.
 - Nothing may freeze: check the motion plot for holds.
 - Fighting idle: a bounce on the balls of the feet, the guard moving a little.
 

@@ -4,8 +4,15 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **Which pin missed:** with several pins in one batch, the result lists each that fell short in `out_of_reach_by_operation`, with its place in the batch, its part, frames, largest miss and when; `frames_out_of_reach` says 0 when every frame was reached, instead of being left out. The same for `nudge`.
+- **`overlap`'s `limit_degrees`** caps how far a joint may trail behind where the clip puts it, and the result gives `largest_overlap_degrees`. On a fast, wide swing, such as arms thrown up for a jump, an unlimited trail could bend an elbow the wrong way.
+- **`inspect_rig` says which way a twist turns:** "twist, front turns left" instead of "twist", and for a foot whether a positive X lifts its toes. The rig guide's table says the same, and how to turn a fist palm-down for a punch.
+
 **Fixed**
 
+- **The guide, where agents went wrong:** walks pin their feet `on_floor` and key their own hips (`place_on_floor` works from the legs before they are pinned); hips are moved before feet are pinned; a snapped punch doesn't always bring a speed warning; the fist turns palm-down as it lands; a toe-off pin runs a frame past the toe leaving with a longer blend; and how `measure`'s heights relate to the hips' position keys. `set_key` says it keeps an existing key's tangents, a range across a loop's end says how much of the loop it must leave out, and `track`'s velocity says it is measured from the time listed before.
 - **A refused batch names the operation the way an agent counts its list, from 0.** It counted from 1, so an agent looking at "operations[3]" in its own list looked one operation too far: the fourth instead of the third.
 
 ## [0.10.1] - 2026-11-30

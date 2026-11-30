@@ -126,6 +126,49 @@ case("overlap has a chain trail the body, swing on and settle", function()
 	)
 end)
 
+case("overlap's limit keeps a fast, wide swing from bending the elbow backwards", function()
+	-- The right arm thrown from behind the body to overhead in a tenth of a second, the
+	-- elbow keyed nearly straight throughout.
+	local function swing(): any
+		local clip = blank()
+		realRun(clip, {
+			{ type = "set_key", joint = "RightUpperArm", time = 0, rotation = { -40, 0, 0 } },
+			{ type = "set_key", joint = "RightUpperArm", time = 0.3, rotation = { -40, 0, 0 } },
+			{ type = "set_key", joint = "RightUpperArm", time = 0.4, rotation = { 165, 0, 0 } },
+			{ type = "set_key", joint = "RightUpperArm", time = 1, rotation = { 165, 0, 0 } },
+			{ type = "set_key", joint = "RightLowerArm", time = 0, rotation = { 10, 0, 0 } },
+			{ type = "set_key", joint = "RightLowerArm", time = 1, rotation = { 10, 0, 0 } },
+			{ type = "auto_tangents", time_from = 0, time_to = 1 },
+		})
+		return clip
+	end
+	local arm = { "RightLowerArm", "RightHand" }
+	local free = swing()
+	local loose = realRun(
+		free,
+		{ { type = "overlap", joints = arm, time_from = 0, time_to = 1, lag = 0.08, bounce = 0.3 } }
+	) :: any
+	check(
+		"without a limit, it trails far on a swing this fast",
+		(loose.largest_overlap_degrees or 0) > 60,
+		loose.largest_overlap_degrees
+	)
+	local held = swing()
+	local limited = realRun(held, {
+		{ type = "overlap", joints = arm, time_from = 0, time_to = 1, lag = 0.08, bounce = 0.3, limit_degrees = 30 },
+	}) :: any
+	check(
+		"with a limit, no joint trails past it",
+		(limited.largest_overlap_degrees or 999) <= 30.5,
+		limited.largest_overlap_degrees
+	)
+	check("but it still trails", (limited.largest_overlap_degrees or 0) > 10, limited.largest_overlap_degrees)
+	check(
+		"limit_degrees must be over 0",
+		refusal(swing(), { { type = "overlap", joints = arm, time_from = 0, time_to = 1, limit_degrees = 0 } }) ~= nil
+	)
+end)
+
 case("add_offset adds a turn over a range, easing in and out", function()
 	local original = lopsided()
 	local clip = lopsided()

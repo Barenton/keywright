@@ -241,6 +241,9 @@ dialog or a drag.
 - **Change one thing at a time** when fixing, then look, so you know what fixed it.
 - **Use numbers to settle what pictures can't:** `measure` for a reach, a height or a drift
   between parts, `track` for a part's position, `compare_with` for exactly how much changed.
+  `measure` and `track` give a part's place from the root part, while the hips' position
+  keys are offsets from rest: a hips height measured as h is a position key of h minus the
+  height measured at rest (about −0.70 on a standard rig, so −0.40 measured is +0.30 keyed).
 - **Reuse.** Start related moves from one shared pose; build cycles from half a cycle with
   `mirror`; close loops with `copy_pose`. When a shared pose changes (a guard lowered in
   the ready clip), carry it into every move with `copy_pose` and `from_clip`, naming only

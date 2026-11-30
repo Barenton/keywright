@@ -282,16 +282,34 @@ case("which way each joint turns is worked out from the rest pose", function()
 	end
 	-- An arm hangs down from the shoulder. Turning it about the axis that points back
 	-- swings the hand out to the side: to the rig's right for the right arm.
-	check("the right arm", of("RightUpperArm") == "forward twist right", of("RightUpperArm"))
+	check("the right arm", of("RightUpperArm") == "forward twist, front turns left right", of("RightUpperArm"))
 	check(
 		"the left arm turns the same way about each axis",
-		of("LeftUpperArm") == "forward twist right",
+		of("LeftUpperArm") == "forward twist, front turns left right",
 		of("LeftUpperArm")
 	)
-	check("a leg, hanging like an arm", of("LeftUpperLeg") == "forward twist right", of("LeftUpperLeg"))
+	check(
+		"a leg, hanging like an arm",
+		of("LeftUpperLeg") == "forward twist, front turns left right",
+		of("LeftUpperLeg")
+	)
 	-- The head stands up from the neck, so the same rotations move its top the other way.
-	check("the head", of("Head") == "back twist left", of("Head"))
-	check("the upper torso, standing on the waist", of("UpperTorso") == "back twist left", of("UpperTorso"))
+	-- A positive twist turns a part's front to the rig's left, seen from above: the head
+	-- looks left, as CFrame.Angles(0, y, 0) turns forward toward left.
+	check("the head", of("Head") == "back twist, front turns left left", of("Head"))
+	check(
+		"the upper torso, standing on the waist",
+		of("UpperTorso") == "back twist, front turns left left",
+		of("UpperTorso")
+	)
+	check("a hand twists the same way", turns.RightHand[2] == "twist, front turns left", turns.RightHand[2])
+	-- A foot points forward from the ankle: a positive X lifts its toes.
+	check(
+		"a foot says which way its toes go",
+		string.find(turns.RightFoot[1], "(toes up)", 1, true) ~= nil,
+		turns.RightFoot[1]
+	)
+	check("the left foot alike", string.find(turns.LeftFoot[1], "(toes up)", 1, true) ~= nil, turns.LeftFoot[1])
 	local named = 0
 	for _ in turns do
 		named += 1

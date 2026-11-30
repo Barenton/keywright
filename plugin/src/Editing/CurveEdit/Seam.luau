@@ -96,6 +96,22 @@ end
 -- anything else is replaced.
 local function merge(changed: Changed, found: Changed, timeOf: (number) -> number)
 	for name, value in found do
+		if type(value) == "table" then
+			-- A list, as out_of_reach_by_operation: its entries added on, their times given
+			-- back on the loop as it was.
+			local list = changed[name] or {}
+			for _, entry in value do
+				local moved = table.clone(entry)
+				for _, field in { "from", "to" } do
+					if type(moved[field]) == "number" then
+						moved[field] = timeOf(moved[field])
+					end
+				end
+				table.insert(list, moved)
+			end
+			changed[name] = list
+			continue
+		end
 		local begins = string.sub(name, -5) == "_from" or string.sub(name, -3) == "_at"
 		local ends = string.sub(name, -3) == "_to"
 		if begins or ends then
