@@ -147,6 +147,9 @@ export type Tracked = {
 	position: { number },
 	-- The height of the part's lowest point, corners rounded: what touches the ground first.
 	lowest: number,
+	-- Which way its front faces across the floor: degrees about the vertical from the rig's
+	-- forward, positive toward the rig's left, as a +Y turn of the hips.
+	facing: number,
 }
 
 local function thousandths(value: number): number
@@ -178,9 +181,16 @@ function Pose.track(
 			+ math.abs(cframe.LookVector.Y) * (size.Z / 2 - round)
 			+ round
 		local position = cframe.Position
+		-- The front across the floor; for a part tipped to face straight up or down, the way
+		-- its top or bottom points instead.
+		local look = cframe.LookVector
+		if look.X * look.X + look.Z * look.Z < 0.01 then
+			look = if look.Y > 0 then -cframe.UpVector else cframe.UpVector
+		end
 		tracked[name] = {
 			position = { thousandths(position.X), thousandths(position.Y), thousandths(position.Z) },
 			lowest = thousandths(position.Y - drop),
+			facing = math.round(math.deg(math.atan2(-look.X, -look.Z)) * 10) / 10,
 		}
 	end
 	return tracked

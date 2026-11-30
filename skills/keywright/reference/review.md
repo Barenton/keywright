@@ -90,6 +90,8 @@ and when they happen:
 | A planted foot's drift | `{part: "LeftFoot", along: "forward"}` over its stance: `change` near zero (or steady in a cycle on the spot) |
 | How far apart the feet land | `{part: "LeftFoot", relative_to: "RightFoot", along: "right"}` at each contact |
 | Swing-foot clearance | `{part: "RightFoot", along: "up"}` at passing, against its height when planted |
+| How far the hips turn over (a kick, a spin) | `{part: "LowerTorso", along: "facing"}`: degrees, positive toward the rig's left, counting on past 180 |
+| A pivoting foot against the hips | `{part: "LeftFoot", relative_to: "LowerTorso", along: "facing"}`: how far the leg is twisted between them |
 
 To read a value at a marker, put the marker's time in `times`.
 

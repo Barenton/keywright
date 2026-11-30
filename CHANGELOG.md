@@ -10,6 +10,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 - **Going back to an earlier revision:** `restore_revision` brings back `"previous"` or a revision such as `"r7"` of the working copy (the last 8 before each edit are kept): on its own, the whole clip as it was then, its contacts included; with `joints`, `channels` or a time range, only those keys, as the hips' own keys a `place_on_floor` wrote over. The 0.14.0 baseline's jump rebuilt a revision by hand, and its fall retyped hip keys.
 
 - **Why a pin fell short:** each entry of `out_of_reach_by_operation` (from `pin`, `nudge` and `repin`) gives a `cause`: `too_far`, beyond the limb held straight, or `too_near`, nearer than it folds. The 0.14.0 baseline's fall pinned a hand flat on the floor out of reach with no hint which.
+- **Which way a part faces:** `measure` takes `along: "facing"`, the turn about the vertical in degrees from the rig's forward or from another part, counting on past 180 through a spin; `track` gives each part's `facing` too. The 0.14.0 baseline's kick had no way to read how far the hips had turned over.
 - **A pin gives its contact's id:** `new_contacts` lists each contact a batch's pins made (id, part and place in the batch), for `repin` and `forget_contacts` without reading the clip.
 
 **Fixed**

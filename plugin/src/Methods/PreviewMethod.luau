@@ -206,6 +206,8 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			local paths: { [string]: { { number } } } = {}
 			-- The height of each part's lowest point at each moment, as validate measures it.
 			local lowest: { [string]: { number } } = {}
+			-- And which way each faces across the floor, in degrees (see Pose.Tracked).
+			local facing: { [string]: { number } } = {}
 			for _, name in followed do
 				paths[name] = {}
 			end
@@ -240,6 +242,8 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					table.insert(paths[name], tracked.position)
 					lowest[name] = lowest[name] or {}
 					table.insert(lowest[name], tracked.lowest)
+					facing[name] = facing[name] or {}
+					table.insert(facing[name], tracked.facing)
 				end
 				if index == 0 and render then
 					firstPose = Pose.parts(scan, sample.transforms, CFrame.new())
@@ -250,7 +254,13 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				clip_id = working.id,
 				revision = revision,
 				duration = math.round(duration * 1000) / 1000,
-				motion = { times = sampleTimes, keyframes = keyframes, parts = paths, lowest = lowest },
+				motion = {
+					times = sampleTimes,
+					keyframes = keyframes,
+					parts = paths,
+					lowest = lowest,
+					facing = facing,
+				},
 				pose = if firstPose then { parts = firstPose, rest = restPose() } else nil,
 			}
 		end

@@ -353,6 +353,16 @@ case("parts are tracked as numbers, with the height of their lowest point", func
 	local boxCorner = head.position[2] - (size.Y / 2 * diagonal + size.Z / 2 * diagonal)
 	check("so it reaches less low than a box would", head.lowest > boxCorner + 0.05)
 
+	-- Which way a part faces across the floor: the hips turned +40 about Y face 40 toward
+	-- the rig's left; a foot on end faces the way its sole points.
+	check("at rest a part faces forward", near(at.LeftFoot.facing, 0), at.LeftFoot.facing)
+	local turned = rest()
+	turned.LowerTorso = CFrame.Angles(0, math.rad(40), 0)
+	local hips = Pose.track(scan, turned, CFrame.new(), { "LowerTorso", "LeftFoot" })
+	check("a +Y turn faces toward the left", near(hips.LowerTorso.facing, 40), hips.LowerTorso.facing)
+	check("and carries what hangs from it", near(hips.LeftFoot.facing, 40), hips.LeftFoot.facing)
+	check("a part on end still faces somewhere", swung.LeftFoot.facing == swung.LeftFoot.facing)
+
 	local ranges = Pose.ranges({ at, swung })
 	check(
 		"the range of each coordinate",

@@ -647,7 +647,7 @@ export function createAdapter(options: AdapterOptions): McpServer {
 					.max(15)
 					.optional()
 					.describe(
-						"Parts whose place in the rig to report as numbers, for example LeftFoot and RightFoot. Each gets position (x toward the rig's right, y up, z toward its back; forward is negative z), in studs from the root part, and lowest, the height of its lowest point, measured as validate_animation does: a box of the part's size with its corners rounded. With times, each frame after the first also has velocity (studs per second along x, y, z, measured from the time listed before it, which may be many frames earlier: for a part's speed at a moment, list neighbouring frames or use samples) and speed, and the result has ranges: for each part, the least, greatest and difference of x, y, z and lowest over the frames. A foot that is planted keeps the same lowest; in a cycle made on the spot it moves steadily backward while planted.",
+						"Parts whose place in the rig to report as numbers, for example LeftFoot and RightFoot. Each gets position (x toward the rig's right, y up, z toward its back; forward is negative z), in studs from the root part; lowest, the height of its lowest point, measured as validate_animation does: a box of the part's size with its corners rounded; and facing, which way its front faces across the floor, in degrees from the rig's forward, positive toward its left (as a +Y turn of the hips). With times, each frame after the first also has velocity (studs per second along x, y, z, measured from the time listed before it, which may be many frames earlier: for a part's speed at a moment, list neighbouring frames or use samples) and speed, and the result has ranges: for each part, the least, greatest and difference of x, y, z and lowest over the frames. A foot that is planted keeps the same lowest; in a cycle made on the spot it moves steadily backward while planted.",
 					),
 				measure: z
 					.array(
@@ -656,14 +656,14 @@ export function createAdapter(options: AdapterOptions): McpServer {
 							relative_to: z.string().min(1).max(64).optional().describe("The part it is measured from, for example Head. Default: the root part."),
 							along: z
 								.enum(ALONG)
-								.describe('"forward" (toward where the rig faces at rest), "up" or "right" (the rig\'s right), each in the rig\'s own directions, or "distance", the straight-line distance.'),
+								.describe('"forward" (toward where the rig faces at rest), "up" or "right" (the rig\'s right), each in the rig\'s own directions; "distance", the straight-line distance; or "facing", how far the part is turned about the vertical from where the other part faces (or from the rig\'s forward), in degrees, positive toward the rig\'s left, counting on past 180 through a spin.'),
 						}),
 					)
 					.min(1)
 					.max(MAX_MEASURES)
 					.optional()
 					.describe(
-						"Measure one part from another, or from the root part, along one of the rig's directions, at every time sampled (with time, times or samples). The parts are tracked for you. The result has measured: for each measurement, values (time and studs at each moment), least and greatest (each with its time), and change, the difference between them. Examples: how far a fist reaches past the head at impact ({part: \"RightHand\", relative_to: \"Head\", along: \"forward\"}, with the impact's time among times); how low the hips sink after a foot lands and when they are lowest ({part: \"LowerTorso\", along: \"up\"}); how far a planted foot drifts ({part: \"LeftFoot\", along: \"forward\"} over its stance). To read a value at a marker, include the marker's time in times.",
+						"Measure one part from another, or from the root part, along one of the rig's directions, at every time sampled (with time, times or samples). The parts are tracked for you. The result has measured: for each measurement, values (time and studs at each moment), least and greatest (each with its time), and change, the difference between them. Examples: how far a fist reaches past the head at impact ({part: \"RightHand\", relative_to: \"Head\", along: \"forward\"}, with the impact's time among times); how low the hips sink after a foot lands and when they are lowest ({part: \"LowerTorso\", along: \"up\"}); how far a planted foot drifts ({part: \"LeftFoot\", along: \"forward\"} over its stance); how far the hips have turned over at a kick's impact ({part: \"LowerTorso\", along: \"facing\"}), or a pivoting foot against them ({part: \"LeftFoot\", relative_to: \"LowerTorso\", along: \"facing\"}). To read a value at a marker, include the marker's time in times.",
 					),
 				check_placement: z
 					.boolean()
