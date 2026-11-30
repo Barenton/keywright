@@ -23,8 +23,9 @@ others miss.
   elbow and knee bends, arm swings and stride length. Use it to judge poses and swings;
   use the default boxes for contact with the floor and parts passing through each other.
 - `compare_with` draws another clip along the bottom row at the same times, and reports
-  the largest distance between the two at each. Compare each revision with the last, and
-  your work with the source clip.
+  the largest distance between the two at each. Compare each revision with the last
+  (`compare_with: "previous"`, or a revision such as `"r7"`), and your work with the source
+  clip.
 - After retiming a move, compare matching beats, not matching times: `compare_times`
   gives the other clip's time for each column (its impact, its contact), read from its
   markers or keyframes.

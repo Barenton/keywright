@@ -70,8 +70,9 @@ end
 local REJECTED_IN_STUDIO = "A person rejected it in Studio."
 
 -- Another clip of a working copy's rig, named as compare_with and from_clip name one: the
--- clip it was opened from ("source"), a saved clip of the rig ("saved:" and its name), or
--- another working copy of the same rig by its id. `argument` names it in messages.
+-- clip it was opened from ("source"), a saved clip of the rig ("saved:" and its name), an
+-- earlier revision of this working copy ("previous", or one by name, as "r7"), or another
+-- working copy of the same rig by its id. `argument` names it in messages.
 local function otherClip(working: Clips.Working, wanted: any, model: Model, argument: string): Instance
 	if wanted == "source" then
 		if Clips.sourceState(working) == "none" or Clips.sourceState(working) == "missing" then
@@ -89,6 +90,8 @@ local function otherClip(working: Clips.Working, wanted: any, model: Model, argu
 			)
 		end
 		return found :: Instance
+	elseif wanted == "previous" or (type(wanted) == "string" and string.match(wanted, "^r%d+$")) then
+		return Clips.earlierRevision(working, wanted, argument)
 	elseif type(wanted) == "string" then
 		local second = Clips.get(wanted)
 		if second.rigId ~= working.rigId then
@@ -96,7 +99,10 @@ local function otherClip(working: Clips.Working, wanted: any, model: Model, argu
 		end
 		return second.instance
 	end
-	Errors.throw("INVALID_ARGUMENT", `{argument} must be "source", "saved:" and a name, or a clip id.`)
+	Errors.throw(
+		"INVALID_ARGUMENT",
+		`{argument} must be "source", "saved:" and a name, "previous", a revision such as "r7", or a clip id.`
+	)
 	error("unreachable")
 end
 

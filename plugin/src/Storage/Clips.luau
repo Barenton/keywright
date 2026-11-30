@@ -40,6 +40,9 @@ export type Working = {
 	-- The fingerprint of its content at its revision, for telling whether an undo or redo
 	-- changed it: a curve's keys change without any event to say so.
 	content: string?,
+	-- Copies of it at its last few revisions before an edit, newest last, kept outside the
+	-- place, for comparing a revision with an earlier one.
+	earlier: { { revision: number, instance: Instance } }?,
 	-- Whether a new fingerprint is already due.
 	refreshing: boolean?,
 	-- When it last changed in this session, by os.clock(), or 0 if it has not: for the
@@ -462,19 +465,46 @@ function Clips.markSaved(working: Working, name: string)
 	working.savedAs = name
 end
 
+-- How many earlier revisions of a working copy are kept.
+Clips.EARLIER = 8
+
 function Clips.mutate(working: Working, change: () -> (), finish: (ok: boolean) -> ())
 	local okBefore, before = pcall(Digest.lines, working.instance)
+	-- A copy of it as it is, at this revision, before the edit.
+	local copied, copy = pcall(function()
+		return working.instance:Clone()
+	end)
 	working.suppress += 1
 	local ok, problem = pcall(change :: any)
 	local finished, finishProblem = pcall(finish :: any, ok)
 	-- Signals may be deferred; let them run while still suppressed.
 	task.wait()
 	working.suppress -= 1
+	if not ok or not finished then
+		if copied and copy then
+			copy:Destroy()
+		end
+	end
 	if not ok then
 		error(problem, 0)
 	end
 	if not finished then
 		error(finishProblem, 0)
+	end
+	if copied and copy then
+		local earlier: { { revision: number, instance: Instance } } = working.earlier or {}
+		for index = #earlier, 1, -1 do
+			if earlier[index].revision == working.revision then
+				earlier[index].instance:Destroy()
+				table.remove(earlier, index)
+			end
+		end
+		table.insert(earlier, { revision = working.revision, instance = copy })
+		while #earlier > Clips.EARLIER do
+			earlier[1].instance:Destroy()
+			table.remove(earlier, 1)
+		end
+		working.earlier = earlier
 	end
 	working.revision += 1
 	working.changedAt = os.clock()
@@ -486,6 +516,41 @@ function Clips.mutate(working: Working, change: () -> (), finish: (ok: boolean) 
 		joints = if okBefore and okAfter then Digest.changedJoints(before, after) else {},
 	}
 	fingerprint(working)
+end
+
+-- An earlier revision of a working copy, as kept: "previous" (the revision before its last
+-- edit) or one by name ("r7"). `argument` names it in messages.
+function Clips.earlierRevision(working: Working, wanted: string, argument: string): Instance
+	local earlier: { { revision: number, instance: Instance } } = working.earlier or {}
+	local kept = {}
+	for _, entry in earlier do
+		table.insert(kept, "r" .. entry.revision)
+	end
+	local listing = if #kept > 0
+		then `Kept: {table.concat(kept, ", ")}.`
+		else "None is kept yet: one is kept at each edit."
+	if wanted == "previous" then
+		local last = earlier[#earlier]
+		if not last then
+			Errors.throw("NOT_FOUND", `{argument}: this working copy has no earlier revision kept yet.`, listing)
+		end
+		return last.instance
+	end
+	local number = tonumber(string.match(wanted, "^r(%d+)$"))
+	for _, entry in earlier do
+		if entry.revision == number then
+			return entry.instance
+		end
+	end
+	if number == working.revision then
+		Errors.throw("INVALID_ARGUMENT", `{argument}: {wanted} is this working copy's current revision.`, listing)
+	end
+	Errors.throw(
+		"NOT_FOUND",
+		`{argument}: revision {wanted} of this working copy isn't kept; the last {Clips.EARLIER} before each edit are.`,
+		listing
+	)
+	error("unreachable")
 end
 
 -- After an undo or a redo in Studio: a working copy whose content no longer matches its

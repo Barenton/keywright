@@ -617,7 +617,7 @@ export function createAdapter(options: AdapterOptions): McpServer {
 					.max(120)
 					.optional()
 					.describe(
-						'With times: also sample another clip of the same rig at the same times. "source" is the clip this working copy was opened from, "saved:" followed by a name is one of the rig\'s saved clips, anything else is the id of another working copy. The result gains compared: for each time, the largest distance in studs and turn in degrees between where the two clips put the rig\'s parts, and the part furthest apart. With render, the picture has this clip along the top row and the other along the bottom.',
+						'With times: also sample another clip of the same rig at the same times. "source" is the clip this working copy was opened from, "saved:" followed by a name is one of the rig\'s saved clips, "previous" is this working copy as it was before its last edit, and a revision such as "r7" is it at that revision (the last 8 before each edit are kept), anything else is the id of another working copy. The result gains compared: for each time, the largest distance in studs and turn in degrees between where the two clips put the rig\'s parts, and the part furthest apart. With render, the picture has this clip along the top row and the other along the bottom.',
 					),
 				interrupt: z
 					.object({

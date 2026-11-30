@@ -73,7 +73,7 @@ export const curveOperations = [
 			.max(120)
 			.optional()
 			.describe(
-				'Another clip of the same rig to copy the pose from, named as compare_with names one: "source" (the clip this working copy was opened from), "saved:" and the name of one of the rig\'s saved clips, or another working copy\'s clip id. It is only read; a keyframe clip is read as it plays. Default: this clip.',
+				'Another clip of the same rig to copy the pose from, named as compare_with names one: "source" (the clip this working copy was opened from), "saved:" and the name of one of the rig\'s saved clips, "previous" or a revision such as "r7" of this working copy, or another working copy\'s clip id. It is only read; a keyframe clip is read as it plays. Default: this clip.',
 			),
 		joints: z.array(z.string()).min(1).max(32).optional().describe("The joints to key at `to`. Default: every joint. With mirror, each takes the pose of its counterpart on the other side."),
 		mirror: z.boolean().optional().describe("Copy the pose as its mirror image. Default false."),

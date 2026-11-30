@@ -209,7 +209,8 @@ Run `validate_animation`, then review the final version as a whole:
 
 1. A **pose strip** of every key moment, from the views that matter.
 2. A **motion plot** of the whole clip.
-3. `compare_with` the previous version, so the revision changed what you meant and nothing else.
+3. `compare_with: "previous"` (the clip before your last edit), so the revision changed
+   what you meant and nothing else; `"r7"` names an earlier revision.
 
 It's done when **all** of these hold:
 - Every key moment reads in the strip as the plan says.
