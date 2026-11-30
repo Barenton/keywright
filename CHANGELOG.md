@@ -4,6 +4,14 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **The pictures show each hand's palm:** a dark mark on the palm side of each hand, as the head has on its front, so a fist turned palm-down at impact, or an open hand's facing, can be checked in a pose strip. Before, the hand was a plain box and the guide's palm-down check couldn't be made.
+
+**Fixed**
+
+- **The guide, from the 0.12.0 baseline runs:** a guard on a bladed stance brings the rear fist to the chin by twisting the upper arm in (a starting point is given); a fist's path from a twisted guard can swing across the centre line, and how to keep it straight; `overlap` is eased out unless it runs to the clip's end, or its joints jump back where it ends (its description says so too); what a pin over a new range replaces, and how to redo a limb's contacts from scratch.
+
 ## [0.12.0] - 2026-11-30
 
 **New**

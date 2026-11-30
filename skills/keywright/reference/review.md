@@ -22,6 +22,8 @@ others miss.
   bent arm is a lump and an arm in front of the body hides it; slim shows limb angles,
   elbow and knee bends, arm swings and stride length. Use it to judge poses and swings;
   use the default boxes for contact with the floor and parts passing through each other.
+- The dark mark on the head is its front; the dark mark on each hand is its palm, so a
+  fist's turn and an open hand's facing can be read.
 - `compare_with` draws another clip along the bottom row at the same times, and reports
   the largest distance between the two at each. Compare each revision with the last
   (`compare_with: "previous"`, or a revision such as `"r7"`), and your work with the source

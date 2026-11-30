@@ -41,6 +41,19 @@ and snappier, slower as heavier or tired.
 - **A hand held at the face** (a guard) is pinned with `relative_to` the head or chest and
   `hold: "position"`, so the hand keeps its own turn; with the default `hold: "full"` it
   keeps the turn it has at `at`, which can flip it as the arm moves.
+- **The guard on a bladed stance** (hips turned 25–35° with the rear foot back): to bring
+  the rear fist to the chin, twist the upper arm in, not across. A starting point for the
+  right arm: upper arm X 60, Y +75, Z −15; forearm X 110 (the left: Y −75, Z +15). Once
+  the arm is raised forward, a Z turn swings it about a tilted axis and barely moves the
+  fist; the twist brings the bent forearm across to the face. Measure the fist from the
+  head (`measure` `right` and `forward`) and adjust.
+- **Keep the fist's path straight:** from a guard with a twisted upper arm to the extended
+  impact, the angles' in-betweens can swing the fist across the centre line, a hook's
+  path. Track it over the drive (`measure` the fist `right` of the head, every frame),
+  and if it strays, key the arm halfway out on the straight line, the twist partly taken
+  off, a frame or two before impact.
+- **Check the fist's turn:** in a front or top strip, the dark mark on each hand is its
+  palm: palm-down at impact puts it under the fist.
 - The non-striking arm guards the face or pulls back to balance the strike.
 - **Check:** the reach at impact with `measure` (the fist from the head, `forward`, the
   impact's time in `times`); and an onion skin of the drive with the fist tracked: the arm

@@ -28,14 +28,14 @@ export const MAX_SIZE = 200;
 export const MAX_REACH = 2000;
 
 export const LEGEND =
-	"A schematic drawn from the sampled joint positions, not a Studio screenshot. Each part is a box of its bounding size. Blue is the rig's left side, orange its right; the dark mark on the head is its front. Views are side by side in the order listed, without perspective, at one scale.";
+	"A schematic drawn from the sampled joint positions, not a Studio screenshot. Each part is a box of its bounding size. Blue is the rig's left side, orange its right; the dark mark on the head is its front, and the dark mark on each hand its palm. Views are side by side in the order listed, without perspective, at one scale.";
 
 /** How parts are drawn: as boxes of their size, or with arms and legs thin so that their angles read. */
 export const STYLES = ["boxes", "slim"] as const;
 export type StyleName = (typeof STYLES)[number];
 
 export const SLIM_LEGEND =
-	"A schematic drawn from the sampled joint positions, not a Studio screenshot. Arms and legs are drawn thin along their length, so that their angles and bends read; the hands, feet, torso and head are boxes of their size. Blue is the rig's left side, orange its right; the dark mark on the head is its front. Views are side by side in the order listed, without perspective, at one scale.";
+	"A schematic drawn from the sampled joint positions, not a Studio screenshot. Arms and legs are drawn thin along their length, so that their angles and bends read; the hands, feet, torso and head are boxes of their size. Blue is the rig's left side, orange its right; the dark mark on the head is its front, and the dark mark on each hand its palm. Views are side by side in the order listed, without perspective, at one scale.";
 
 /** How thick a slim arm or leg is drawn, as a share of its real thickness. */
 export const SLIM_THICKNESS = 0.35;
@@ -124,6 +124,17 @@ export function boxesOf(parts: PosePart[]): Box[] {
 			boxes.push({
 				centre: add(centre, scale(axes[2], -(sz / 2 + depth / 2))),
 				half: [scale(axes[0], sx * 0.16), scale(axes[1], sy * 0.12), scale(axes[2], depth / 2)],
+				colour: MARK,
+			});
+		}
+		if (part.name === "RightHand" || part.name === "LeftHand") {
+			// The palm, so that a hand's turn reads: a fist palm-down, a palm out. At rest each
+			// palm faces the body, along the hand's own -X on the right and +X on the left.
+			const side = part.name === "RightHand" ? -1 : 1;
+			const depth = sx * 0.2;
+			boxes.push({
+				centre: add(centre, scale(axes[0], side * (sx / 2 + depth / 2))),
+				half: [scale(axes[0], depth / 2), scale(axes[1], sy * 0.3), scale(axes[2], sz * 0.3)],
 				colour: MARK,
 			});
 		}

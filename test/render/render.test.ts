@@ -38,6 +38,8 @@ const isBackground = (pixel: Pixel) => pixel.every((channel, index) => channel =
 /** Orange is the rig's right side, blue its left, by which channel dominates. */
 const isOrange = (pixel: Pixel) => !isBackground(pixel) && pixel[0] > pixel[2] + 30;
 const isBlue = (pixel: Pixel) => !isBackground(pixel) && pixel[2] > pixel[0] + 30;
+// The dark marks on the head's front and the hands' palms, shaded or not.
+const isMark = (pixel: Pixel) => !isBackground(pixel) && pixel.every((channel) => channel < 80);
 const isGrey = (pixel: Pixel) => !isBackground(pixel) && Math.abs(pixel[0] - pixel[2]) < 8 && pixel[0] > 70;
 
 function draw(parts: PosePart[], view: ViewName, tile = 128) {
@@ -287,7 +289,7 @@ test("with the rest pose given, pictures of different poses are framed alike", (
 		for (let y = 0; y < 128; y += 1) {
 			for (let x = 0; x < 128; x += 1) {
 				const pixel = image.at(x, y);
-				if (!isBackground(pixel) && !isOrange(pixel) && !isBlue(pixel)) {
+				if (!isBackground(pixel) && !isOrange(pixel) && !isBlue(pixel) && !isMark(pixel)) {
 					[left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
 				}
 			}
@@ -308,6 +310,30 @@ test("with the rest pose given, pictures of different poses are framed alike", (
 	for (let edge = 0; edge < 128; edge += 1) {
 		for (const pixel of [image.at(edge, 0), image.at(edge, 127), image.at(0, edge), image.at(127, edge)]) assert.ok(isBackground(pixel));
 	}
+});
+
+test("each hand carries a dark mark on its palm, so a turned fist reads", () => {
+	// A right hand at rest faces its palm toward the body: along -X, the rig's left. Seen from
+	// the front, the rig's right (+X) is on the picture's left, so the mark is right of the
+	// hand's middle; turned palm-down, it is below it.
+	const middle = (parts: PosePart[], keep: (pixel: Pixel) => boolean) => {
+		const image = decode(renderPose(parts, ["front"], 128).png);
+		let [sx, sy, count] = [0, 0, 0];
+		for (let y = 0; y < 128; y += 1) for (let x = 0; x < 128; x += 1) {
+			if (keep(image.at(x, y))) [sx, sy, count] = [sx + x, sy + y, count + 1];
+		}
+		return { x: sx / count, y: sy / count, count };
+	};
+	const atRest = [box("RightHand", [0, 0, 0])];
+	const mark = middle(atRest, isMark);
+	const hand = middle(atRest, (pixel) => !isBackground(pixel));
+	assert.ok(mark.count > 0, "the palm mark is drawn");
+	assert.ok(mark.x > hand.x + 2, "on the palm's side");
+	// Turned palm-down: the hand's own -X now points down (rotated +90 about Z).
+	const down = [{ name: "RightHand", size: [1, 1, 1] as [number, number, number], cframe: [0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 1] }];
+	const turned = middle(down, isMark);
+	const turnedHand = middle(down, (pixel) => !isBackground(pixel));
+	assert.ok(turned.y > turnedHand.y + 2, "under a hand turned palm-down");
 });
 
 test("a preview's rest pose frames its picture and is not passed on", () => {

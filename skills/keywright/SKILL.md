@@ -155,7 +155,10 @@ after **any** change to the hips or legs.
 changed the hips or legs: it pins every contact again, holding each hand and foot where it
 was held, with the limbs solved to the new hips, and it never drifts however often you
 repin. Don't clear the legs and send every pin again. To move a contact, pin it again:
-that replaces it. `forget_contacts` drops ones you no longer want. Pins with `fit_hips` or
+that replaces it, and every other contact of that limb it shares more than one frame with
+(`read_animation` lists what is left). To redo a limb's contacts over new ranges from
+scratch, `forget_contacts` with its part, then pin. `forget_contacts` drops ones you no
+longer want. Pins with `fit_hips` or
 `keep` aren't remembered. Put `clear_floor` after the `repin`, in the same batch: `repin`
 takes its lifts in a contact's blend frames as the leg's own motion and eases them toward
 the hold, so they come out smaller. If `pin` reports frames out of reach, the hips
@@ -171,8 +174,9 @@ toe stances and kneeling are in [reference/moves.md](reference/moves.md).
   `clear_keys` takes the keys at both ends of its range too: to spare the ones the blends
   left on the frames either side, give a range just inside them (0.71 to 0.85, not 0.7 to
   0.867).
-- **No seams.** Wherever a pin or `place_on_floor` begins or ends while the part is still
-  moving, give it a `blend_in` or `blend_out` of 3–5 frames. A blend eases between the
+- **No seams.** Wherever a pin, `place_on_floor` or `overlap` begins or ends while the part
+  is still moving, give it a `blend_in` or `blend_out` of 3–5 frames (`overlap`'s joints are
+  still trailing where it ends, unless it runs to the clip's end). A blend eases between the
   hold and the limb's own motion over its frames, so that motion must be near the hold
   there: if a leg's swing is keyed to start before a toe pin's `blend_out` ends, the leg's
   own motion is already far forward and the foot whips through in a frame or two (the
