@@ -81,7 +81,16 @@ export type Contact = {
 -- For each limb channel ("Joint rotation.x"): the limb's own keys, packed, and the keys
 -- the pins last left, as { time, value, interpolation }.
 export type LimbKeys = { own: { [string]: { any } }, left: { [string]: { any } } }
-export type Plan = { version: number, next: number, contacts: { Contact }, limbs: { [string]: LimbKeys } }
+-- With the clip's length and whether it loops when the contacts were last worked with: a
+-- contact across a loop's end means something else once either changes.
+export type Plan = {
+	version: number,
+	next: number,
+	contacts: { Contact },
+	limbs: { [string]: LimbKeys },
+	duration: number?,
+	looping: boolean?,
+}
 
 local function empty(): Plan
 	return { version = ContactPlan.VERSION, next = 1, contacts = {}, limbs = {} }
@@ -125,6 +134,30 @@ local function soundContact(contact: any): boolean
 	if contact.travel ~= nil and not numbers(contact.travel, 3) then
 		return false
 	end
+	local args = contact.args
+	for _, name in { "blend_in", "blend_out", "soft" } do
+		if args[name] ~= nil and type(args[name]) ~= "number" then
+			return false
+		end
+	end
+	for _, name in { "pivot", "hold", "relative_to" } do
+		if args[name] ~= nil and type(args[name]) ~= "string" then
+			return false
+		end
+	end
+	for _, name in { "on_floor", "fresh" } do
+		if args[name] ~= nil and type(args[name]) ~= "boolean" then
+			return false
+		end
+	end
+	if args.roll ~= nil and not numbers(args.roll, 2) then
+		return false
+	end
+	for _, name in { "position", "pole" } do
+		if args[name] ~= nil and not numbers(args[name], 3) then
+			return false
+		end
+	end
 	return contact.follows == nil or type(contact.follows) == "number"
 end
 
@@ -138,6 +171,12 @@ local function soundLimb(limb: any): boolean
 		end
 		for _, packed in list do
 			if type(packed) ~= "table" or type(packed.t) ~= "number" or type(packed.v) ~= "number" then
+				return false
+			end
+			if type(packed.i) ~= "number" then
+				return false
+			end
+			if (packed.l ~= nil and type(packed.l) ~= "number") or (packed.r ~= nil and type(packed.r) ~= "number") then
 				return false
 			end
 		end
@@ -188,6 +227,8 @@ function ContactPlan.load(clip: Instance): Plan
 		next = if type(plan.next) == "number" then math.max(plan.next, next) else next,
 		contacts = contacts,
 		limbs = limbs,
+		duration = if type(plan.duration) == "number" then plan.duration else nil,
+		looping = if type(plan.looping) == "boolean" then plan.looping else nil,
 	}
 end
 
@@ -267,13 +308,6 @@ function ContactPlan.window(args: { [string]: any }, duration: number, looping: 
 	return intervals((firstFrame - 1) / RATE, (lastFrame + 1) / RATE, duration, looping)
 end
 
--- The time a pin holds the limb, with its blends: while it holds, its hand or foot follows
--- the part it is held against.
-local function holding(args: { [string]: any }, duration: number, looping: boolean): { Interval }
-	local from, to = span(args, duration)
-	return intervals(from - (args.blend_in or 0), to + (args.blend_out or 0), duration, looping)
-end
-
 local function inside(time: number, list: { Interval }): boolean
 	for _, interval in list do
 		if time >= interval[1] - TOLERANCE and time <= interval[2] + TOLERANCE then
@@ -304,6 +338,36 @@ local function heldFrames(args: { [string]: any }, duration: number, looping: bo
 		frames[if looping and loopFrames > 0 then frame % loopFrames else frame] = true
 	end
 	return frames
+end
+
+-- The whole frames a pin writes with its blends (not the guard frames either side): while
+-- it does, its hand or foot follows the part it is held against.
+local function holdingFrames(args: { [string]: any }, duration: number, looping: boolean): { [number]: boolean }
+	local from, to = span(args, duration)
+	local frames = {}
+	local loopFrames = math.round(duration * RATE)
+	local first = math.ceil((from - (args.blend_in or 0)) * RATE - FRAME_SLACK)
+	local last = math.floor((to + (args.blend_out or 0)) * RATE + FRAME_SLACK)
+	for frame = first, last do
+		if looping and loopFrames > 0 then
+			frames[frame % loopFrames] = true
+		elseif frame >= 0 and frame <= loopFrames then
+			frames[frame] = true
+		end
+	end
+	return frames
+end
+
+-- A pin's first and last whole frames held (in a loop, counted round from the start).
+local function ends(args: { [string]: any }, duration: number, looping: boolean): (number, number)
+	local from, to = span(args, duration)
+	local first = math.ceil(from * RATE - FRAME_SLACK)
+	local last = math.floor(to * RATE + FRAME_SLACK)
+	local loopFrames = math.round(duration * RATE)
+	if looping and loopFrames > 0 then
+		return first % loopFrames, last % loopFrames
+	end
+	return first, last
 end
 
 local CHANNELS = { "rotation.x", "rotation.y", "rotation.z" }
@@ -379,9 +443,15 @@ function ContactPlan.overlap(a: Contact, b: Contact, duration: number, looping: 
 	)
 end
 
--- Whether a contact holding against `anchor` does so while `mover` holds its limb.
+-- Whether two contacts write any of the same whole frames, blends included.
 function ContactPlan.heldTogether(a: Contact, b: Contact, duration: number, looping: boolean): boolean
-	return meet(holding(a.args, duration, looping), holding(b.args, duration, looping), TOLERANCE)
+	local frames = holdingFrames(b.args, duration, looping)
+	for frame in holdingFrames(a.args, duration, looping) do
+		if frames[frame] then
+			return true
+		end
+	end
+	return false
 end
 
 -- The contacts given, with every contact of the same limb whose frames overlap theirs, and
@@ -443,34 +513,17 @@ function ContactPlan.replaced(plan: Plan, args: { [string]: any }, duration: num
 	return found
 end
 
--- Whether two times are the same moment: in a loop, its end is its start.
-local function same(a: number, b: number, duration: number, looping: boolean): boolean
-	if math.abs(a - b) < TOLERANCE then
-		return true
-	end
-	return looping and duration > 0 and math.abs(math.abs(a - b) - duration) < TOLERANCE
-end
-
 local function components(cframe: CFrame): { number }
 	return { cframe:GetComponents() }
 end
 
--- What a pin resolved to hold, as kept: moved along its floor speed to its first frame.
-function ContactPlan.heldAt(
-	hold: { tip: CFrame, point: Vector3, turn: CFrame, travel: Vector3? },
-	args: { [string]: any },
-	duration: number
-): { tip: { number }, point: { number }, turn: { number } }
+-- What a pin resolved to hold, as kept: moved along its floor speed from the time it was
+-- worked out at to its first frame, by the times the pin itself used.
+function ContactPlan.heldAt(hold: { [string]: any }): { tip: { number }, point: { number }, turn: { number } }
 	local tip = components(hold.tip)
 	local point = { hold.point.X, hold.point.Y, hold.point.Z }
-	local at = args.at
-	if hold.travel and at ~= nil then
-		local from, to = args.time_from, args.time_to
-		-- In a range across a loop's end, a reference time after the end is a lap on.
-		if to < from and at < from - TOLERANCE then
-			at += duration
-		end
-		local back = from - at
+	if hold.travel and hold.from and hold.at then
+		local back = hold.from - hold.at
 		local travel = { hold.travel.X, hold.travel.Y, hold.travel.Z }
 		for axis = 1, 3 do
 			tip[axis] += travel[axis] * back
@@ -484,7 +537,7 @@ end
 function ContactPlan.remember(
 	plan: Plan,
 	args: { [string]: any },
-	hold: { tip: CFrame, point: Vector3, turn: CFrame, travel: Vector3? },
+	hold: { [string]: any },
 	duration: number,
 	looping: boolean
 ): Contact?
@@ -495,14 +548,20 @@ function ContactPlan.remember(
 	for _, name in KEPT do
 		kept[name] = args[name]
 	end
-	-- Carrying on from the contact before it on the same limb: it starts where that one
-	-- ends (in a loop, its end being its start), takes its pose from there, and is not put
-	-- elsewhere by position.
+	-- Carrying on from the contact before it on the same limb: its first frame is that one's
+	-- last (in a loop, the end being the start), it takes its pose from there, and is not
+	-- put elsewhere by position.
 	local follows: number? = nil
-	if args.position == nil and (args.at == nil or math.abs(args.at - args.time_from) < TOLERANCE) then
+	local first = ends(args, duration, looping)
+	local reads = args.at == nil or math.abs(args.at * RATE - math.ceil(args.time_from * RATE - FRAME_SLACK)) < 0.5
+	if args.position == nil and reads then
+		local loopFrames = math.round(duration * RATE)
 		for _, contact in plan.contacts do
-			if contact.part == args.part and same(contact.args.time_to, args.time_from, duration, looping) then
-				follows = contact.id
+			if contact.part == args.part then
+				local _, last = ends(contact.args, duration, looping)
+				if last == first or (looping and loopFrames > 0 and (last - first) % loopFrames == 0) then
+					follows = contact.id
+				end
 			end
 		end
 	end
@@ -510,7 +569,7 @@ function ContactPlan.remember(
 		id = plan.next,
 		part = args.part,
 		args = kept,
-		hold = ContactPlan.heldAt(hold, args, duration),
+		hold = ContactPlan.heldAt(hold),
 		travel = if hold.travel then { hold.travel.X, hold.travel.Y, hold.travel.Z } else nil,
 		follows = follows,
 	}
@@ -636,6 +695,10 @@ end
 -- Sets the limb's keys over `region` back to its own.
 function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { Interval })
 	local limb = limbOf(plan, part)
+	-- If setting the keys back would shorten the clip, its last keys stay: pins reaching its
+	-- end would otherwise be refused. A pin writing that frame writes it again anyway.
+	local clipEnd = Store.duration(clip)
+	local ending: { { curve: Instance, key: Key } } = {}
 	for _, channel in channelsOf(part) do
 		local own: { any } = limb.own[channel.name] or {}
 		local curve = Store.channel(clip, channel.joint, channel.channel, #own > 0)
@@ -644,6 +707,8 @@ function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { I
 			for _, key in Store.keys(curve) do
 				if not inside(key.time, region) then
 					table.insert(kept, key)
+				elseif key.time >= clipEnd - TOLERANCE and not at(own, key.time, "t") then
+					table.insert(ending, { curve = curve :: Instance, key = key })
 				end
 			end
 			for _, packed in own do
@@ -655,6 +720,13 @@ function ContactPlan.reset(clip: Instance, plan: Plan, part: string, region: { I
 				return a.time < b.time
 			end)
 			Store.setKeys(curve :: Instance, kept)
+		end
+	end
+	if #ending > 0 and Store.duration(clip) < clipEnd - TOLERANCE then
+		for _, item in ending do
+			local keys = Store.keys(item.curve)
+			table.insert(keys, item.key)
+			Store.setKeys(item.curve, keys)
 		end
 	end
 end
@@ -709,6 +781,9 @@ function ContactPlan.release(clip: Instance, plan: Plan, contact: Contact, durat
 		end
 		for _, key in keysIn(clip, channel.joint, channel.channel, region) do
 			table.insert(own, packKey(key))
+			-- Recorded as left too, so that if the agent deletes it, the next comparison sees
+			-- that and lets it go.
+			table.insert(left, { key.time, key.value, INTERPOLATIONS[key.interpolation] or 2 })
 		end
 		table.sort(own, function(a: any, b: any)
 			return a.t < b.t
@@ -769,18 +844,6 @@ local function groups(plan: Plan, part: string, duration: number, looping: boole
 	return list
 end
 
--- Whether a retimed range moves any of a limb's keys over a region.
-local function touched(clip: Instance, part: string, region: { Interval }, from: number, to: number): boolean
-	for _, channel in channelsOf(part) do
-		for _, key in keysIn(clip, channel.joint, channel.channel, region) do
-			if key.time >= from - TOLERANCE and key.time <= to + TOLERANCE then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 local function within(region: { Interval }, from: number, to: number): boolean
 	for _, interval in region do
 		if interval[1] < from - TOLERANCE or interval[2] > to + TOLERANCE then
@@ -799,45 +862,12 @@ local function atSeam(region: { Interval }, duration: number): boolean
 	return false
 end
 
--- Moves a group and the limb's keys of both layers over its frames: as shift_time moves
--- keys, onto the nearest whole frame, or round a loop by exactly the offset.
-local function move(
-	plan: Plan,
-	group: { Contact },
-	region: { Interval },
-	offset: number,
-	duration: number,
-	wrap: boolean
-)
-	local function moved(time: number): number
-		if wrap then
-			return (time + offset) % duration
-		end
-		return math.round((time + offset) * RATE) / RATE
-	end
-	local limb = plan.limbs[group[1].part]
-	if limb then
-		for _, list in limb.own do
-			for _, packed in list do
-				if inside(packed.t, region) then
-					packed.t = moved(packed.t)
-				end
-			end
-		end
-		for _, list in limb.left do
-			for _, entry in list do
-				if inside(entry[1], region) then
-					entry[1] = moved(entry[1])
-				end
-			end
-		end
-	end
-	local delta = if wrap then offset else math.round(offset * RATE) / RATE
-	for _, contact in group do
-		local from, to = contact.args.time_from + delta, contact.args.time_to + delta
-		contact.args.time_from = if wrap then from % duration else from
-		contact.args.time_to = if wrap then to % duration else to
-	end
+local function wholeFrames(offset: number): boolean
+	return math.abs(offset * RATE - math.round(offset * RATE)) < FRAME_SLACK
+end
+
+local function onFrame(time: number): boolean
+	return math.abs(time * RATE - math.round(time * RATE)) < FRAME_SLACK
 end
 
 -- The same joint on the rig's other side.
@@ -850,10 +880,83 @@ local function counterpart(joint: string): string
 	return joint
 end
 
--- Before an operation that changes the clip's timing: which groups it moves whole and
--- which it changes in a way they can't follow. `operation` is checked; the clip is as it
--- was before it runs. Returns a function that, run after the operation, moves and forgets
--- them, and returns how many were forgotten.
+-- What a retiming over [from, to] does to a group: the limb's keys over its frames that it
+-- moves, those it leaves, those after it, and whether any whole frame of the group lies in
+-- the range at all.
+type Split = { inside: number, before: number, after: number, offFrame: boolean, frames: boolean }
+local function split(clip: Instance, part: string, region: { Interval }, from: number, to: number): Split
+	local result: Split = { inside = 0, before = 0, after = 0, offFrame = false, frames = false }
+	for _, channel in channelsOf(part) do
+		for _, key in keysIn(clip, channel.joint, channel.channel, region) do
+			if key.time < from - TOLERANCE then
+				result.before += 1
+			elseif key.time > to + TOLERANCE then
+				result.after += 1
+			else
+				result.inside += 1
+			end
+			if not onFrame(key.time) then
+				result.offFrame = true
+			end
+		end
+	end
+	for _, interval in region do
+		for frame = math.ceil(interval[1] * RATE - FRAME_SLACK), math.floor(interval[2] * RATE + FRAME_SLACK) do
+			local time = frame / RATE
+			if time >= from - TOLERANCE and time <= to + TOLERANCE then
+				result.frames = true
+			end
+		end
+	end
+	return result
+end
+
+-- A group to move, with the entries of both layers over its frames picked out before
+-- anything moves, so no entry is moved twice.
+type Move = { group: { Contact }, entries: { any }, offset: number, wrap: boolean }
+local function pick(plan: Plan, group: { Contact }, region: { Interval }, offset: number, wrap: boolean): Move
+	local entries = {}
+	local limb = plan.limbs[group[1].part]
+	if limb then
+		for _, list in limb.own do
+			for _, packed in list do
+				if inside(packed.t, region) then
+					table.insert(entries, { packed, "t" })
+				end
+			end
+		end
+		for _, list in limb.left do
+			for _, entry in list do
+				if inside(entry[1], region) then
+					table.insert(entries, { entry, 1 })
+				end
+			end
+		end
+	end
+	return { group = group, entries = entries, offset = offset, wrap = wrap }
+end
+
+local function apply(move: Move, duration: number)
+	local function moved(time: number): number
+		local result = time + move.offset
+		return if move.wrap then result % duration else result
+	end
+	for _, item in move.entries do
+		local entry, field = item[1], item[2]
+		entry[field] = moved(entry[field])
+	end
+	for _, contact in move.group do
+		contact.args.time_from = moved(contact.args.time_from)
+		contact.args.time_to = moved(contact.args.time_to)
+	end
+end
+
+-- Before an operation that changes the clip's timing or sides: which groups it moves whole
+-- and which it changes in a way they can't follow. A group follows only a move by whole
+-- frames of all its keys together, which moves each key exactly; any other change to its
+-- frames forgets it, its keys staying as the limb's own. `operation` is checked; the clip
+-- is as it was before it runs. Returns a function that, run after the operation, moves
+-- and forgets them, and returns how many were forgotten.
 function ContactPlan.prepare(
 	clip: Instance,
 	plan: Plan,
@@ -862,7 +965,7 @@ function ContactPlan.prepare(
 	looping: boolean
 ): () -> number
 	local kind = operation.type
-	local moves: { { group: { Contact }, region: { Interval }, offset: number, wrap: boolean } } = {}
+	local moves: { Move } = {}
 	local forgotten: { Contact } = {}
 	local function forgetAll(group: { Contact })
 		for _, contact in group do
@@ -901,8 +1004,10 @@ function ContactPlan.prepare(
 			for _, group in groups(plan, part, duration, looping) do
 				local region = ContactPlan.region(group, duration, looping)
 				if kind == "shift_time" and operation.wrap then
-					-- Round the loop: a group at the loop's end, before or after, can't be
-					-- followed across it, where the curves are cut and joined.
+					-- Round the loop, where the curves are cut and joined at its end: a group at
+					-- the end, before or after, is forgotten, as is any when the move isn't by
+					-- whole frames, which leaves the keys between frames.
+					local whole = split(clip, part, region, -1, duration + 1)
 					local after = {}
 					for _, contact in group do
 						local args = table.clone(contact.args)
@@ -912,27 +1017,59 @@ function ContactPlan.prepare(
 							table.insert(after, interval)
 						end
 					end
-					if atSeam(region, duration) or atSeam(after, duration) then
+					if
+						not wholeFrames(operation.offset)
+						or whole.offFrame
+						or atSeam(region, duration)
+						or atSeam(after, duration)
+					then
 						forgetAll(group)
 					else
-						table.insert(moves, { group = group, region = region, offset = operation.offset, wrap = true })
+						table.insert(moves, pick(plan, group, region, operation.offset, true))
 					end
 				elseif kind == "shift_time" then
-					if within(region, operation.time_from, operation.time_to) then
-						table.insert(moves, { group = group, region = region, offset = operation.offset, wrap = false })
-					elseif touched(clip, part, region, operation.time_from, operation.time_to) then
+					local cut = split(clip, part, region, operation.time_from, operation.time_to)
+					if cut.inside == 0 and not cut.frames then
+						-- Nothing of it moves.
+					elseif
+						cut.before == 0
+						and cut.after == 0
+						and within(region, operation.time_from, operation.time_to)
+						and wholeFrames(operation.offset)
+						and not cut.offFrame
+					then
+						table.insert(moves, pick(plan, group, region, operation.offset, false))
+					else
 						forgetAll(group)
 					end
 				elseif kind == "scale_time" then
-					local anchor = if operation.anchor ~= nil then operation.anchor else operation.time_from
-					if touched(clip, part, region, operation.time_from, operation.time_to) then
+					local cut = split(clip, part, region, operation.time_from, operation.time_to)
+					local reachesPast = false
+					for _, interval in region do
+						if interval[2] > operation.time_to + TOLERANCE then
+							reachesPast = true
+						end
+					end
+					if cut.inside > 0 or cut.frames then
 						forgetAll(group)
-					elseif operation.ripple and region[1] and region[1][1] > operation.time_to + TOLERANCE then
+					elseif operation.ripple and reachesPast then
+						-- Everything after the range moves on by as much as its end does.
+						local anchor = if operation.anchor ~= nil then operation.anchor else operation.time_from
 						local grown = (operation.time_to - anchor) * (operation.factor - 1)
-						table.insert(moves, { group = group, region = region, offset = grown, wrap = false })
+						if
+							cut.before == 0
+							and within(region, operation.time_to, math.huge)
+							and wholeFrames(grown)
+							and not cut.offFrame
+						then
+							table.insert(moves, pick(plan, group, region, grown, false))
+						else
+							forgetAll(group)
+						end
 					end
 				elseif kind == "reverse_time" then
-					if touched(clip, part, region, operation.time_from, operation.time_to) then
+					local cut = split(clip, part, region, operation.time_from, operation.time_to)
+					if cut.inside > 0 or cut.frames then
 						forgetAll(group)
 					end
 				end
@@ -940,8 +1077,8 @@ function ContactPlan.prepare(
 		end
 	end
 	return function(): number
-		for _, entry in moves do
-			move(plan, entry.group, entry.region, entry.offset, duration, entry.wrap)
+		for _, move in moves do
+			apply(move, duration)
 		end
 		local parts: { [string]: boolean } = {}
 		for _, contact in forgotten do
@@ -956,6 +1093,40 @@ function ContactPlan.prepare(
 		end
 		return #forgotten
 	end
+end
+
+-- Before contacts are worked with: if the clip's length or whether it loops has changed
+-- since, contacts that ran across the loop's end or touched it are forgotten, as they
+-- were made for a loop that is no longer there. Returns how many.
+function ContactPlan.settle(clip: Instance, plan: Plan, duration: number, looping: boolean): number
+	local was, wasLooping = plan.duration, plan.looping
+	plan.duration, plan.looping = duration, looping
+	if was == nil or wasLooping == nil or not wasLooping then
+		return 0
+	end
+	if looping and math.abs(was - duration) < TOLERANCE then
+		return 0
+	end
+	local gone = {}
+	for _, contact in plan.contacts do
+		if
+			contact.args.time_to < contact.args.time_from or atSeam(ContactPlan.window(contact.args, was, true), was)
+		then
+			table.insert(gone, contact)
+		end
+	end
+	local parts: { [string]: boolean } = {}
+	for _, contact in gone do
+		parts[contact.part] = true
+		ContactPlan.release(clip, plan, contact, was, true)
+	end
+	for _, contact in gone do
+		ContactPlan.forget(plan, contact)
+	end
+	for part in parts do
+		ContactPlan.prune(plan, part, duration, looping)
+	end
+	return #gone
 end
 
 -- Whether a contact holds any of a stretch of time (one across a loop's end included).

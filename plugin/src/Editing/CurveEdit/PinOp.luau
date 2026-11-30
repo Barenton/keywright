@@ -292,7 +292,16 @@ Ops.pin = {
 		end
 		-- What it holds, for remembering it as a contact.
 		if context.holds then
-			context.holds.last = { tip = tipLocal, point = pointLocal, turn = heldTurn, travel = travel }
+			-- With the times it was worked out at (in a range across a loop's end, as Seam has
+			-- turned the clip), so that a travelling target can be moved to its first frame.
+			context.holds.last = {
+				tip = tipLocal,
+				point = pointLocal,
+				turn = heldTurn,
+				travel = travel,
+				from = from,
+				at = operation.at or from,
+			}
 		end
 
 		-- For fit_hips: which way is up for the hips' position, the hips' drop at each

@@ -167,14 +167,20 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 	-- at its end. What the pins left is recorded straight after they run (see
 	-- ContactPlan.mark), so nothing later in the batch is taken for theirs.
 	local plan: ContactPlan.Plan? = nil
+	local function looping(): boolean
+		return (clip :: any).Loop == true
+	end
+	-- Each time they are used: if the loop has changed under them, contacts across its end
+	-- are forgotten first.
 	local function planOf(): ContactPlan.Plan
 		if not plan then
 			plan = ContactPlan.load(clip)
 		end
+		local gone = ContactPlan.settle(clip, plan :: ContactPlan.Plan, Store.duration(clip), looping())
+		if gone > 0 then
+			count(changed, "contacts_forgotten", gone)
+		end
 		return plan :: ContactPlan.Plan
-	end
-	local function looping(): boolean
-		return (clip :: any).Loop == true
 	end
 	for index, operation in list do
 		reaching = reaching or REACHING[operation.type] == true
@@ -196,15 +202,6 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			local part = operation.part
 			local replaced = ContactPlan.replaced(current, operation, duration, looping())
 			local remembered = not (operation.fit_hips or operation.keep)
-			if remembered then
-				-- The limb's keys compared with what its pins left, this pin's frames
-				-- included, before it writes there.
-				local region = ContactPlan.region(ContactPlan.ofPart(current, part), duration, looping())
-				for _, interval in ContactPlan.window(operation, duration, looping()) do
-					table.insert(region, interval)
-				end
-				ContactPlan.sync(clip, current, part, region)
-			end
 			if #replaced > 0 then
 				-- A contact this pin holds more than a shared frame with is replaced. With the
 				-- contacts it shares frames with, its frames are set back to the limb's own
@@ -237,6 +234,14 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 				end
 			end
 			if remembered then
+				-- The limb's keys compared with what its pins left, this pin's frames included,
+				-- just before it writes there (after any contacts it shares frames with are
+				-- pinned again, which records only their own frames).
+				local region = ContactPlan.region(ContactPlan.ofPart(current, part), duration, looping())
+				for _, interval in ContactPlan.window(operation, duration, looping()) do
+					table.insert(region, interval)
+				end
+				ContactPlan.sync(clip, current, part, region)
 				context.holds = {}
 				apply()
 				local hold = (context.holds :: any).last
@@ -266,7 +271,7 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		end
 	end
 	if plan then
-		local current = plan :: ContactPlan.Plan
+		local current = planOf()
 		ContactPlan.save(clip, current)
 		changed.contacts_remembered = #current.contacts
 	end

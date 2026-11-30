@@ -126,7 +126,7 @@ function ContactReplay.run(
 		context.holds = nil
 		-- One carrying on from another keeps where that now put it, for if it is forgotten.
 		if followed and hold then
-			contact.hold = ContactPlan.heldAt(hold, contact.args, duration)
+			contact.hold = ContactPlan.heldAt(hold)
 		end
 		table.insert(results, { id = contact.id, part = contact.part, status = "pinned" })
 	end
