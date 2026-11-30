@@ -148,6 +148,12 @@ local function spanOf(where: string, clip: Instance, operation: any): Span
 end
 
 Frames.count = count
+
+-- Whether a restore_revision brings back the whole clip, contacts included, rather than
+-- some joints' keys.
+function Frames.restoresWhole(operation: any): boolean
+	return operation.joints == nil and operation.channels == nil and operation.time_from == nil
+end
 Frames.missed = missed
 Frames.near = near
 Frames.readChannels = readChannels

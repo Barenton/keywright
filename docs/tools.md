@@ -110,7 +110,7 @@ Read a working copy. Returns a summary: format, duration, keyframe times, animat
 
 ## edit_animation
 
-Apply a batch of operations to a working copy atomically. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, mirror, nudge, overlap, pin, place_on_floor, reduce_keys and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.
+Apply a batch of operations to a working copy atomically. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, forget_contacts, mirror, nudge, overlap, pin, place_on_floor, reduce_keys, repin, restore_revision and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Apply a batch of operations to a working copy atomically. A keyframe clip takes 
 
 Each item of `operations` is one of these, chosen by its `type`.
 
-[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
+[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`restore_revision`](#restore_revision) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
 
 #### set_pose
 
@@ -350,6 +350,18 @@ Curve clips only. Copy the pose the clip has at one time to a key at another, fo
 | `joints` | list of texts (1 to 32 items) |  | The joints to key at `to`. Default: every joint. With mirror, each takes the pose of its counterpart on the other side. |
 | `mirror` | true or false |  | Copy the pose as its mirror image. Default false. |
 | `channels` | list of any of `rotation`, `position` (1 to 2 items) |  | Default: both. |
+
+#### restore_revision
+
+Curve clips only. Bring back an earlier revision of this working copy: "previous" (as it was before its last edit) or one by name, as "r7" (the last 8 before each edit are kept, as for compare_with). On its own it brings back the whole clip as it was then: keys, markers, settings and the contacts it remembered. With joints, channels or a time range, only those keys come back, those joints' keys in the range replaced by the revision's, and the rest of the clip stays as it is: the hips' own keys that a place_on_floor wrote over (joints ["LowerTorso"], channels ["position"] and its range), an arm before an overlap. A limb's contacts stay as they are; keys brought back over a contact's frames are taken as the limb's own motion, so repin afterwards if they should be held. The result counts restored, or keys_restored.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `revision` | text, 1 to 12 characters | yes | "previous", or a revision such as "r7". |
+| `joints` | list of texts (1 to 32 items) |  | Only these joints' keys. Default: every joint. |
+| `channels` | list of any of `rotation`, `position` (1 to 2 items) |  | Only these channels. Default: both. |
+| `time_from` | number, 0 to 300 |  | Only keys from this time, in seconds, ends included. Give with time_to. |
+| `time_to` | number, 0 to 300 |  | Only keys up to this time, in seconds. Give with time_from. |
 
 #### add_offset
 

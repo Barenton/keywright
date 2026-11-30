@@ -7,6 +7,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 **New**
 
 - **A planted foot can pivot:** `pin` with `on_floor` takes `swivel: true`, so the foot stays flat and held at its point (with `pivot: "toe"`, the ball of the foot) while it turns about the vertical with the leg's own motion at each frame, instead of keeping one facing: the standing foot of a roundhouse kick, a spin or a turning step. The 0.14.0 baseline's kick built this from 33 single-frame pins.
+- **Going back to an earlier revision:** `restore_revision` brings back `"previous"` or a revision such as `"r7"` of the working copy (the last 8 before each edit are kept): on its own, the whole clip as it was then, its contacts included; with `joints`, `channels` or a time range, only those keys, as the hips' own keys a `place_on_floor` wrote over. The 0.14.0 baseline's jump rebuilt a revision by hand, and its fall retyped hip keys.
 
 **Fixed**
 

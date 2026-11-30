@@ -81,6 +81,18 @@ export const curveOperations = [
 	}),
 	z.object({
 		type: z
+			.literal("restore_revision")
+			.describe(
+				'Curve clips only. Bring back an earlier revision of this working copy: "previous" (as it was before its last edit) or one by name, as "r7" (the last 8 before each edit are kept, as for compare_with). On its own it brings back the whole clip as it was then: keys, markers, settings and the contacts it remembered. With joints, channels or a time range, only those keys come back, those joints\' keys in the range replaced by the revision\'s, and the rest of the clip stays as it is: the hips\' own keys that a place_on_floor wrote over (joints ["LowerTorso"], channels ["position"] and its range), an arm before an overlap. A limb\'s contacts stay as they are; keys brought back over a contact\'s frames are taken as the limb\'s own motion, so repin afterwards if they should be held. The result counts restored, or keys_restored.',
+			),
+		revision: z.string().min(1).max(12).describe('"previous", or a revision such as "r7".'),
+		joints: z.array(z.string()).min(1).max(32).optional().describe("Only these joints' keys. Default: every joint."),
+		channels: z.array(z.enum(["rotation", "position"])).min(1).max(2).optional().describe("Only these channels. Default: both."),
+		time_from: time("Only keys from this time, in seconds, ends included. Give with time_to.").optional(),
+		time_to: time("Only keys up to this time, in seconds. Give with time_from.").optional(),
+	}),
+	z.object({
+		type: z
 			.literal("add_offset")
 			.describe(
 				"Curve clips only. Add a turn or a move to one joint over a time range, on top of the motion it has, easing in and out: lean the chest further forward through a punch, drop the hips lower while landing, without working out new angles at every key. The amounts are added to the joint's own angles, as set_key gives them, and its position. Written at every frame and then reduced to as few keys as keep it, so the curves stay editable. The joint's motion outside the range and its blends is unchanged.",

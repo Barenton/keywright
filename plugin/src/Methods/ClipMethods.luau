@@ -159,6 +159,17 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 			-- Each keyframe clip named, and the times read from it with where each goes.
 			local sampled: { [string]: { source: Instance, times: { { from: number, to: number } } } } = {}
 			for index, operation in params.operations do
+				-- An earlier revision to bring back, by the name restore_revision gives it.
+				local revision = type(operation) == "table"
+					and operation.type == "restore_revision"
+					and operation.revision
+				if
+					type(revision) == "string"
+					and not clips[revision]
+					and (revision == "previous" or string.match(revision, "^r%d+$"))
+				then
+					clips[revision] = Clips.earlierRevision(working, revision, `operations[{index - 1}].revision`)
+				end
 				local name = type(operation) == "table" and operation.type == "copy_pose" and operation.from_clip
 				if type(name) ~= "string" or type(operation.from) ~= "number" or type(operation.to) ~= "number" then
 					continue

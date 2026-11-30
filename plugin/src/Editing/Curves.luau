@@ -331,6 +331,12 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 			for part in parts do
 				ContactPlan.mark(clip, current, part, Store.duration(clip), looping())
 			end
+		elseif operation.type == "restore_revision" then
+			apply()
+			-- The whole clip back brings back the contacts it remembered then, read afresh.
+			if Frames.restoresWhole(operation) then
+				plan = nil
+			end
 		elseif MOVING[operation.type] and (plan or ContactPlan.has(clip)) then
 			local follow = ContactPlan.prepare(clip, planOf(), operation, Store.duration(clip), looping())
 			apply()

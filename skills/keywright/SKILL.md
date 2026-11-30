@@ -217,7 +217,9 @@ Run `validate_animation`, then review the final version as a whole:
 1. A **pose strip** of every key moment, from the views that matter.
 2. A **motion plot** of the whole clip.
 3. `compare_with: "previous"` (the clip before your last edit), so the revision changed
-   what you meant and nothing else; `"r7"` names an earlier revision.
+   what you meant and nothing else; `"r7"` names an earlier revision. If a revision made
+   things worse, `restore_revision` brings back an earlier one, whole, or only some joints'
+   keys over a range (the hips' own keys after a `place_on_floor`), rather than rebuilding it.
 
 It's done when **all** of these hold:
 - Every key moment reads in the strip as the plan says.

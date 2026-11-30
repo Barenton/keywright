@@ -2,6 +2,7 @@
 -- The clip's own settings, its markers, and going back to the clip it was opened from.
 
 local Frames = require("./Frames")
+local ContactPlan = require("./ContactPlan")
 local Convert = require("./Convert")
 local Need = require("./Need")
 local Operations = require("../Operations")
@@ -131,6 +132,112 @@ Ops.restore_source = {
 			(clip :: any).Priority = source.Priority
 		end
 		count(changed, "restored")
+	end,
+}
+
+Ops.restore_revision = {
+	check = function(where: string, operation: any, joints: { [string]: any })
+		local revision = operation.revision
+		if type(revision) ~= "string" or not (revision == "previous" or string.match(revision, "^r%d+$")) then
+			refuse(where, 'revision must be "previous" or a revision of this working copy such as "r7".')
+		end
+		Need.needJoints(where, operation.joints, joints)
+		if operation.channels ~= nil then
+			if type(operation.channels) ~= "table" or #operation.channels == 0 then
+				refuse(where, "channels must list at least one of rotation, position.")
+			end
+			for _, name in operation.channels do
+				needOneOf(where, name, "each of channels", { "rotation", "position" })
+			end
+		end
+		if operation.time_from ~= nil or operation.time_to ~= nil then
+			Need.needRange(where, operation)
+		end
+	end,
+
+	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
+		local found = context.clips and context.clips[operation.revision]
+		if not found or not Store.isCurves(found) then
+			refuse(where, `revision {operation.revision} of this working copy was not found.`)
+		end
+		local earlier = found :: Instance
+		if Frames.restoresWhole(operation) then
+			-- Everything comes back: keys, markers, settings, and the contacts it remembered.
+			for _, child in clip:GetChildren() do
+				child.Parent = nil
+			end
+			for _, child in earlier:GetChildren() do
+				child:Clone().Parent = clip
+			end
+			(clip :: any).Loop = (earlier :: any).Loop;
+			(clip :: any).Priority = (earlier :: any).Priority
+			clip:SetAttribute(ContactPlan.ATTRIBUTE, earlier:GetAttribute(ContactPlan.ATTRIBUTE))
+			count(changed, "restored")
+			return
+		end
+		-- Only the keys named come back, in the range when one is given; the rest of the clip,
+		-- its contacts included, stays as it is.
+		local wanted: { [string]: boolean }? = nil
+		if operation.joints then
+			wanted = {}
+			for _, name in operation.joints do
+				(wanted :: { [string]: boolean })[name] = true
+			end
+		end
+		local kinds = {}
+		for _, kind in operation.channels or { "rotation", "position" } do
+			kinds[kind] = true
+		end
+		local from, to = operation.time_from, operation.time_to
+		local function inside(key: Store.Key): boolean
+			return from == nil or (key.time >= from - Store.TIME_TOLERANCE and key.time <= to + Store.TIME_TOLERANCE)
+		end
+		local function chosen(track: Store.Track): boolean
+			local kind = string.match(track.channel, "^(%a+)%.") :: string
+			return (wanted == nil or wanted[track.joint] == true) and kinds[kind] == true
+		end
+		-- Every channel either clip has, so one the earlier revision didn't animate is cleared.
+		type Pair = { joint: string, channel: string, now: Instance?, before: Instance? }
+		local pairs_: { [string]: Pair } = {}
+		for _, track in Store.tracks(clip) do
+			if chosen(track) then
+				pairs_[`{track.joint}/{track.channel}`] =
+					{ joint = track.joint, channel = track.channel, now = track.curve }
+			end
+		end
+		for _, track in Store.tracks(earlier) do
+			if chosen(track) then
+				local name = `{track.joint}/{track.channel}`
+				local entry: Pair = pairs_[name] or { joint = track.joint, channel = track.channel }
+				entry.before = track.curve
+				pairs_[name] = entry
+			end
+		end
+		local restored = 0
+		for _, entry in pairs_ do
+			local keys: { Store.Key } = {}
+			if entry.now then
+				for _, key in Store.keys(entry.now :: Instance) do
+					if not inside(key) then
+						table.insert(keys, key)
+					end
+				end
+			end
+			if entry.before then
+				for _, key in Store.keys(entry.before :: Instance) do
+					if inside(key) then
+						table.insert(keys, key)
+						restored += 1
+					end
+				end
+			end
+			table.sort(keys, function(a, b)
+				return a.time < b.time
+			end)
+			local curve = entry.now or Store.channel(clip, entry.joint, entry.channel, true)
+			Store.setKeys(curve :: Instance, keys)
+		end
+		count(changed, "keys_restored", restored)
 	end,
 }
 
