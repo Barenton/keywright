@@ -4,12 +4,13 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-30
+
 **New**
 
 - **A planted foot can pivot:** `pin` with `on_floor` takes `swivel: true`, so the foot stays flat and held at its point (with `pivot: "toe"`, the ball of the foot) while it turns about the vertical with the leg's own motion at each frame, instead of keeping one facing: the standing foot of a roundhouse kick, a spin or a turning step. The 0.14.0 baseline's kick built this from 33 single-frame pins.
 - **Going back to an earlier revision:** `restore_revision` brings back `"previous"` or a revision such as `"r7"` of the working copy (the last 8 before each edit are kept): on its own, the whole clip as it was then, its contacts included; with `joints`, `channels` or a time range, only those keys, as the hips' own keys a `place_on_floor` wrote over. The 0.14.0 baseline's jump rebuilt a revision by hand, and its fall retyped hip keys.
-
-- **Why a pin fell short:** each entry of `out_of_reach_by_operation` (from `pin`, `nudge` and `repin`) gives a `cause`: `too_far`, beyond the limb held straight, or `too_near`, nearer than it folds. The 0.14.0 baseline's fall pinned a hand flat on the floor out of reach with no hint which.
+- **Why a pin fell short:** each entry of `out_of_reach_by_operation` (from `pin`, `nudge` and `repin`) gives a `cause`: `too_far`, beyond the limb held straight, or `too_near`, nearer than it folds (`too_far_and_too_near` when its frames have both). The 0.14.0 baseline's fall pinned a hand flat on the floor out of reach with no hint which.
 - **Which way a part faces:** `measure` takes `along: "facing"`, the turn about the vertical in degrees from the rig's forward or from another part, counting on past 180 through a spin; `track` gives each part's `facing` too. The 0.14.0 baseline's kick had no way to read how far the hips had turned over.
 - **A pin gives its contact's id:** `new_contacts` lists each contact a batch's pins made (id, part and place in the batch), for `repin` and `forget_contacts` without reading the clip.
 
@@ -251,7 +252,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/Barenton/keywright/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Barenton/keywright/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Barenton/keywright/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Barenton/keywright/compare/v0.11.0...v0.12.0
