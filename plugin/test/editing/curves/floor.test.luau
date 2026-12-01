@@ -57,6 +57,51 @@ case("clear_floor lifts a hand or foot to a clearance, and leaves the rest", fun
 	)
 end)
 
+case("clear_floor turns an upper arm up at the shoulder, carrying the arm beyond it", function()
+	-- The hips so low that the upper arm, hanging, sinks into the floor in the middle.
+	local function sunk(): any
+		local clip = blank()
+		realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, -3.2, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 0.5, position = { 0, -3.55, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, -3.2, 0 } },
+			{ type = "auto_tangents", time_from = 0, time_to = 1 },
+		})
+		return clip
+	end
+	local original = sunk()
+	check("before, the upper arm sinks", lowestAt(original, 0.5, { "LeftUpperArm" }) < FLOOR - 0.1)
+	local clip = sunk()
+	local changed = realRun(clip, {
+		{ type = "clear_floor", part = "LeftUpperArm", time_from = 0, time_to = 1, clearance = 0.05 },
+	}) :: any
+	check("frames were lifted", (changed.frames_lifted or 0) > 5, changed.frames_lifted)
+	check("by a turn it gives", (changed.largest_lift_degrees or 0) > 5, changed.largest_lift_degrees)
+	check("every one far enough", (changed.frames_out_of_reach or 0) == 0, changed.frames_out_of_reach)
+	local low, moved = math.huge, 0
+	local _, c1 = Kit.Rig.rest(REAL.LeftUpperArm)
+	for frame = 0, 30 do
+		local time = frame / 30
+		low = math.min(low, lowestAt(clip, time, { "LeftUpperArm" }))
+		-- The shoulder, where the upper arm turns, stays where it was.
+		local before = (placedAt(original, time).LeftUpperArm * c1).Position
+		local after = (placedAt(clip, time).LeftUpperArm * c1).Position
+		moved = math.max(moved, (after - before).Magnitude)
+	end
+	check("it never comes nearer the floor than the clearance", low > FLOOR + 0.05 - 0.004, low - FLOOR)
+	check("it turned about the shoulder", moved < 0.01, moved)
+	check("only the upper arm was keyed", #keysOf(clip, "LeftLowerArm", "rotation.x") == 0)
+	local hand = placedAt(clip, 0.5).LeftHand.Position.Y - placedAt(original, 0.5).LeftHand.Position.Y
+	check("the hand came up with it", hand > 0.2, hand)
+	check("the other arm is left as it was", lowestAt(clip, 0.5, { "RightUpperArm" }) < FLOOR - 0.1)
+
+	local function refusedClear(part: string): boolean
+		return (pcall(realRun, sunk(), { { type = "clear_floor", part = part, time_from = 0, time_to = 1 } })) == false
+	end
+	check("not the hips", refusedClear("LowerTorso"))
+	check("nor a lower leg", refusedClear("LeftLowerLeg"))
+end)
+
 case("place_on_floor lifts what sank, and leaves the rest", function()
 	local clip = squat(0.8)
 	check("before, the feet sink", lowestAt(clip, 0.5) < FLOOR - 0.7, lowestAt(clip, 0.5) - FLOOR)

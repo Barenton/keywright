@@ -407,11 +407,12 @@ From a board or ledge, as a swimmer dives:
   hand's height above the floor, so the arm must come down to it: bring the body low enough
   that the shoulder is within an arm's length (`cause: "too_far"` says it isn't), the arm
   reaching forward and down, and blend the hand in over 2–3 frames as it lands.
-- **Arms near the floor:** `overlap` on an arm that slaps down can carry it into the floor
-  and, where it ends, snap it back: give it a `limit_degrees` and a `blend_out`, and check
-  `validate_animation` for `BELOW_FLOOR` on the upper and lower arm. An upper arm in the
-  floor is lifted by turning it at the shoulder: `add_offset` on the upper arm over those
-  frames (a few degrees of X or Z away from the floor), with blends.
+- **Arms near the floor:** the floor stops an arm that `overlap` trails down onto it
+  (`frames_stopped_by_floor` counts those frames); still give it a `limit_degrees` and a
+  `blend_out`, and check `validate_animation` for `BELOW_FLOOR` on the upper and lower
+  arm. An upper arm keyed into the floor is lifted with `clear_floor` on `LeftUpperArm` or
+  `RightUpperArm` over those frames, with blends: it turns the arm up at the shoulder.
+  Then the lower arm, if it still sinks, and repin a hand held on the floor.
 - **Get-up:** roll to the side or sit up, plant a hand and a foot, push up; each stage
   needs its own contacts pinned. Weight moves over the planted foot before the body rises.
 

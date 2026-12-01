@@ -169,6 +169,48 @@ case("overlap's limit keeps a fast, wide swing from bending the elbow backwards"
 	)
 end)
 
+case("the floor stops an arm that overlap trails down onto it", function()
+	-- An arm swung down and stopped short of hanging, the hand just off the floor: trailing
+	-- with bounce would swing it on, into the floor.
+	local function slap(drop: number): any
+		local clip = blank()
+		realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, -drop, 0 } },
+			{ type = "set_key", joint = "LeftUpperArm", time = 0, rotation = { 90, 0, 0 } },
+			{ type = "set_key", joint = "LeftUpperArm", time = 0.25, rotation = { 40, 0, 0 } },
+			{ type = "set_key", joint = "LeftUpperArm", time = 1, rotation = { 40, 0, 0 } },
+			{ type = "auto_tangents", time_from = 0, time_to = 1 },
+		})
+		return clip
+	end
+	local arm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
+	local function lowest(clip: any): number
+		local low = math.huge
+		for frame = 0, 30 do
+			low = math.min(low, Kit.lowestAt(clip, frame / 30, arm))
+		end
+		return low
+	end
+	local high = slap(1.5)
+	local before = lowest(high)
+	local free = realRun(
+		high,
+		{ { type = "overlap", joints = arm, time_from = 0, time_to = 1, lag = 0.15, bounce = 0.6 } }
+	) :: any
+	check("high above the floor, it swings on lower than keyed", lowest(high) < before - 0.1, before - lowest(high))
+	check("and nothing is stopped", free.frames_stopped_by_floor == nil, free.frames_stopped_by_floor)
+
+	local low = slap(2.1)
+	check("low down, the clip keeps the hand off the floor", lowest(low) > Kit.FLOOR + 0.1)
+	local held = realRun(
+		low,
+		{ { type = "overlap", joints = arm, time_from = 0, time_to = 1, lag = 0.15, bounce = 0.6 } }
+	) :: any
+	check("the floor stops it", (held.frames_stopped_by_floor or 0) > 0, held.frames_stopped_by_floor)
+	check("so no part of the arm goes into the floor", lowest(low) > Kit.FLOOR - 0.003, lowest(low) - Kit.FLOOR)
+	check("but it still trails", (held.largest_overlap_degrees or 0) > 5, held.largest_overlap_degrees)
+end)
+
 case("overlap stays stable on a long, stiff chain, and keeps a loop closed", function()
 	-- Five joints with a very short lag make a stiff spring: it must settle once the arm stops.
 	local chain = { "LowerTorso", "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand" }

@@ -156,6 +156,23 @@ local function thousandths(value: number): number
 	return math.round(value * 1000) / 1000
 end
 
+local function sign(value: number): number
+	return if value < 0 then -1 else 1
+end
+
+-- How high a part's lowest point is, measured as a box of its size with rounded corners
+-- (see Pose.ROUNDING): the box shrunk by the rounding on every side, then that much again
+-- downward. Also the middle of the rounded corner that reaches lowest, unrounded.
+function Pose.lowestOf(cframe: CFrame, size: Vector3): (number, Vector3)
+	local round = Pose.ROUNDING * math.min(size.X, size.Y, size.Z)
+	local right, up, look = cframe.RightVector, cframe.UpVector, cframe.LookVector
+	local corner = cframe.Position
+		- right * (sign(right.Y) * (size.X / 2 - round))
+		- up * (sign(up.Y) * (size.Y / 2 - round))
+		- look * (sign(look.Y) * (size.Z / 2 - round))
+	return corner.Y - round, corner
+end
+
 -- Where the named parts are for a set of joint transforms, relative to the root part.
 function Pose.track(
 	scan: Rig.Scan,
@@ -171,15 +188,7 @@ function Pose.track(
 		if not cframe or not joint then
 			continue
 		end
-		local size = joint.part1.Size
-		-- How far the part reaches below its middle, whichever way it is turned, measured
-		-- as a box with rounded corners (see Pose.ROUNDING): the box shrunk by the rounding
-		-- on every side, then that much again downward.
-		local round = Pose.ROUNDING * math.min(size.X, size.Y, size.Z)
-		local drop = math.abs(cframe.RightVector.Y) * (size.X / 2 - round)
-			+ math.abs(cframe.UpVector.Y) * (size.Y / 2 - round)
-			+ math.abs(cframe.LookVector.Y) * (size.Z / 2 - round)
-			+ round
+		local lowest = Pose.lowestOf(cframe, joint.part1.Size)
 		local position = cframe.Position
 		-- The front across the floor; for a part tipped to face straight up or down, the way
 		-- its top or bottom points instead.
@@ -189,7 +198,7 @@ function Pose.track(
 		end
 		tracked[name] = {
 			position = { thousandths(position.X), thousandths(position.Y), thousandths(position.Z) },
-			lowest = thousandths(position.Y - drop),
+			lowest = thousandths(lowest),
 			facing = math.round(math.deg(math.atan2(-look.X, -look.Z)) * 10) / 10,
 		}
 	end

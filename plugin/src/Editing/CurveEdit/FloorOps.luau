@@ -137,17 +137,139 @@ Ops.place_on_floor = {
 	end,
 }
 
+-- The parts clear_floor lifts by turning their own joint, carrying the parts beyond with
+-- them: an upper arm turned up at the shoulder, a forearm at the elbow.
+local SEGMENTS = {
+	LeftUpperArm = true,
+	LeftLowerArm = true,
+	RightUpperArm = true,
+	RightLowerArm = true,
+	LeftUpperLeg = true,
+	RightUpperLeg = true,
+	Head = true,
+}
+
+-- The least turn that most raises a point, at its joint: about the level line square to the
+-- way it points from the joint, so it swings straight up. Straight below the joint, it
+-- swings forward.
+local function liftAxis(pivot: Vector3, point: Vector3): Vector3
+	local axis = (point - pivot):Cross(Roblox.Vector3.new(0, 1, 0))
+	if axis.Magnitude < 1e-3 then
+		return Roblox.Vector3.new(1, 0, 0)
+	end
+	return axis.Unit
+end
+
+-- Lifts one part, turning its own joint, at every frame of a span where it is nearer the
+-- floor than allowed.
+local function clearSegment(clip: Instance, operation: any, context: Context, changed: Changed, span: any)
+	local joints = context.joints
+	local name = operation.part
+	local parentName = Rig.R15_PARENTS[name]
+	local c0, c1 = Rig.rest(joints[name])
+	local size = joints[name].part1.Size
+	local channels = readChannels(clip)
+	local scan = { joints = joints } :: any
+	local identity = Roblox.CFrame.new()
+	local lowestAllowed = floorOf(joints) + (operation.clearance or 0.05)
+	local rate = Store.FRAME_RATE
+	local turns: { CFrame } = {}
+	local lifted, highest, missed, largestTurn = 0, 0, 0, 0
+	for frame = span.first, span.last do
+		local index = frame - span.first + 1
+		local time = frame / rate
+		local transforms = transformsAt(channels, time)
+		local placed = Pose.place(scan, transforms, identity)
+		local parent = placed[parentName] or identity
+		local transform = transforms[name]
+		local part = placed[name]
+		local lowest, corner = Pose.lowestOf(part, size)
+		local short = (lowestAllowed - lowest) * span.weight(time)
+		turns[index] = transform
+		if short <= 0.0005 then
+			continue
+		end
+		local target = lowest + short
+		local pivot = (parent * c0 * Roblox.CFrame.new(transform.Position)).Position
+		local axis = liftAxis(pivot, corner)
+		local function turned(angle: number): CFrame
+			return Roblox.CFrame.new(pivot)
+				* Roblox.CFrame.fromAxisAngle(axis, angle)
+				* Roblox.CFrame.new(-pivot)
+				* part
+		end
+		local function height(angle: number): number
+			return (Pose.lowestOf(turned(angle), size))
+		end
+		-- The first turn, in steps of two degrees up to a half turn, that lifts it enough,
+		-- then narrowed down; the highest reached when none does.
+		local step = math.rad(2)
+		local found: number? = nil
+		local best, bestHeight = 0, lowest
+		for count = 1, 90 do
+			local angle = count * step
+			local reached = height(angle)
+			if reached >= target then
+				found = angle
+				break
+			end
+			if reached > bestHeight then
+				best, bestHeight = angle, reached
+			end
+		end
+		local angle = best
+		if found then
+			local low, high = found - step, found
+			for _ = 1, 24 do
+				local middle = (low + high) / 2
+				if height(middle) >= target then
+					high = middle
+				else
+					low = middle
+				end
+			end
+			angle = high
+		else
+			missed += 1
+		end
+		if angle <= 0 then
+			continue
+		end
+		turns[index] = c0:Inverse() * parent:Inverse() * turned(angle) * c1
+		lifted += 1
+		highest = math.max(highest, height(angle) - lowest)
+		largestTurn = math.max(largestTurn, angle)
+	end
+	count(changed, "frames_lifted", lifted)
+	if lifted == 0 then
+		return
+	end
+	writeTurns(clip, name, channels[name] or {}, span.first, span.last, turns, Store.duration(clip), changed, true)
+	changed.largest_lift_studs = math.max(changed.largest_lift_studs or 0, rounded(highest, 3))
+	changed.largest_lift_degrees = math.max(changed.largest_lift_degrees or 0, rounded(math.deg(largestTurn), 1))
+	if missed > 0 then
+		count(changed, "frames_out_of_reach", missed)
+	end
+end
+
 Ops.clear_floor = {
 	-- Its range may run across a looping clip's end (see Seam).
 	wraps = true,
 
 	check = function(where: string, operation: any, joints: { [string]: any })
-		local chain = if type(operation.part) == "string" then Limb.CHAINS[operation.part] else nil
-		if not chain then
-			refuse(where, "part must be LeftFoot, RightFoot, LeftHand or RightHand.")
-		end
-		for _, name in chain :: { string } do
-			needJoint(where, name, joints)
+		local part = operation.part
+		local chain = if type(part) == "string" then Limb.CHAINS[part] else nil
+		if chain then
+			for _, name in chain :: { string } do
+				needJoint(where, name, joints)
+			end
+		elseif type(part) == "string" and SEGMENTS[part] then
+			needJoint(where, part, joints)
+		else
+			refuse(
+				where,
+				"part must be a hand or foot (LeftFoot, RightFoot, LeftHand, RightHand), an arm's upper or lower part, an upper leg, or the head."
+			)
 		end
 		needRange(where, operation, true)
 		local clearance = operation.clearance
@@ -163,6 +285,10 @@ Ops.clear_floor = {
 			refuse(where, "this rig's parts could not be measured, so the floor cannot be found.")
 		end
 		local span = spanOf(where, clip, operation)
+		if SEGMENTS[operation.part] then
+			clearSegment(clip, operation, context, changed, span)
+			return
+		end
 		local chain = Limb.CHAINS[operation.part]
 		local limb = { joints[chain[1]], joints[chain[2]], joints[chain[3]] }
 		local channels = readChannels(clip)

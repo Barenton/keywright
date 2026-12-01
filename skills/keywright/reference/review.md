@@ -125,7 +125,7 @@ in curve clips: that is Studio's frame rate, not a problem.
 | `END_NEAR_START` | A clip that returns to its stance ends a little off it | `copy_pose` from 0 to the last key, every joint |
 | `END_MOVING` | It returns to its stance still moving, and stops dead | Arrive at the final pose a few frames before the end and hold it, or ease in with flat tangents |
 | `POP` | A part jumps in a frame or two: a seam where a pin, blend or `place_on_floor` begins or ends while it moves | Give it a `blend_in` / `blend_out` of 3–5 frames; if it has one, key the limb's own motion over the blend nearer the hold (a swing keyed to start before a toe pin's blend ends), then `repin` |
-| `BELOW_FLOOR` | A part goes into the floor | `place_on_floor`, or raise the hips at that time, or bend the knees |
+| `BELOW_FLOOR` | A part goes into the floor | `place_on_floor`, or raise the hips at that time, or bend the knees; an arm or the head alone, `clear_floor` on that part |
 | `LOOP_ROTATION_MISMATCH`, `LOOP_POSITION_MISMATCH` | The last pose differs from the first | `copy_pose` the first frame to the last |
 | `ABRUPT_ROTATION`, `ABRUPT_MOVE` | A joint moves very fast | Meant on a snap or strike; otherwise space the keys out or ease them |
 | `KEY_OFF_FRAME` | Curve keys between frames | Move them onto multiples of 1/30 s |

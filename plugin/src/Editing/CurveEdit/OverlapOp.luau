@@ -11,6 +11,7 @@ local Store = require("./Store")
 local Write = require("./Write")
 
 local count = Frames.count
+local floorOf = Body.floorOf
 local hasGeometry = Body.hasGeometry
 local isFinite = Need.isFinite
 local near = Frames.near
@@ -86,9 +87,33 @@ Ops.overlap = {
 			end
 		end
 		local rests: { [string]: { CFrame } } = {}
+		local fullRests: { [string]: { CFrame } } = {}
 		for _, name in chain do
 			local c0, c1 = Rig.rest(joints[name])
 			rests[name] = { turnOf(c0), turnOf(c1) }
+			fullRests[name] = { c0, c1 }
+		end
+		-- The floor stops a part trailing into it, as an arm swung down onto the ground stops
+		-- there: neither it nor the parts beyond it, carried as the clip has them, goes lower
+		-- than the floor, or than the clip itself puts them.
+		local floor = floorOf(joints)
+		local beyond: { [string]: { string } } = {}
+		for _, name in chain do
+			local list = { name }
+			local inside = { [name] = true }
+			for _, other in Rig.R15_ORDER do
+				if inside[Rig.R15_PARENTS[other]] then
+					inside[other] = true
+					table.insert(list, other)
+				end
+			end
+			beyond[name] = list
+		end
+		local measured: { [string]: Vector3 } = {}
+		for _, name in Rig.R15_ORDER do
+			if not Body.NOT_FLOORED[name] and joints[name] then
+				measured[name] = joints[name].part1.Size
+			end
 		end
 
 		-- A damped spring on each part's turn in the room, pulled toward where the clip
@@ -116,11 +141,18 @@ Ops.overlap = {
 
 		local animated: { { [string]: CFrame } } = {}
 		local frames: { { [string]: CFrame } } = {}
+		local lowestAllowed: { { [string]: number } } = {}
 		for index = 1, frameCount do
 			local transforms = transformsAt(channels, (span.first + index - 1) / rate)
 			animated[index] = transforms
 			frames[index] = Pose.place(scan, transforms, identity)
+			local allowed = {}
+			for name, size in measured do
+				allowed[name] = math.min(floor, (Pose.lowestOf(frames[index][name], size))) - 1e-4
+			end
+			lowestAllowed[index] = allowed
 		end
+		local stopped: { [number]: boolean } = {}
 		local state: { [string]: { turn: CFrame, spin: Vector3 } } = {}
 		local turns: { [string]: { CFrame } } = {}
 		for _, name in chain do
@@ -134,9 +166,12 @@ Ops.overlap = {
 				local placed = frames[index]
 				local blend = weight * span.weight(time)
 				local final: { [string]: CFrame } = {}
+				-- Where each trailing part is, whole, for the floor.
+				local whole: { [string]: CFrame } = {}
 				for _, name in chain do
 					local parentName = Rig.R15_PARENTS[name]
 					local parent = final[parentName] or turnOf(placed[parentName] or identity)
+					local parentWhole = whole[parentName] or placed[parentName] or identity
 					local c0, c1 = rests[name][1], rests[name][2]
 					local own = turnOf(animated[index][name])
 					-- Where the clip would put the part on its parent as it now is.
@@ -165,6 +200,49 @@ Ops.overlap = {
 						end
 					end
 					local result = goal:Lerp(spring.turn, blend)
+					local offset = Roblox.CFrame.new(animated[index][name].Position)
+					local fullC0, fullC1 = fullRests[name][1], fullRests[name][2]
+					local function wholeAt(turn: CFrame): CFrame
+						local transform = offset * (c0:Inverse() * parent:Inverse() * turn * c1)
+						return parentWhole * fullC0 * transform * fullC1:Inverse()
+					end
+					-- Whether the part, turned so, takes it or a part beyond it into the floor.
+					local allowed = lowestAllowed[index]
+					local function sinks(turn: CFrame): boolean
+						local carried = { [name] = wholeAt(turn) }
+						for _, other in beyond[name] do
+							local here = carried[other]
+							if not here then
+								local c0, c1 = Rig.rest(joints[other])
+								here = carried[Rig.R15_PARENTS[other]] * c0 * animated[index][other] * c1:Inverse()
+								carried[other] = here
+							end
+							local size = measured[other]
+							if size and (Pose.lowestOf(here, size)) < allowed[other] then
+								return true
+							end
+						end
+						return false
+					end
+					if sinks(result) then
+						-- As much of the trail as keeps them out of the floor.
+						local low, high = 0, 1
+						for _ = 1, 20 do
+							local middle = (low + high) / 2
+							if sinks(goal:Lerp(result, middle)) then
+								high = middle
+							else
+								low = middle
+							end
+						end
+						result = goal:Lerp(result, low)
+						spring.turn = goal:Lerp(spring.turn, low)
+						spring.spin *= low
+						if record then
+							stopped[index] = true
+						end
+					end
+					whole[name] = wholeAt(result)
 					if record then
 						local _, trailing = (result * goal:Inverse()):ToAxisAngle()
 						largest = math.max(largest, trailing)
@@ -225,6 +303,13 @@ Ops.overlap = {
 			writeTurns(clip, name, channels[name] or {}, span.first, span.last, turns[name], duration, changed, true)
 		end
 		count(changed, "frames_with_overlap", frameCount)
+		local held = 0
+		for _ in stopped do
+			held += 1
+		end
+		if held > 0 then
+			count(changed, "frames_stopped_by_floor", held)
+		end
 		changed.largest_overlap_degrees =
 			math.max(changed.largest_overlap_degrees or 0, math.round(math.deg(largest) * 10) / 10)
 	end,

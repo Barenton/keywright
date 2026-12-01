@@ -4,6 +4,14 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+**New**
+
+- **An arm lifted out of the floor:** `clear_floor` takes an upper or lower arm, an upper leg or the head as well as a hand or foot, and lifts it by the least turn of its own joint (the shoulder, elbow, hip or neck), carrying the parts beyond it with it; the result gives `largest_lift_degrees`. The 0.14.0 baseline's fall left an upper arm in the floor with nothing to lift it.
+
+**Fixed**
+
+- **`overlap` no longer trails an arm into the floor:** the floor stops a trailing part, and the parts beyond it, no lower than the floor or than the clip itself puts them, as an arm swung down onto the ground stops there; the result counts `frames_stopped_by_floor`. In the 0.14.0 baseline's fall, overlap carried an arm into the floor and its blend-out snapped it back, which validation didn't report.
+
 ## [0.15.0] - 2026-11-30
 
 **New**
