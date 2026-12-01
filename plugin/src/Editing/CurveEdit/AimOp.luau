@@ -11,6 +11,7 @@ local Roblox = require("../../Core/Roblox")
 local Store = require("./Store")
 local Write = require("./Write")
 
+local axisAngle = Frames.axisAngle
 local count = Frames.count
 local hasGeometry = Body.hasGeometry
 local isFinite = Need.isFinite
@@ -110,7 +111,7 @@ Ops.aim = {
 			else
 				turn = (held :: CFrame) * turnOf(part):Inverse()
 			end
-			local axis, angle = turn:ToAxisAngle()
+			local axis, angle = axisAngle(turn)
 			angle = math.min(angle, limit) * weight * span.weight(time)
 			if math.abs(angle) > 1e-9 and axis.Magnitude > 1e-9 then
 				turn = Roblox.CFrame.fromAxisAngle(axis.Unit, angle)

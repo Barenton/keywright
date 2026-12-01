@@ -115,6 +115,18 @@ end
 local FRAME_SLACK = Store.TIME_TOLERANCE * Store.FRAME_RATE
 
 -- Rounds a smooth step from 0 to 1 as `t` goes from 0 to 1.
+-- A turn as an axis and an angle, the short way round: from 0 to pi. Studio's ToAxisAngle
+-- gives it so; Lune's, which the offline suites run on, can give the long way round, the
+-- angle past pi about the reversed axis, which is the same turn but not the same amount.
+local function axisAngle(turn: CFrame): (Vector3, number)
+	local axis, angle = turn:ToAxisAngle()
+	angle %= 2 * math.pi
+	if angle > math.pi then
+		return -axis, 2 * math.pi - angle
+	end
+	return axis, angle
+end
+
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
@@ -156,6 +168,7 @@ local function spanOf(where: string, clip: Instance, operation: any): Span
 	}
 end
 
+Frames.axisAngle = axisAngle
 Frames.count = count
 
 -- Whether a restore_revision brings back the whole clip, contacts included, rather than

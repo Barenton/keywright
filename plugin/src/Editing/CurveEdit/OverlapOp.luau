@@ -10,6 +10,7 @@ local Roblox = require("../../Core/Roblox")
 local Store = require("./Store")
 local Write = require("./Write")
 
+local axisAngle = Frames.axisAngle
 local count = Frames.count
 local floorOf = Body.floorOf
 local hasGeometry = Body.hasGeometry
@@ -33,6 +34,9 @@ local Ops = {}
 -- kept: enough for a slow spring (a long, springy lag in a short loop) to settle into the
 -- cycle; most settle in a few rounds.
 local MAX_SETTLING_FRAMES = 20000
+
+-- The steps a trail stopped by the floor is searched in for where it first meets the floor.
+local FLOOR_STEPS = 16
 
 Ops.overlap = {
 	-- Its range may run across a looping clip's end (see Seam).
@@ -182,7 +186,7 @@ Ops.overlap = {
 						state[name] = spring
 					end
 					for _ = 1, steps do
-						local axis, angle = (goal * spring.turn:Inverse()):ToAxisAngle()
+						local axis, angle = axisAngle(goal * spring.turn:Inverse())
 						local pull = if angle > 1e-9 then axis.Unit * angle else Roblox.Vector3.new()
 						spring.spin += (pull * stiffness * stiffness - spring.spin * 2 * damping * stiffness) * dt
 						local step = spring.spin * dt
@@ -191,7 +195,7 @@ Ops.overlap = {
 						end
 					end
 					if limit then
-						local _, behind = (spring.turn * goal:Inverse()):ToAxisAngle()
+						local _, behind = axisAngle(spring.turn * goal:Inverse())
 						if behind > limit then
 							-- Held at the limit, and its spin eased by as much, so it doesn't
 							-- push on past it.
@@ -207,14 +211,35 @@ Ops.overlap = {
 						return parentWhole * fullC0 * transform * fullC1:Inverse()
 					end
 					-- Whether the part, turned so, takes it or a part beyond it into the floor.
+					-- A part beyond that trails too is where its own spring has it, as it will
+					-- be once stepped (its turn in the room is its own, whatever this part
+					-- does); any other is carried as the clip has it.
 					local allowed = lowestAllowed[index]
 					local function sinks(turn: CFrame): boolean
 						local carried = { [name] = wholeAt(turn) }
+						local carriedTurns = { [name] = turn }
 						for _, other in beyond[name] do
 							local here = carried[other]
 							if not here then
-								local c0, c1 = Rig.rest(joints[other])
-								here = carried[Rig.R15_PARENTS[other]] * c0 * animated[index][other] * c1:Inverse()
+								local parentOf = Rig.R15_PARENTS[other]
+								-- Parents come before the parts beyond them.
+								local under = carried[parentOf] :: CFrame
+								local otherSpring = state[other]
+								if named[other] and otherSpring then
+									local d0, d1 = rests[other][1], rests[other][2]
+									local over = carriedTurns[parentOf] :: CFrame
+									local otherGoal = over * d0 * turnOf(animated[index][other]) * d1:Inverse()
+									local predicted = otherGoal:Lerp(otherSpring.turn, blend)
+									local transform = Roblox.CFrame.new(animated[index][other].Position)
+										* (d0:Inverse() * over:Inverse() * predicted * d1)
+									here = under * fullRests[other][1] * transform * fullRests[other][2]:Inverse()
+									carriedTurns[other] = predicted
+								else
+									local d0, d1 = Rig.rest(joints[other])
+									local carriedHere = under * d0 * animated[index][other] * d1:Inverse()
+									here = carriedHere
+									carriedTurns[other] = turnOf(carriedHere)
+								end
 								carried[other] = here
 							end
 							local size = measured[other]
@@ -225,9 +250,21 @@ Ops.overlap = {
 						return false
 					end
 					if sinks(result) then
-						-- As much of the trail as keeps them out of the floor.
+						-- As much of the trail as keeps them out of the floor: up to where, on
+						-- the way from the clip's turn to the trailing one, they first meet it.
+						-- A part can go into the floor and out again on the way, so the first
+						-- meeting is found by steps before it is narrowed down, or it could be
+						-- a different one at the next frame, and the part would jump.
 						local low, high = 0, 1
-						for _ = 1, 20 do
+						for step = 1, FLOOR_STEPS do
+							local share = step / FLOOR_STEPS
+							if sinks(goal:Lerp(result, share)) then
+								high = share
+								break
+							end
+							low = share
+						end
+						for _ = 1, 12 do
 							local middle = (low + high) / 2
 							if sinks(goal:Lerp(result, middle)) then
 								high = middle
@@ -244,7 +281,7 @@ Ops.overlap = {
 					end
 					whole[name] = wholeAt(result)
 					if record then
-						local _, trailing = (result * goal:Inverse()):ToAxisAngle()
+						local _, trailing = axisAngle(result * goal:Inverse())
 						largest = math.max(largest, trailing)
 					end
 					final[name] = result
@@ -274,7 +311,7 @@ Ops.overlap = {
 					if not before then
 						return false
 					end
-					local _, apart = (now.turn * before.turn:Inverse()):ToAxisAngle()
+					local _, apart = axisAngle(now.turn * before.turn:Inverse())
 					if apart > 1e-4 or (now.spin - before.spin).Magnitude > 1e-3 then
 						return false
 					end

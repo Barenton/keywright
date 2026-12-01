@@ -211,6 +211,49 @@ case("the floor stops an arm that overlap trails down onto it", function()
 	check("but it still trails", (held.largest_overlap_degrees or 0) > 5, held.largest_overlap_degrees)
 end)
 
+case("a trailing arm stopped by the floor moves on with its hand, in a fall made in Studio", function()
+	-- The left arm slaps down beside the body as it lands on its back. Where the floor
+	-- stops the upper or lower arm, the hand beyond it is measured where its own spring has
+	-- it: measured as the clip turns it, the hand would sink where it doesn't, and pull
+	-- the arm back toward the clip for a frame, so the hand jumped.
+	local Fall = require("./fall")
+	local Frames = require("../../../src/Editing/CurveEdit/Frames")
+	local joints = Fall.joints()
+	local function hand(clip: any, time: number): any
+		local transforms = Frames.transformsAt(Frames.readChannels(clip), time)
+		return Kit.Pose.place({ joints = joints } :: any, transforms, Kit.roblox.CFrame.new()).LeftHand.Position
+	end
+	local own = Fall.clip()
+	local clip = Fall.clip()
+	local operations = {
+		{
+			type = "overlap",
+			joints = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
+			time_from = 0.4,
+			time_to = 0.9,
+			lag = 0.12,
+			bounce = 0.6,
+			blend_out = 0.15,
+		},
+	}
+	Kit.Curves.check(operations, joints)
+	local changed = Kit.Curves.run(clip, operations, { joints = joints }) :: any
+	check("the floor stops it", (changed.frames_stopped_by_floor or 0) > 0, changed.frames_stopped_by_floor)
+	-- How far the hand trails behind where the clip has it changes little from one frame to
+	-- the next: it was 0.23 studs where the hand jumped.
+	local worst, last = 0, nil
+	for frame = 10, 34 do
+		local offset = hand(clip, frame / 30) - hand(own, frame / 30)
+		if last then
+			worst = math.max(worst, (offset - last).Magnitude)
+		end
+		last = offset
+	end
+	check("the hand trails without a jump", worst < 0.15, worst)
+	local validation = Kit.Validate.run(clip, { joints = joints }, assert(Kit.Validate.thresholds({})))
+	check("nor a POP", (validation.counts.POP or 0) == 0, validation.counts.POP)
+end)
+
 case("overlap stays stable on a long, stiff chain, and keeps a loop closed", function()
 	-- Five joints with a very short lag make a stiff spring: it must settle once the arm stops.
 	local chain = { "LowerTorso", "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand" }
