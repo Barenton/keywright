@@ -160,7 +160,7 @@ alive, as a 2.4 s loop:
 
 ## Run cycle
 
-- 16–22 frames for the cycle (a jog about 22, a sprint 16), and an **even** number: the
+- 16–22 frames for the cycle (a jog about 20–22, a sprint 16), and an **even** number: the
   other side is the first mirrored half a cycle later, and an odd cycle puts that half
   between frames, so its keys and contacts can't be mirrored exactly. Faster and longer
   flight than a walk, with **no** frame where both feet touch: each foot's stance is
@@ -186,15 +186,30 @@ alive, as a 2.4 s loop:
   hands, `lag` about 0.06, `bounce` 0.2, `limit_degrees` 20). Check it in a side strip at
   both arm extremes, and from the front, where the hands should swing about in line with
   the shoulders, not across the chest (`measure` the hand `right` of the `UpperTorso`).
-- **The feet land nearly in line,** under the body, not hip-width apart: turn the thighs
-  slightly inward rather than outward.
-- **Starting numbers** for a jog on this rig (a 22-frame cycle): the hips about 0.08 studs
-  below rest at their highest, in flight, and 0.27 at their lowest, 2 frames after contact;
-  a lean of about −5 X on the hips and −12 on the chest, the head +10 to stay level. At
-  contact, the thigh about +40 X and the knee about −28; through the absorb, the knee to
-  about −57; at toe-off, the thigh about −17 and the knee −21; at passing, the knee folded
-  to about −115 with the thigh at +15; reaching forward two frames before contact, the
-  thigh about +58 and the knee −80.
+- **The feet stay apart, under the hips, not in line.** On a blocky rig the feet already
+  touch at rest (their middles 0.475 studs either side), so feet that land in line overlap
+  from the front, and the whole run reads as a power walk however the legs swing seen
+  from the side. Plant each a little wider than at rest, about 0.6 studs out (`position` x
+  −0.6 and +0.6), and don't turn the thighs inward. The hips' turn carries a foot behind
+  the body toward the middle, so angle the swinging thigh slightly outward while its knee
+  is folded (Z about −7 on the left leg, +7 on the right, easing to about −3 before
+  contact). Check from the front: `measure` `LeftFoot` `right` of `RightFoot` stays about
+  −1 stud through the cycle.
+- **A long stride:** the foot lands well ahead of the hips (about 0.8 studs on this rig)
+  and pushes off well behind them; a foot landing barely ahead, with a short push-off,
+  reads as a walk. `measure` the foot `forward` of the `LowerTorso` over the cycle: a
+  change of about 2.5 studs or more.
+- **Starting numbers** for a jog on this rig (a 20-frame cycle: 7 frames on each foot, 3 in
+  the air between): the hips 0.25 studs below rest at contact, 0.38 at their lowest 3
+  frames after it, and 0.12 at their highest, in flight, 2 frames before the next contact;
+  a lean of about −9 X on the hips and −6 on the chest, the head +10 to stay level; the
+  hips turned with the leg in front (Y −6 at the left contact, +6 at the right) and the
+  chest against them (±12). Pin the stance flat for 5 frames from a `position` 0.8 ahead
+  (z −0.8) with `on_floor` and a `travel` of about 8.4 studs a second, then 2 frames on the
+  toe (`roll` [0, 35]). Swing keys for the left leg, contact at frame 0: toe-off (frame 7),
+  thigh −30 X, knee −25, foot −30; frame 10, thigh −12, knee −100, foot −25; passing
+  (frame 13), thigh +28, knee −125, foot −10; reaching (frame 16), thigh +72, knee −75;
+  frame 18, thigh +68, knee −35.
 - **The hips' height over one step** (contact at frame 0, a 10-frame step): coming down
   at contact, still sinking for 2 frames (the absorb, lowest at frame 2), rising through
   push-off, highest in mid-flight, falling to the next contact. Key the hips' position
@@ -207,15 +222,21 @@ alive, as a 2.4 s loop:
 - **The swing:** the thigh turns round just after toe-off and swings forward smoothly; it
   must not stop partway. The knee folds as the foot passes under the body, the foot well
   clear of the floor (a few tenths of a stud on a standard rig), then the leg reaches
-  forward and pulls back so the foot lands moving with the floor.
+  forward and pulls back so the foot lands moving with the floor. At the hips' height in
+  flight the leg can't reach much further ahead than where the foot lands, so the
+  pull-back is short. If the motion summary shows the foot stopping in the air just before
+  it lands, set the last two frames before contact with a `pin`, `hold: "position"`, from
+  a point a little ahead and above the landing (about 1.1 studs ahead and 0.3 up on this
+  rig) with a `travel` that brings it to the landing point at contact, then `clear_floor`
+  over those frames. The foot then comes down moving back, without a stop.
 - Build the cycle as for a walk: one leg and the opposite arm keyed, then `mirror` with
   `offset` half the cycle.
 - **Check:** `measure` `LowerTorso` `up` over a step (lowest 2–3 frames after contact);
   the feet's height at passing for clearance; the motion summary for a speed jump in the feet (a
   thigh stopping mid-swing); that the head doesn't simply ride the hips (`aim` with
   `hold`, about half weight, steadies it); a side strip at the arms' extremes, where the
-  back hand should reach the hip or behind it; and a front strip for how far apart the
-  feet land.
+  back hand should reach the hip or behind it; and a front strip, where the feet should
+  stay apart.
 
 ## Idle
 
