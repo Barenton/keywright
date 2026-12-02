@@ -175,6 +175,7 @@ local function clearSegment(clip: Instance, operation: any, context: Context, ch
 	local rate = Store.FRAME_RATE
 	local turns: { CFrame } = {}
 	local lifted, highest, missed, largestTurn = 0, 0, 0, 0
+	local previousAxis: Vector3? = nil
 	for frame = span.first, span.last do
 		local index = frame - span.first + 1
 		local time = frame / rate
@@ -191,65 +192,98 @@ local function clearSegment(clip: Instance, operation: any, context: Context, ch
 		end
 		local target = lowest + short
 		local pivot = (parent * c0 * Roblox.CFrame.new(transform.Position)).Position
-		local axis = liftAxis(pivot, corner)
-		local function turned(angle: number): CFrame
+		-- Turned up about a level axis, in either direction: across the line from the joint to
+		-- the lowest corner, which lifts that corner most directly, or to the part's middle,
+		-- which swings the part up as a whole when the corner's way is blocked.
+		local function turned(axis: Vector3, angle: number): CFrame
 			return Roblox.CFrame.new(pivot)
 				* Roblox.CFrame.fromAxisAngle(axis, angle)
 				* Roblox.CFrame.new(-pivot)
 				* part
 		end
-		local function height(angle: number): number
-			return (Pose.lowestOf(turned(angle), size))
+		local function height(axis: Vector3, angle: number): number
+			return (Pose.lowestOf(turned(axis, angle), size))
 		end
-		-- The first turn, in steps of two degrees up to a half turn, that lifts it enough,
-		-- then narrowed down; the highest reached when none does.
+		local toCorner, toMiddle = liftAxis(pivot, corner), liftAxis(pivot, part.Position)
+		local candidates = { toCorner, -toCorner }
+		if math.abs(toMiddle:Dot(toCorner)) < 0.999 then
+			table.insert(candidates, toMiddle)
+			table.insert(candidates, -toMiddle)
+		end
+		-- For each, the first turn, in steps of two degrees up to a half turn, that lifts it
+		-- enough, then narrowed down; the highest reached when none does.
 		local step = math.rad(2)
-		local found: number? = nil
-		local best, bestHeight = 0, lowest
-		for count = 1, 90 do
-			local angle = count * step
-			local reached = height(angle)
-			if reached >= target then
-				found = angle
-				break
-			end
-			if reached > bestHeight then
-				best, bestHeight = angle, reached
-			end
-		end
-		local angle = best
-		if found then
-			local low, high = found - step, found
-			for _ = 1, 24 do
-				local middle = (low + high) / 2
-				if height(middle) >= target then
-					high = middle
-				else
-					low = middle
+		local reaching: { { axis: Vector3, angle: number } } = {}
+		local best: { axis: Vector3, angle: number, height: number } = { axis = toCorner, angle = 0, height = lowest }
+		for _, axis in candidates do
+			local found: number? = nil
+			for count = 1, 90 do
+				local angle = count * step
+				local reached = height(axis, angle)
+				if reached >= target then
+					found = angle
+					break
+				end
+				if reached > best.height then
+					best = { axis = axis, angle = angle, height = reached }
 				end
 			end
-			angle = high
+			if found then
+				local low, high = found - step, found
+				for _ = 1, 24 do
+					local middle = (low + high) / 2
+					if height(axis, middle) >= target then
+						high = middle
+					else
+						low = middle
+					end
+				end
+				table.insert(reaching, { axis = axis, angle = high })
+			end
+		end
+		-- The least turn, but the way the frame before turned while that way still reaches:
+		-- where the part lies nearly level, which way is least can change from frame to
+		-- frame, and the part would swing over to the other side.
+		local chosen: { axis: Vector3, angle: number }? = nil
+		for _, option in reaching do
+			local sameWay = previousAxis == nil or option.axis:Dot(previousAxis :: Vector3) > 0
+			if sameWay and (chosen == nil or option.angle < (chosen :: any).angle) then
+				chosen = option
+			end
+		end
+		if not chosen then
+			for _, option in reaching do
+				if chosen == nil or option.angle < (chosen :: any).angle then
+					chosen = option
+				end
+			end
+		end
+		local axis, angle = best.axis, best.angle
+		if chosen then
+			axis, angle = chosen.axis, chosen.angle
 		else
 			missed += 1
 		end
 		if angle <= 0 then
 			continue
 		end
-		turns[index] = c0:Inverse() * parent:Inverse() * turned(angle) * c1
+		previousAxis = axis
+		turns[index] = c0:Inverse() * parent:Inverse() * turned(axis, angle) * c1
 		lifted += 1
-		highest = math.max(highest, height(angle) - lowest)
+		highest = math.max(highest, height(axis, angle) - lowest)
 		largestTurn = math.max(largestTurn, angle)
 	end
 	count(changed, "frames_lifted", lifted)
+	-- A frame no turn lifts far enough is counted even where no turn lifts it at all.
+	if missed > 0 then
+		count(changed, "frames_out_of_reach", missed)
+	end
 	if lifted == 0 then
 		return
 	end
 	writeTurns(clip, name, channels[name] or {}, span.first, span.last, turns, Store.duration(clip), changed, true)
 	changed.largest_lift_studs = math.max(changed.largest_lift_studs or 0, rounded(highest, 3))
 	changed.largest_lift_degrees = math.max(changed.largest_lift_degrees or 0, rounded(math.deg(largestTurn), 1))
-	if missed > 0 then
-		count(changed, "frames_out_of_reach", missed)
-	end
 end
 
 Ops.clear_floor = {

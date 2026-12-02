@@ -18,7 +18,8 @@ Store.MAX_OPERATIONS = 256
 Store.MAX_SNAPS = 16
 Store.MAX_JOINTS = 32
 Store.MAX_NAME = 100
--- Studio's own limit for a marker's value in a curve clip; a keyframe clip's has none.
+-- Studio's own limit for a marker's value in a curve clip, in bytes (as Luau's # counts);
+-- a keyframe clip's has none.
 Store.MAX_MARKER_VALUE = 64
 -- The longest a pin may take to blend in or out, in seconds.
 Store.MAX_BLEND = 2

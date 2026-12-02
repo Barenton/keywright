@@ -78,7 +78,7 @@ function Convert.fromKeyframes(
 				if #child.Value > Store.MAX_MARKER_VALUE then
 					Errors.throw(
 						"INVALID_ARGUMENT",
-						`The marker "{child.Name}" at {keyframe.Time} seconds has a value of {#child.Value} characters, and a curve clip's marker can hold at most {Store.MAX_MARKER_VALUE}.`,
+						`The marker "{child.Name}" at {keyframe.Time} seconds has a value of {#child.Value} bytes, and a curve clip's marker can hold at most {Store.MAX_MARKER_VALUE} (a letter of plain text is one byte).`,
 						"Open the clip as keyframes, or shorten the marker's value in Studio first."
 					)
 				end

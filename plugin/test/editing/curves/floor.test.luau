@@ -379,6 +379,49 @@ case("a part that jumps in a frame or two is reported as a pop; smooth motion is
 	check("hips dipping for a frame pop", (pops(dip).LowerTorso or 0) >= 1, pops(dip).LowerTorso)
 end)
 
+case("clear_floor turns a part whichever way reaches, the same way from frame to frame", function()
+	local function held(drop: number, joint: string, from: { number }, to: { number }): any
+		local clip = blank()
+		realRun(clip, {
+			{ type = "set_key", joint = "LowerTorso", time = 0, position = { 0, -drop, 0 } },
+			{ type = "set_key", joint = "LowerTorso", time = 1, position = { 0, -drop, 0 } },
+			{ type = "set_key", joint = joint, time = 0, rotation = from },
+			{ type = "set_key", joint = joint, time = 1, rotation = to },
+		})
+		return clip
+	end
+	-- A forearm held out sideways, its far end in the floor: turning it about the line to its
+	-- lowest corner doesn't lift it enough; swinging its far end up does.
+	local sideways = held(3.445, "LeftLowerArm", { 0, 0, 90 }, { 0, 0, 90 })
+	local reached = realRun(
+		sideways,
+		{ { type = "clear_floor", part = "LeftLowerArm", time_from = 0, time_to = 1, clearance = 0 } }
+	) :: any
+	check("a forearm held out sideways is reached", reached.frames_out_of_reach == 0, reached.frames_out_of_reach)
+	local clear = lowestAt(sideways, 0.5, { "LeftLowerArm" }) - FLOOR
+	check("and lifted clear", clear > -0.001, clear)
+	-- A forearm hanging straight down, tipping from just behind to just in front: which way
+	-- lifts it least changes as it passes upright, and it swung over to the other side.
+	local hanging = held(2.6, "LeftLowerArm", { -0.1, 0, 0 }, { 0.1, 0, 0 })
+	realRun(hanging, { { type = "clear_floor", part = "LeftLowerArm", time_from = 0, time_to = 1 } })
+	local swing = 0
+	for frame = 1, 30 do
+		swing = math.max(
+			swing,
+			turnBetween(placedAt(hanging, frame / 30).LeftLowerArm, placedAt(hanging, (frame - 1) / 30).LeftLowerArm)
+		)
+	end
+	check("a hanging forearm is lifted the same way throughout", swing < 2, swing)
+	-- The head of a body sunk far into the floor: no turn of the neck lifts it at all.
+	local sunk = held(5, "Head", { 0, 0, 0 }, { 0, 0, 0 })
+	local missed = realRun(sunk, { { type = "clear_floor", part = "Head", time_from = 0, time_to = 1 } }) :: any
+	check(
+		"frames no turn lifts at all are counted out of reach",
+		missed.frames_out_of_reach == 31,
+		missed.frames_out_of_reach
+	)
+end)
+
 case("a clip that returns to its starting pose must end in it, at rest", function()
 	local function codes(clip: any): { [string]: boolean }
 		local seen = {}

@@ -38,6 +38,31 @@ local MAX_SETTLING_FRAMES = 20000
 -- The steps a trail stopped by the floor is searched in for where it first meets the floor.
 local FLOOR_STEPS = 16
 
+-- The largest share of the way from the clip's turn (0, clear) to the trailing one (1) that
+-- is clear of the floor up to where it first meets it. A part can go into the floor and out
+-- again on the way, so the first meeting is found by steps before it is narrowed down, or
+-- it could be a different one at the next frame, and the part would jump.
+local function firstMeeting(sinks: (number) -> boolean): number
+	local low, high = 0, 1
+	for step = 1, FLOOR_STEPS do
+		local share = step / FLOOR_STEPS
+		if sinks(share) then
+			high = share
+			break
+		end
+		low = share
+	end
+	for _ = 1, 12 do
+		local middle = (low + high) / 2
+		if sinks(middle) then
+			high = middle
+		else
+			low = middle
+		end
+	end
+	return low
+end
+
 Ops.overlap = {
 	-- Its range may run across a looping clip's end (see Seam).
 	wraps = true,
@@ -162,6 +187,51 @@ Ops.overlap = {
 		for _, name in chain do
 			turns[name] = {}
 		end
+		-- Every joint's offsets, for carrying a part that doesn't trail under one that does.
+		local allRests: { [string]: { CFrame } } = {}
+		for _, name in Rig.R15_ORDER do
+			if joints[name] then
+				local c0, c1 = Rig.rest(joints[name])
+				allRests[name] = { c0, c1 }
+			end
+		end
+		-- Every part a trailing joint moves, nearer the body first.
+		local reached: { string } = {}
+		do
+			local inside: { [string]: boolean } = {}
+			for _, name in chain do
+				for _, other in beyond[name] do
+					inside[other] = true
+				end
+			end
+			for _, name in Rig.R15_ORDER do
+				if inside[name] then
+					table.insert(reached, name)
+				end
+			end
+		end
+		-- A spring stepped on through one frame toward a goal: its turn and spin after.
+		local function advance(turn: CFrame, spin: Vector3, goal: CFrame): (CFrame, Vector3)
+			for _ = 1, steps do
+				local axis, angle = axisAngle(goal * turn:Inverse())
+				local pull = if angle > 1e-9 then axis.Unit * angle else Roblox.Vector3.new()
+				spin += (pull * stiffness * stiffness - spin * 2 * damping * stiffness) * dt
+				local step = spin * dt
+				if step.Magnitude > 1e-12 then
+					turn = Roblox.CFrame.fromAxisAngle(step.Unit, step.Magnitude) * turn
+				end
+			end
+			if limit then
+				local _, behind = axisAngle(turn * goal:Inverse())
+				if behind > limit then
+					-- Held at the limit, and its spin eased by as much, so it doesn't push on
+					-- past it.
+					turn = goal:Lerp(turn, limit / behind)
+					spin *= limit / behind
+				end
+			end
+			return turn, spin
+		end
 		-- One round of the range: each frame's springs stepped on from where they are. Only
 		-- the round that is kept records turns and how far they trail.
 		local function round(last: number, record: boolean)
@@ -169,54 +239,72 @@ Ops.overlap = {
 				local time = (span.first + index - 1) / rate
 				local placed = frames[index]
 				local blend = weight * span.weight(time)
+				local allowed = lowestAllowed[index]
+				-- Where a part is in this frame, given where the trailing parts in `wholes`
+				-- are: any other is carried by its parent as the clip turns it, so a joint
+				-- left out between two that trail (an elbow, between a shoulder and a wrist)
+				-- goes where the one nearer the body takes it.
+				local function placer(wholes: { [string]: CFrame }): (string) -> CFrame
+					local memo: { [string]: CFrame } = {}
+					local function moved(name: string?): boolean
+						while name do
+							if wholes[name] then
+								return true
+							end
+							name = Rig.R15_PARENTS[name]
+						end
+						return false
+					end
+					local function at(name: string): CFrame
+						local known = wholes[name] or memo[name]
+						if known then
+							return known
+						end
+						local parentName = Rig.R15_PARENTS[name]
+						local rest = allRests[name]
+						local here = placed[name] or identity
+						if parentName and rest and moved(parentName) then
+							here = at(parentName) * rest[1] * animated[index][name] * rest[2]:Inverse()
+						end
+						memo[name] = here
+						return here
+					end
+					return at
+				end
+				-- The whole of a trailing part, turned so in the room, on its parent as it is.
+				local function wholeOf(name: string, parentWhole: CFrame, turn: CFrame): CFrame
+					local c0, c1 = rests[name][1], rests[name][2]
+					local transform = Roblox.CFrame.new(animated[index][name].Position)
+						* (c0:Inverse() * turnOf(parentWhole):Inverse() * turn * c1)
+					return parentWhole * fullRests[name][1] * transform * fullRests[name][2]:Inverse()
+				end
+				-- Where the clip turns each trailing part on its parent.
+				local clipped: { [string]: CFrame } = {}
+				for _, name in chain do
+					local c0, c1 = rests[name][1], rests[name][2]
+					clipped[name] = c0 * turnOf(animated[index][name]) * c1:Inverse()
+				end
 				local final: { [string]: CFrame } = {}
 				-- Where each trailing part is, whole, for the floor.
 				local whole: { [string]: CFrame } = {}
 				for _, name in chain do
-					local parentName = Rig.R15_PARENTS[name]
-					local parent = final[parentName] or turnOf(placed[parentName] or identity)
-					local parentWhole = whole[parentName] or placed[parentName] or identity
-					local c0, c1 = rests[name][1], rests[name][2]
-					local own = turnOf(animated[index][name])
+					local parentWhole = placer(whole)(Rig.R15_PARENTS[name])
+					local parent = turnOf(parentWhole)
 					-- Where the clip would put the part on its parent as it now is.
-					local goal = parent * c0 * own * c1:Inverse()
+					local goal = parent * clipped[name]
 					local spring = state[name]
 					if not spring then
 						spring = { turn = goal, spin = Roblox.Vector3.new() }
 						state[name] = spring
 					end
-					for _ = 1, steps do
-						local axis, angle = axisAngle(goal * spring.turn:Inverse())
-						local pull = if angle > 1e-9 then axis.Unit * angle else Roblox.Vector3.new()
-						spring.spin += (pull * stiffness * stiffness - spring.spin * 2 * damping * stiffness) * dt
-						local step = spring.spin * dt
-						if step.Magnitude > 1e-12 then
-							spring.turn = Roblox.CFrame.fromAxisAngle(step.Unit, step.Magnitude) * spring.turn
-						end
-					end
-					if limit then
-						local _, behind = axisAngle(spring.turn * goal:Inverse())
-						if behind > limit then
-							-- Held at the limit, and its spin eased by as much, so it doesn't
-							-- push on past it.
-							spring.turn = goal:Lerp(spring.turn, limit / behind)
-							spring.spin *= limit / behind
-						end
-					end
+					spring.turn, spring.spin = advance(spring.turn, spring.spin, goal)
 					local result = goal:Lerp(spring.turn, blend)
-					local offset = Roblox.CFrame.new(animated[index][name].Position)
-					local fullC0, fullC1 = fullRests[name][1], fullRests[name][2]
-					local function wholeAt(turn: CFrame): CFrame
-						local transform = offset * (c0:Inverse() * parent:Inverse() * turn * c1)
-						return parentWhole * fullC0 * transform * fullC1:Inverse()
-					end
 					-- Whether the part, turned so, takes it or a part beyond it into the floor.
-					-- A part beyond that trails too is where its own spring has it, as it will
-					-- be once stepped (its turn in the room is its own, whatever this part
-					-- does); any other is carried as the clip has it.
-					local allowed = lowestAllowed[index]
+					-- A part beyond that trails too is where its own spring will have it once
+					-- stepped on toward where this part takes it; any other is carried as the
+					-- clip has it.
 					local function sinks(turn: CFrame): boolean
-						local carried = { [name] = wholeAt(turn) }
+						local carried = { [name] = wholeOf(name, parentWhole, turn) }
 						local carriedTurns = { [name] = turn }
 						for _, other in beyond[name] do
 							local here = carried[other]
@@ -226,17 +314,15 @@ Ops.overlap = {
 								local under = carried[parentOf] :: CFrame
 								local otherSpring = state[other]
 								if named[other] and otherSpring then
-									local d0, d1 = rests[other][1], rests[other][2]
 									local over = carriedTurns[parentOf] :: CFrame
-									local otherGoal = over * d0 * turnOf(animated[index][other]) * d1:Inverse()
-									local predicted = otherGoal:Lerp(otherSpring.turn, blend)
-									local transform = Roblox.CFrame.new(animated[index][other].Position)
-										* (d0:Inverse() * over:Inverse() * predicted * d1)
-									here = under * fullRests[other][1] * transform * fullRests[other][2]:Inverse()
+									local otherGoal = over * clipped[other]
+									local ahead = advance(otherSpring.turn, otherSpring.spin, otherGoal)
+									local predicted = otherGoal:Lerp(ahead, blend)
+									here = wholeOf(other, under, predicted)
 									carriedTurns[other] = predicted
 								else
-									local d0, d1 = Rig.rest(joints[other])
-									local carriedHere = under * d0 * animated[index][other] * d1:Inverse()
+									local rest = allRests[other]
+									local carriedHere = under * rest[1] * animated[index][other] * rest[2]:Inverse()
 									here = carriedHere
 									carriedTurns[other] = turnOf(carriedHere)
 								end
@@ -252,26 +338,9 @@ Ops.overlap = {
 					if sinks(result) then
 						-- As much of the trail as keeps them out of the floor: up to where, on
 						-- the way from the clip's turn to the trailing one, they first meet it.
-						-- A part can go into the floor and out again on the way, so the first
-						-- meeting is found by steps before it is narrowed down, or it could be
-						-- a different one at the next frame, and the part would jump.
-						local low, high = 0, 1
-						for step = 1, FLOOR_STEPS do
-							local share = step / FLOOR_STEPS
-							if sinks(goal:Lerp(result, share)) then
-								high = share
-								break
-							end
-							low = share
-						end
-						for _ = 1, 12 do
-							local middle = (low + high) / 2
-							if sinks(goal:Lerp(result, middle)) then
-								high = middle
-							else
-								low = middle
-							end
-						end
+						local low = firstMeeting(function(share: number): boolean
+							return sinks(goal:Lerp(result, share))
+						end)
 						result = goal:Lerp(result, low)
 						spring.turn = goal:Lerp(spring.turn, low)
 						spring.spin *= low
@@ -279,15 +348,63 @@ Ops.overlap = {
 							stopped[index] = true
 						end
 					end
-					whole[name] = wholeAt(result)
-					if record then
-						local _, trailing = axisAngle(result * goal:Inverse())
-						largest = math.max(largest, trailing)
-					end
+					whole[name] = wholeOf(name, parentWhole, result)
 					final[name] = result
+				end
+				-- However each joint was stopped, no part ends lower than the floor, or than
+				-- the clip itself puts it. One can, where a part beyond moved on further than
+				-- foreseen once the joint nearer the body was stopped: the whole chain is then
+				-- eased back toward the clip's own turns, where every part is clear, as
+				-- little as keeps every part clear.
+				local relative: { [string]: CFrame } = {}
+				do
+					local at = placer(whole)
+					for _, name in chain do
+						relative[name] = turnOf(at(Rig.R15_PARENTS[name])):Inverse() * final[name]
+					end
+				end
+				local function posed(share: number): { [string]: CFrame }
+					local wholes: { [string]: CFrame } = {}
+					for _, name in chain do
+						local parentWhole = placer(wholes)(Rig.R15_PARENTS[name])
+						local turn = turnOf(parentWhole) * clipped[name]:Lerp(relative[name], share)
+						wholes[name] = wholeOf(name, parentWhole, turn)
+					end
+					return wholes
+				end
+				local function sinksAll(wholes: { [string]: CFrame }): boolean
+					local at = placer(wholes)
+					for _, name in reached do
+						local size = measured[name]
+						if size and (Pose.lowestOf(at(name), size)) < allowed[name] then
+							return true
+						end
+					end
+					return false
+				end
+				if sinksAll(whole) then
+					local low = firstMeeting(function(share: number): boolean
+						return sinksAll(posed(share))
+					end)
+					whole = posed(low)
+					for _, name in chain do
+						final[name] = turnOf(whole[name])
+						state[name].turn = final[name]
+						state[name].spin *= low
+					end
 					if record then
+						stopped[index] = true
+					end
+				end
+				if record then
+					local at = placer(whole)
+					for _, name in chain do
+						local parent = turnOf(at(Rig.R15_PARENTS[name]))
+						local _, trailing = axisAngle(final[name] * (parent * clipped[name]):Inverse())
+						largest = math.max(largest, trailing)
+						local c0, c1 = rests[name][1], rests[name][2]
 						turns[name][index] = Roblox.CFrame.new(animated[index][name].Position)
-							* (c0:Inverse() * parent:Inverse() * result * c1)
+							* (c0:Inverse() * parent:Inverse() * final[name] * c1)
 					end
 				end
 			end

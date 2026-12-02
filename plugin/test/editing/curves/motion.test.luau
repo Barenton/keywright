@@ -211,6 +211,59 @@ case("the floor stops an arm that overlap trails down onto it", function()
 	check("but it still trails", (held.largest_overlap_degrees or 0) > 5, held.largest_overlap_degrees)
 end)
 
+case("no part of a trailing arm ends lower than the floor or the clip, however it swings", function()
+	local arm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
+	local function swing(drop: number, frames: number, keys: { [string]: { number } }): any
+		local clip = blank()
+		local operations: { any } = { { type = "set_key", joint = "LowerTorso", time = 0, position = { 0, -drop, 0 } } }
+		for joint, angles in keys do
+			table.insert(operations, { type = "set_key", joint = joint, time = 0, rotation = { angles[1], 0, 0 } })
+			table.insert(
+				operations,
+				{ type = "set_key", joint = joint, time = frames / 30, rotation = { angles[2], 0, 0 } }
+			)
+			table.insert(operations, { type = "set_key", joint = joint, time = 1, rotation = { angles[2], 0, 0 } })
+		end
+		table.insert(operations, { type = "auto_tangents", time_from = 0, time_to = 1 })
+		realRun(clip, operations)
+		return clip
+	end
+	local function deepest(before: any, after: any): number
+		local worst = 0
+		for _, part in arm do
+			for frame = 0, 30 do
+				local allowed = math.min(Kit.FLOOR, Kit.lowestAt(before, frame / 30, { part }))
+				worst = math.max(worst, allowed - Kit.lowestAt(after, frame / 30, { part }))
+			end
+		end
+		return worst
+	end
+	-- A whole arm whipped up from behind, the body low: once the shoulder was stopped, the
+	-- elbow and wrist swung on further than foreseen, and the hand went over a stud lower
+	-- than the clip has it.
+	local keys = { LeftUpperArm = { -90, 120 }, LeftLowerArm = { -90, 120 } }
+	local whipped = swing(3.2, 5, keys)
+	realRun(whipped, { { type = "overlap", joints = arm, time_from = 0, time_to = 1, lag = 0.12, bounce = 0.6 } })
+	local below = deepest(swing(3.2, 5, keys), whipped)
+	check("a whipped arm stays clear", below < 0.01, below)
+	-- The shoulder and wrist trailing, the elbow between them left out: the wrist was
+	-- measured on the elbow where the clip has it, not where the trailing shoulder takes it.
+	keys = { LeftUpperArm = { 90, -30 }, LeftLowerArm = { -30, -60 } }
+	local skipped = swing(2.2, 2, keys)
+	realRun(skipped, {
+		{
+			type = "overlap",
+			joints = { "LeftUpperArm", "LeftHand" },
+			time_from = 0,
+			time_to = 1,
+			lag = 0.12,
+			bounce = 0.6,
+		},
+	})
+	below = deepest(swing(2.2, 2, keys), skipped)
+	check("so does a hand beyond an elbow left out", below < 0.01, below)
+end)
+
 case("a trailing arm stopped by the floor moves on with its hand, in a fall made in Studio", function()
 	-- The left arm slaps down beside the body as it lands on its back. Where the floor
 	-- stops the upper or lower arm, the hand beyond it is measured where its own spring has

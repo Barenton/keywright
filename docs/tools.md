@@ -264,7 +264,7 @@ Add a marker to the keyframe at a time, or change its value. The keyframe is cre
 |---|---|---|---|
 | `time` | number, 0 to 300 | yes | Time of the keyframe in seconds. |
 | `name` | text, 1 to 100 characters | yes | The marker's name. |
-| `value` | text, up to 200 characters |  | Default: empty. At most 64 characters in a curve clip, which is all Studio keeps there. |
+| `value` | text, up to 200 characters |  | Default: empty. At most 64 bytes in a curve clip, which is all Studio keeps there: 64 letters of plain text, fewer with accents or other scripts. |
 
 #### remove_marker
 
