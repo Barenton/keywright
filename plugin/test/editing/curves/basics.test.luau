@@ -202,6 +202,13 @@ case("operations for keyframe clips are refused on curve clips, and the other wa
 				channel = "rotation.x",
 			},
 			["a position past the limit"] = { type = "set_key", joint = "Head", time = 0, position = { 0, 2000, 0 } },
+			-- Studio keeps at most 64 characters in a curve clip's marker, and fails on more.
+			["a marker's value longer than a curve clip keeps"] = {
+				type = "set_marker",
+				time = 0,
+				name = "Hit",
+				value = string.rep("a", 65),
+			},
 		} :: { [string]: any }
 	do
 		local refused = refusal(blank(), { operation })
@@ -230,6 +237,18 @@ case("a keyframe clip becomes a curve clip through its poses", function()
 	check("tangents are worked out", y[2].left > 0)
 	local look = clip:FindFirstChild("Look")
 	check("markers come along", look and CurveStore.backend.markers(look)[1].value == "left")
+	local long = keyframed()
+	Operations.run(
+		long,
+		{ { type = "set_marker", time = 0.5, name = "Look", value = string.rep("a", 65) } },
+		{ joints = JOINTS }
+	)
+	local ok, problem = pcall(Curves.fromKeyframes, long, Operations.keyframes(long), Operations.findPose)
+	check(
+		"a marker longer than a curve clip keeps is refused, not cut short",
+		not ok and problem.code == "INVALID_ARGUMENT" and string.find(problem.message, "Look", 1, true) ~= nil,
+		problem
+	)
 end)
 
 case("reading a curve clip gives its keys in the outside's units", function()

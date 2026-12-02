@@ -45,7 +45,7 @@ export const sharedOperations = [
 		type: z.literal("set_marker").describe("Add a marker to the keyframe at a time, or change its value. The keyframe is created if absent."),
 		time: time("Time of the keyframe in seconds."),
 		name: markerName,
-		value: z.string().max(200).optional().describe("Default: empty."),
+		value: z.string().max(200).optional().describe("Default: empty. At most 64 characters in a curve clip, which is all Studio keeps there."),
 	}),
 	z.object({
 		type: z.literal("remove_marker").describe("Remove a marker from the keyframe at a time."),

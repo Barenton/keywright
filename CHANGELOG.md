@@ -12,6 +12,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 - **`overlap` no longer trails an arm into the floor:** the floor stops a trailing part, and the parts beyond it, no lower than the floor or than the clip itself puts them, as an arm swung down onto the ground stops there; the result counts `frames_stopped_by_floor`. In the 0.14.0 baseline's fall, overlap carried an arm into the floor and its blend-out snapped it back, which validation didn't report.
 - **`overlap` no longer freezes the joints beyond the first in a chain in Studio:** Studio can measure a turn too small to have a direction as an angle about no axis at all, and on that the spring of a joint further out (an elbow, a wrist) stopped for good, so it stayed turned as it was in the room while the body moved on: an arm trailing far behind, with jumps where it came back. The offline suites didn't see it, as their engine always gives an axis.
+- **A curve clip's marker longer than 64 characters is refused clearly:** Studio keeps at most 64 characters in a curve clip's marker, so `set_marker` with a longer value failed with an internal error; it is now refused up front, and opening a keyframe clip with such a marker as curves says which marker it is. A keyframe clip's markers have no such limit.
 
 ## [0.15.0] - 2026-11-30
 

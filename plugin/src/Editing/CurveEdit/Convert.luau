@@ -1,6 +1,7 @@
 --!strict
 -- A keyframe clip as a curve clip: keys through every pose, with smooth tangents.
 
+local Errors = require("../../Core/Errors")
 local Rig = require("../../Rigs/Rig")
 local Roblox = require("../../Core/Roblox")
 local Store = require("./Store")
@@ -74,6 +75,13 @@ function Convert.fromKeyframes(
 	for _, keyframe in keyframes do
 		for _, child: any in keyframe:GetChildren() do
 			if child:IsA("KeyframeMarker") then
+				if #child.Value > Store.MAX_MARKER_VALUE then
+					Errors.throw(
+						"INVALID_ARGUMENT",
+						`The marker "{child.Name}" at {keyframe.Time} seconds has a value of {#child.Value} characters, and a curve clip's marker can hold at most {Store.MAX_MARKER_VALUE}.`,
+						"Open the clip as keyframes, or shorten the marker's value in Studio first."
+					)
+				end
 				markers[child.Name] = markers[child.Name] or {}
 				table.insert(markers[child.Name], { time = keyframe.Time, value = child.Value })
 			end
