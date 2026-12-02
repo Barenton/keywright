@@ -254,6 +254,26 @@ case("a trailing arm stopped by the floor moves on with its hand, in a fall made
 	check("nor a POP", (validation.counts.POP or 0) == 0, validation.counts.POP)
 end)
 
+case("a turn too small to measure is no turn, as Studio gives it", function()
+	-- Studio's ToAxisAngle gives these for a joint's spring at the turn it pulls toward,
+	-- where the two differ only by rounding: no axis, and an angle. Its unit was NaN, and
+	-- the spring of every joint beyond the first in a chain stopped for good.
+	local Frames = require("../../../src/Editing/CurveEdit/Frames")
+	local function given(axis: any, angle: number): any
+		return {
+			ToAxisAngle = function()
+				return axis, angle
+			end,
+		}
+	end
+	local axis, angle = Frames.axisAngle(given(roblox.Vector3.new(0, 0, 0), 0.00048828125))
+	check("no turn", angle == 0, angle)
+	check("about an axis that has a unit", math.abs(axis.Unit.Magnitude - 1) < 1e-6, axis)
+	local long, past = Frames.axisAngle(given(roblox.Vector3.new(0, 1, 0), 4.2586))
+	check("a turn given the long way round is the short way", math.abs(past - (2 * math.pi - 4.2586)) < 1e-9, past)
+	check("about the reversed axis", long.Y == -1, long)
+end)
+
 case("overlap stays stable on a long, stiff chain, and keeps a loop closed", function()
 	-- Five joints with a very short lag make a stiff spring: it must settle once the arm stops.
 	local chain = { "LowerTorso", "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand" }

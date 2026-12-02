@@ -114,12 +114,17 @@ end
 -- millisecond, as for keys. A time written as 1.1333 is frame 34 (1.13333...).
 local FRAME_SLACK = Store.TIME_TOLERANCE * Store.FRAME_RATE
 
--- Rounds a smooth step from 0 to 1 as `t` goes from 0 to 1.
 -- A turn as an axis and an angle, the short way round: from 0 to pi. Studio's ToAxisAngle
 -- gives it so; Lune's, which the offline suites run on, can give the long way round, the
 -- angle past pi about the reversed axis, which is the same turn but not the same amount.
+-- For a turn too small to measure, a product of turns that should cancel, Studio can give
+-- no axis at all, (0, 0, 0), with an angle of a few ten-thousandths: that is no turn, and
+-- is given as none about X, as the unit of that axis would be NaN.
 local function axisAngle(turn: CFrame): (Vector3, number)
 	local axis, angle = turn:ToAxisAngle()
+	if not (axis.Magnitude > 0.5) or angle ~= angle then
+		return Roblox.Vector3.new(1, 0, 0), 0
+	end
 	angle %= 2 * math.pi
 	if angle > math.pi then
 		return -axis, 2 * math.pi - angle
@@ -127,6 +132,7 @@ local function axisAngle(turn: CFrame): (Vector3, number)
 	return axis, angle
 end
 
+-- Rounds a smooth step from 0 to 1 as `t` goes from 0 to 1.
 local function smoothstep(t: number): number
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
