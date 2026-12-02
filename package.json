@@ -1,6 +1,6 @@
 {
   "name": "keywright",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "MCP relay for the Keywright Roblox Studio animation plugin",
   "license": "MIT",
   "private": true,

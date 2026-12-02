@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
 **New**
 
 - **An arm lifted out of the floor:** `clear_floor` takes an upper or lower arm, an upper leg or the head as well as a hand or foot, and lifts it by the least turn of its own joint (the shoulder, elbow, hip or neck), whichever way reaches and the same way from frame to frame, carrying the parts beyond it with it; the result gives `largest_lift_degrees`. The 0.14.0 baseline's fall left an upper arm in the floor with nothing to lift it.
@@ -263,7 +265,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/Barenton/keywright/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Barenton/keywright/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Barenton/keywright/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Barenton/keywright/compare/v0.12.0...v0.13.0
