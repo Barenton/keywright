@@ -1,0 +1,9 @@
+#!/bin/sh
+helper=${1:?expected the path to a Studio test helper}
+shift
+
+# Python can mistake a relative filename such as -height.py for its -h option.
+case "$helper" in
+    -?*) helper="./$helper" ;;
+esac
+exec uv run --no-project --python 3.15.2 --script -- "$helper" "$@"

@@ -64,6 +64,8 @@ npm run measure -- --place-id <id>   # measure against a connected Studio sessio
 
 A test fails if `docs/tools.md` doesn't match the tools, so run `npm run docs:tools` after changing a tool's description or arguments.
 
+To run a local Python test helper for Studio from WSL, install uv and run `./scripts/run-studio-helper /path/to/check.py` with any arguments the helper needs. The launcher selects the pinned Python version for that run. [Installing uv](https://docs.astral.sh/uv/getting-started/installation/)
+
 ### Measuring in Studio
 
 `npm run measure` drives the tools against a Studio session that is already connected, and writes its results to `build/measurements/`. It creates working copies, which it discards, and one saved clip per rig named "Measure fixture …", which it keeps. So it must be given the place's id, and it refuses any other. Use a place you can throw away. See [Performance and accuracy](docs/performance.md) for the results.
