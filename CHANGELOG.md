@@ -4,9 +4,12 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
-- Preview a pose or a motion in `mannequin` style to see the silhouette of a rounded R15 figure. The default boxes show the bounds of each part.
+## [0.17.0] - 2026-12-06
 
-- Block a reach at a named beat on an R15 curve clip. The hips can shift over a supporting foot, a hand can reach for a point, and the head can look toward another. The pose stays editable as ordinary keys. Revising a beat keeps its marker value.
+**New**
+
+- Block a reach at a named beat on an R15 curve clip with `pose_beat`. The hips can shift over a supporting foot, a hand can reach for a point, and the head can look toward another. The pose stays editable as ordinary keys. Revising a beat keeps its marker value.
+- Set `style` to `mannequin` in `preview_animation` to see the silhouette of a rounded R15 figure in a single pose, a motion strip, or an onion-skin overlay. The default boxes show the bounds of each part.
 
 ## [0.16.0] - 2026-12-01
 
@@ -269,7 +272,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Barenton/keywright/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Barenton/keywright/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Barenton/keywright/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Barenton/keywright/compare/v0.13.0...v0.14.0
