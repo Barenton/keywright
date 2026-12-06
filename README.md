@@ -83,7 +83,7 @@ Most other apps take an entry like this in their MCP settings:
 1. In Studio, open a place, click **Keywright** on the Plugins tab, and click **Turn on agent access**. Access is off until you turn it on, separately for each place.
 2. **The first time only**, the panel shows a pairing code. It works once, within 5 minutes of being registered. Tell your AI app *"Pair Keywright with code ABCD234XYZ"* (using your code), or run `npx -y keywright@latest pair ABCD234XYZ`.
 
-The panel then says **Connected to the broker**, and Studio remembers the pairing.
+The panel then says **Connected to the broker**, and Studio remembers the pairing. If you open Studio before the broker is running, the panel shows **Not connected**. With access on, Studio connects automatically when your agent uses Keywright to work in the place.
 
 <details>
 <summary>Without npm</summary>

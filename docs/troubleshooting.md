@@ -3,7 +3,8 @@
 | What you see | What to do |
 |---|---|
 | Edits or saves fail with `STUDIO_NOT_IN_EDIT_MODE` | Studio refused to start an undo step, and Keywright makes no change you couldn't undo. Close the Animation Editor if it's open, especially if it's playing a clip, then try again. Otherwise finish whatever is in progress in Studio, such as a dialog or a drag. If it says an earlier Keywright change hasn't finished, wait for it, or reload the plugin. |
-| The agent can't find a Studio window | Check that the Keywright panel says **Connected to the broker**. When it had to start the broker afresh, for example after the computer restarted, the plugin finds it within a few seconds: ask the agent to look again. If you just reinstalled the plugin, reconnect Keywright in your AI app. |
+| The panel says **Not connected** | Leave agent access on and ask your agent to list the rigs in Studio. That starts the broker, and a paired plugin connects automatically. If the panel shows a pairing code, give it to your agent. |
+| The agent can't find a Studio window | Check that the Keywright panel says **Connected to the broker**. If the agent just started the broker, give Studio a few seconds to connect and ask the agent to look again. If you just reinstalled the plugin, reconnect Keywright in your AI app. |
 | The panel says the plugin or the adapter is older | Update the one it names, as in [Updating](guide.md#updating). The panel reconnects on its own once they match. |
 | The panel says **Pairing is needed again** | Turn agent access off and on to get a new code, then pair again: tell your AI app the code, or run `npx -y keywright@latest pair <code>`. |
 | The pairing code stopped working | A code works once, within 5 minutes of being registered, and registering another code (for example one typed wrong) replaces it. Turn agent access off and on for a new one. |

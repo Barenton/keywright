@@ -77,8 +77,8 @@ export type View = {
 function Panel.describe(state: string, detail: string?): (string, Tone)
 	if state == "ready" then
 		return "Connected to the broker.", "ready"
-	elseif state == "connecting" then
-		return "Connecting to the broker...", "busy"
+	elseif state == "connecting" or state == "disconnected" then
+		return "Not connected. Waiting for your agent to use Keywright.", "off"
 	elseif state == "unpaired" then
 		return if detail then "Waiting for the pairing code to be registered." else "Not paired with the broker.",
 			"busy"
@@ -95,7 +95,25 @@ function Panel.describe(state: string, detail: string?): (string, Tone)
 	elseif state == "stopped" then
 		return "Agent access is off.", "off"
 	end
-	return "Broker not reachable. Retrying...", "problem"
+	return "Connection status unavailable.", "problem"
+end
+
+function Panel.bindConnectionStatus(setStatus: (string, Tone) -> ()): (string, string?) -> ()
+	local lastState = "stopped"
+	local lastText: string? = nil
+	return function(state: string, detail: string?)
+		-- A background dial has no new information. Keep the pairing prompt or
+		-- last result visible until the broker answers or the attempt fails.
+		if state == "connecting" and lastState ~= "stopped" and lastState ~= "ready" then
+			return
+		end
+		lastState = state
+		local text: string, tone: Tone = Panel.describe(state, detail)
+		if text ~= lastText then
+			lastText = text
+			setStatus(text, tone)
+		end
+	end
 end
 
 function Panel.new(widget: DockWidgetPluginGui): View

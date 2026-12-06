@@ -55,7 +55,8 @@ button.Click:Connect(function()
 end)
 
 local view = Panel.new(widget)
-view.setStatus(Panel.describe("stopped"))
+local showConnection = Panel.bindConnectionStatus(view.setStatus)
+showConnection("stopped")
 
 -- A test build carries one more module, which makes chosen edits fail on purpose so that
 -- what Studio does then can be checked. The plugin as released has no such module. A
@@ -131,8 +132,7 @@ function start()
 		onState = function(state, detail)
 			latest = state
 			connectionState = state
-			local text: string, tone: Panel.Tone = Panel.describe(state, detail)
-			view.setStatus(text, tone)
+			showConnection(state, detail)
 		end,
 		onCredential = function(newCredential)
 			view.setPairing(nil)
