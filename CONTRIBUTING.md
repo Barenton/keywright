@@ -21,19 +21,21 @@ Then add Keywright to your AI app with `node /full/path/to/keywright/dist/src/cl
 | Folder | What is in it |
 |---|---|
 | `plugin/Main.server.luau` | The plugin's entry point: the agent access switch, pairing, and what the panel says. |
-| `plugin/src/Panel.luau` | The panel itself: how it is drawn and laid out at each size. |
+| `plugin/src/Panel/` | The Studio panel, including pairing and approval controls, the live viewport, and playback. |
 | `plugin/src/Handlers.luau` | The requests a Studio session answers, one per tool. |
 | `plugin/src/Core/` | Shared basics: errors, encoding, hashing, time limits. |
 | `plugin/src/Network/` | The authenticated connection to the broker, the per-place access switch, and the plugin's settings. |
 | `plugin/src/Rigs/` | Reading a rig's joints, and working out where its parts are for a pose. |
 | `plugin/src/Storage/` | Working copies, saved clips, and requests to replace a clip. |
 | `plugin/src/Editing/` | The edit operations for keyframe and curve clips, atomic batches, and undo. |
+| `plugin/src/Editing/CurveEdit/ContactPlan/` | Remembered pins, their authored keys, and how contacts follow timing edits and mirrors. |
 | `plugin/src/Inspection/` | Reading and checking clips. |
 | `plugin/src/Preview/` | Playing a clip on a hidden copy of the rig, and the (disabled) screenshot path. |
 | `plugin/fault/` | An extra module for the fault test build (see below). |
 | `plugin/test/` | Offline Luau tests, in folders that match `plugin/src`. |
 | `src/broker/` | The broker, its client, the handshake, the wire protocol and state files. |
-| `src/mcp/` | The MCP adapter: the tools, their input schemas, and the tool reference writer. |
+| `src/mcp/` | The MCP adapter, its Studio connection, shared schemas, result formatting, and tool reference writer. |
+| `src/mcp/tools/` | Tool handlers grouped by workspace and rig access, clip editing and storage, and preview. |
 | `src/render/` | Drawing pose pictures. |
 | `src/layout.ts` | Where Keywright's files are, whether it runs from `dist/` or as the single-file release. |
 | `test/` | TypeScript tests, in folders that match `src`. |
@@ -43,6 +45,8 @@ Then add Keywright to your AI app with `node /full/path/to/keywright/dist/src/cl
 | `.github/workflows/` | CI, and the release workflow that runs when a version tag is pushed. |
 
 The plugin holds all of the animation logic. The TypeScript side checks inputs, routes requests and draws pictures.
+
+When a Luau feature grows to cover several jobs, keep its public entry point in `init.luau` and put each job in a module beside it. For example, the panel's playback controls own the timeline and playhead, and its viewport owns camera controls and sizing. Callers continue to require `Panel`.
 
 ## Commands
 
