@@ -232,7 +232,7 @@ describe("MCP adapter over stdio", () => {
 		// Each operation is a module field, `Ops.name = {`, in the folder for its kind of clip.
 		const curves = opsIn("CurveEdit");
 		assert.equal(keyframes.length, 15);
-		assert.equal(curves.length, 26);
+		assert.equal(curves.length, 27);
 		const applied = [...new Set([...keyframes, ...curves])].sort();
 		assert.deepEqual(published, applied);
 		// Which way each easing direction goes is spelt out where a client will read it.
@@ -274,6 +274,13 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(cubic.isError, true);
 		assert.equal(plugin.received.length, before);
 		// Operations it does publish go through, several kinds in one batch.
+		const beat = {
+			type: "pose_beat",
+			name: "Step",
+			support_foot: "LeftFoot",
+			reach: { hand: "RightHand", position: [0.8, 0.6, -0.95] },
+			look_at: [0, 2, -8],
+		};
 		const accepted = await callTool("edit_animation", {
 			studio_session: SESSION,
 			clip_id: "clip_1",
@@ -281,12 +288,15 @@ describe("MCP adapter over stdio", () => {
 			operations: [
 				{ type: "scale_time", time_from: 0, time_to: 1, factor: 2 },
 				{ type: "set_marker", time: 1, name: "Step" },
+				beat,
 				{ type: "set_properties", loop: true },
 			],
 		});
 		assert.equal(accepted.isError, false);
 		assert.equal(accepted.json.revision, `r${start + 1}`);
 		assert.equal(plugin.received.length, before + 1);
+		const sent = plugin.received[before]?.params as { operations: unknown[] };
+		assert.deepEqual(sent.operations[2], beat);
 	});
 
 	test("get_workspace says when a newer release is out", async () => {

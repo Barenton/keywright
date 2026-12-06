@@ -138,7 +138,7 @@ The plugin and the broker trust each other through the one-time pairing, and eve
 | `save_animation` | Saves a working copy as a new clip for the Animation Editor. |
 | `discard_animation` | Throws a working copy away. |
 
-Every argument and all 31 edit operations are in the [tool reference](docs/tools.md).
+Every argument and edit operation is in the [tool reference](docs/tools.md).
 
 ## Safety
 

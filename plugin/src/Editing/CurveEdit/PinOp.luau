@@ -389,13 +389,7 @@ Ops.pin = {
 			-- where they were.
 			local drop = 0
 			if operation.fit_hips and weight > 0 then
-				local upper = Limb.upperOf(placed[Rig.R15_PARENTS[chain[1]]], limb[1], current[1])
-				local reach = Limb.fullest(limb, current) * (1 - (operation.soft or 0)) - 1e-4
-				local away = upper - Limb.pivotOf(limb[3], tip)
-				if away.Magnitude > reach then
-					local room = away.Y * away.Y - away:Dot(away) + reach * reach
-					drop = math.max(0, if room >= 0 then away.Y - math.sqrt(room) else away.Y)
-				end
+				drop = Limb.dropToReach(placed[Rig.R15_PARENTS[chain[1]]], limb, current, tip, operation.soft)
 				if drop > 0 then
 					local before = placed
 					transforms = table.clone(transforms)

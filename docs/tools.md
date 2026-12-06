@@ -110,7 +110,7 @@ Read a working copy. Returns a summary: format, duration, keyframe times, animat
 
 ## edit_animation
 
-Apply a batch of operations to a working copy atomically. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, forget_contacts, mirror, nudge, overlap, pin, place_on_floor, reduce_keys, repin, restore_revision and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.
+Apply a batch of operations to a working copy atomically. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, forget_contacts, mirror, nudge, overlap, pin, place_on_floor, pose_beat, reduce_keys, repin, restore_revision and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -124,7 +124,7 @@ Apply a batch of operations to a working copy atomically. A keyframe clip takes 
 
 Each item of `operations` is one of these, chosen by its `type`.
 
-[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`restore_revision`](#restore_revision) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
+[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`restore_revision`](#restore_revision) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pose_beat`](#pose_beat) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
 
 #### set_pose
 
@@ -423,6 +423,20 @@ Curve clips only. Mirror motion across the rig's middle, from its left side to i
 | `mode` | one of `flip`, `left_to_right`, `right_to_left` | yes | flip, left_to_right or right_to_left, as described above. |
 | `joints` | list of texts (1 to 32 items) |  | Only these joints and their counterparts on the other side, for example LeftUpperLeg, LeftLowerLeg and LeftFoot for one leg. Default: every joint. |
 | `offset` | number |  | With left_to_right or right_to_left in a looping clip: seconds later that the copied side does what the other side did, carried round from the end to the start. Half the clip's length makes a walk or run cycle from one leg and one arm. |
+
+#### pose_beat
+
+Curve clips only. Block a named pose as ordinary editable keys. Give at least one of support_foot, reach or look_at. The hips move first, then the hand reaches and the head turns. The result lists each name and frame in posed_beats. An unreachable target gives the part, frame time and largest_miss_studs in out_of_reach_by_operation. To keep the supporting foot planted through the approach, follow the beat with a pin over those frames in the same batch.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | text, 1 to 100 characters | yes | Name of the animation marker for this beat. An existing marker at the frame keeps its value. |
+| `frame` | whole number, 0 to 9000 |  | Frame to pose, counting from 0 at 30 frames a second. Adds the marker there if needed. Omit to use an existing marker of this name that occurs once on a whole frame. |
+| `support_foot` | one of `LeftFoot`, `RightFoot` |  | Move the hips above this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach. |
+| `reach` | object |  | Hand and target for the reach. The position is in studs from the rig root, with X to its right, Y up and negative Z forward. |
+| `reach.hand` | one of `LeftHand`, `RightHand` | yes | Hand to place. |
+| `reach.position` | 3 numbers | yes | Target for the middle of the hand in studs from the rig root, along its axes. |
+| `look_at` | 3 numbers |  | Turn the head toward this point in the same rig-root coordinates as the hand target. |
 
 #### pin
 

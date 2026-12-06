@@ -230,4 +230,22 @@ function Limb.pivotOf(endJoint: Rig.Joint, tip: CFrame): Vector3
 	return (tip * c1).Position
 end
 
+-- The smallest vertical drop that puts the end joint within reach. When it is too
+-- far away horizontally, lowering the upper joint to its height gets closest.
+function Limb.dropToReach(
+	parent: CFrame,
+	joints: { Rig.Joint },
+	current: { CFrame },
+	tip: CFrame,
+	soft: number?
+): number
+	local away = Limb.upperOf(parent, joints[1], current[1]) - Limb.pivotOf(joints[3], tip)
+	local reach = Limb.fullest(joints, current) * (1 - (soft or 0)) - 1e-4
+	if away.Magnitude <= reach then
+		return 0
+	end
+	local room = away.Y * away.Y - away:Dot(away) + reach * reach
+	return math.max(0, if room >= 0 then away.Y - math.sqrt(room) else away.Y)
+end
+
 return Limb

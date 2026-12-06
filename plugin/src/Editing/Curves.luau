@@ -31,6 +31,7 @@ local ClipOps = require("./CurveEdit/ClipOps")
 local ContactPlan = require("./CurveEdit/ContactPlan")
 local ContactReplay = require("./CurveEdit/ContactReplay")
 local AimOp = require("./CurveEdit/AimOp")
+local BeatOp = require("./CurveEdit/BeatOp")
 local Contacts = require("./CurveEdit/Contacts")
 local Convert = require("./CurveEdit/Convert")
 local Errors = require("../Core/Errors")
@@ -115,7 +116,7 @@ type Operation = {
 }
 local operations: { [string]: Operation } = {}
 for _, family in
-	{ KeyOps, ClipOps, TimeOps, MirrorOp, PinOp, RepinOp, NudgeOp, FloorOps, LayerOps, AimOp, OverlapOp } :: { any }
+	{ KeyOps, ClipOps, TimeOps, MirrorOp, PinOp, RepinOp, NudgeOp, FloorOps, LayerOps, AimOp, BeatOp, OverlapOp } :: { any }
 do
 	for name, operation in family do
 		operations[name] = operation
@@ -156,7 +157,7 @@ function Curves.check(operations_: any, joints: { [string]: any })
 end
 
 -- Operations that place a hand or foot, and so may report frames out of reach.
-local REACHING = { pin = true, nudge = true, clear_floor = true, repin = true }
+local REACHING = { pin = true, nudge = true, clear_floor = true, repin = true, pose_beat = true }
 -- Operations after which the remembered contacts follow the clip (see ContactPlan.follow).
 local MOVING = { shift_time = true, scale_time = true, reverse_time = true, mirror = true, restore_source = true }
 

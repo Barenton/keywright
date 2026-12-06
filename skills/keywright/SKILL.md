@@ -78,6 +78,27 @@ Write the plan out, in your reply or your notes, before editing:
 
 - One `edit_animation` batch for the whole blocking pass where you can. A batch holds up
   to 256 operations; dense clips take several calls.
+- On a curve clip, `pose_beat` can block a reach in one pose. Give the beat a marker
+  name and frame, pick the supporting foot, and give the hand and gaze targets in studs
+  from the rig root (negative Z is forward). Use positions measured for your rig.
+  For a right hand on a handle at frame 8, with the left foot planted from the start:
+
+  ```json
+  [
+    {
+      "type": "pose_beat",
+      "name": "Reach",
+      "frame": 8,
+      "support_foot": "LeftFoot",
+      "reach": { "hand": "RightHand", "position": [0.8, 0.6, -0.95] },
+      "look_at": [0, 2, -8]
+    },
+    { "type": "pin", "part": "LeftFoot", "time_from": 0, "time_to": 0.2666667 }
+  ]
+  ```
+
+  Read the miss distance in `out_of_reach_by_operation` if the hand falls short.
+  To revise the same beat, use its unique marker name and leave out the frame.
 - Pose **from the hips outward**: `LowerTorso` (the hips carry the weight and lead most
   moves), then `UpperTorso`, then the head, then the limbs, then the hands and feet.
 - Key **only** the key poses. Don't add in-betweens yet: you'll want to move the keys.

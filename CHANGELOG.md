@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Block a reach at a named beat on an R15 curve clip. The hips can shift over a supporting foot, a hand can reach for a point, and the head can look toward another. The pose stays editable as ordinary keys. Revising a beat keeps its marker value.
+
 ## [0.16.0] - 2026-12-01
 
 **New**

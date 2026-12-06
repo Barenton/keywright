@@ -62,7 +62,7 @@ A keyframe clip can be converted to curves, but not the other way round.
 | Poses and keys | `set_pose`, `offset_pose`, `remove_pose`, `set_easing`, `add_keyframe`, `move_keyframe`, `duplicate_keyframe`, `remove_keyframe`, `set_key`, `remove_key`, `set_tangent`, `auto_tangents`, `clear_keys`, `copy_pose` |
 | Timing | `shift_time` (which can also move a loop's starting point), `scale_time`, `reverse_time`, `reduce_keys` |
 | Feet and hands | `pin` (keep a foot or hand planted, with heel and toe roll), `place_on_floor`, `clear_floor` |
-| Body motion | `mirror` (copy one side onto the other, optionally half a cycle later), `aim` (turn the head or another joint toward a point), `overlap` (let a limb trail behind and settle), `add_offset`, `add_noise`, `smooth_motion` |
+| Body motion | `pose_beat` (shift weight, reach and look at a named frame), `mirror` (copy one side onto the other, optionally half a cycle later), `aim` (turn the head or another joint toward a point), `overlap` (let a limb trail behind and settle), `add_offset`, `add_noise`, `smooth_motion` |
 | Clip settings | `set_properties` (name, looping, priority), `set_marker`, `remove_marker`, `restore_source`, `restore_revision` (bring back an earlier revision, whole or only some joints' keys) |
 
 In a looping clip, an edit whose time range touches the end also changes the start, so the loop stays seamless. Each operation, with every argument, is in the [tool reference](tools.md#operations).
