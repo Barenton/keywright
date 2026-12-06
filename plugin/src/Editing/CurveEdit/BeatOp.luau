@@ -24,7 +24,7 @@ local function beatFrame(where: string, clip: Instance, name: string, frame: num
 	if name == Rig.ROOT or (child and not child:IsA("MarkerCurve")) then
 		Need.refuse(where, `"{name}" is a clip folder or other content. Choose a different marker name.`)
 	end
-	local markers = if child then Store.currentBackend().markers(child) else {}
+	local markers: { Store.Marker } = if child then Store.currentBackend().markers(child) else {}
 	if frame ~= nil then
 		for _, marker in markers do
 			if Frames.near(marker.time, frame / Store.FRAME_RATE) then
