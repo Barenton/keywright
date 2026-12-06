@@ -601,7 +601,7 @@ export function createAdapter(options: AdapterOptions): McpServer {
 					.enum(STYLES)
 					.optional()
 					.describe(
-						'How the picture draws the rig. "boxes" (default) draws every part as a box of its size: best for contact with the floor and for parts passing through each other. "slim" draws the arms and legs thin along their length, keeping the hands, feet, torso and head as boxes: best for reading limb angles, elbow and knee bends, and arm swings, which bulky boxes hide.',
+						'How the picture draws the rig. "boxes" (default) draws every part as a box of its size: best for contact with the floor and for parts passing through each other. "slim" draws the arms and legs thin along their length, keeping the hands, feet, torso and head as boxes: best for reading limb angles, elbow and knee bends, and arm swings, which bulky boxes hide. "mannequin" fits a rounded R15 figure to the same pose for reviewing silhouettes and weight shifts.',
 					),
 				onion: z
 					.boolean()

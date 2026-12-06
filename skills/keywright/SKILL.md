@@ -14,8 +14,8 @@ Never trust a clip you have not looked at.
 
 - Read `inspect_rig`'s `turns` before posing: which way each joint moves on this rig.
 - Plan first: the beats, a key pose for each with its frame, the timing, the contacts.
-- Block only the key poses, and look at every one in a pose strip (`style: "slim"`) before
-  adding in-betweens.
+- Block the key poses and check their silhouettes in a `mannequin` strip before adding
+  in-betweens. Switch to `slim` when one limb hides the bend in another.
 - Look after every revision: a strip of the key moments and a motion plot. Judge the upper
   and lower body separately.
 - Weight: the hips are lowest 2–3 frames after each landing (`measure` `LowerTorso` `up`),
@@ -110,8 +110,9 @@ Write the plan out, in your reply or your notes, before editing:
 ### 4. Look at every key pose
 
 `preview_animation` with `times` at every key pose (at most 8 in one call, so more key
-poses take several calls), `render: true`, `style: "slim"` (thin
-limbs, so angles and bends read), and the view that shows the action (side for kicks, walks and jumps; front for waves and side steps; two
+poses take several calls) and `render: true`. Use `mannequin` for the silhouette and weight shift,
+`slim` for elbow and knee bends, or `boxes` for the space occupied by each part. Choose
+the view that shows the action (side for kicks, walks and jumps; front for waves and side steps; two
 views side by side for anything that turns). For each frame, ask:
 
 - Does it read as what the plan says, in silhouette alone?

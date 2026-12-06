@@ -1,14 +1,9 @@
 // Draws a picture of a pose from data alone.
 //
 // The plugin works out where each part of the rig is for the sampled joint transforms
-// and sends those positions and sizes. This module draws them as boxes into a PNG. No
-// part of Studio's viewport is involved: the picture cannot contain anything but the
-// boxes it was given, and the same input always produces the same bytes.
-//
-// It shows the pose, not what the rig looks like. Every part is a plain box of its
-// bounding size. The rig's left side is blue and its right side orange, the head carries
-// a dark mark on its front, and each view is drawn without perspective at one common scale.
+// and sends those positions and sizes. All styles use that geometry and the same camera.
 
+import { bodySurface, drawSurface, facingMark, type Mesh } from "./mannequin.js";
 import { inspectPng } from "./image.js";
 import { dotFor, drawLabel } from "./label.js";
 import { encodePng } from "./png.js";
@@ -30,8 +25,10 @@ export const MAX_REACH = 2000;
 export const LEGEND =
 	"A schematic drawn from the sampled joint positions, not a Studio screenshot. Each part is a box of its bounding size. Blue is the rig's left side, orange its right; the dark mark on the head is its front, and the dark mark on each hand its palm. Views are side by side in the order listed, without perspective, at one scale.";
 
-/** How parts are drawn: as boxes of their size, or with arms and legs thin so that their angles read. */
-export const STYLES = ["boxes", "slim"] as const;
+export const MANNEQUIN_LEGEND =
+	"A rounded mannequin fitted to the sampled R15 part sizes and joint transforms. Blue is left and orange is right. Marks show the front of the head and the palms. The contours approximate the body. Use boxes to check part bounds and the Studio live view to see the avatar.";
+
+export const STYLES = ["boxes", "slim", "mannequin"] as const;
 export type StyleName = (typeof STYLES)[number];
 
 export const SLIM_LEGEND =
@@ -92,6 +89,7 @@ export function parsePose(value: unknown): PosePart[] {
 }
 
 export interface Box {
+	mesh?: Mesh;
 	centre: Vec;
 	/** The box's own three directions, each scaled to half its length along that direction. */
 	half: [Vec, Vec, Vec];
@@ -105,9 +103,10 @@ function colourOf(name: string): Colour {
 	return BODY;
 }
 
-export function boxesOf(parts: PosePart[]): Box[] {
+export function boxesOf(parts: PosePart[], style: StyleName = "boxes"): Box[] {
 	const boxes: Box[] = [];
-	for (const part of parts) {
+	for (const part of style === "slim" ? slimParts(parts) : parts) {
+		const rounded = style === "mannequin";
 		const c = part.cframe as number[];
 		const centre: Vec = [c[0] as number, c[1] as number, c[2] as number];
 		// The columns of the rotation matrix are the part's own right, up and back directions.
@@ -117,14 +116,17 @@ export function boxesOf(parts: PosePart[]): Box[] {
 			[c[5] as number, c[8] as number, c[11] as number],
 		];
 		const [sx, sy, sz] = part.size;
-		boxes.push({ centre, half: [scale(axes[0], sx / 2), scale(axes[1], sy / 2), scale(axes[2], sz / 2)], colour: colourOf(part.name) });
+		// A classic head's bounding part can be twice as wide as it is tall.
+		const width = rounded && part.name === "Head" ? Math.min(sx, sy * 1.12) : sx;
+		boxes.push({ centre, half: [scale(axes[0], width / 2), scale(axes[1], sy / 2), scale(axes[2], sz / 2)], colour: colourOf(part.name), mesh: rounded ? bodySurface(part.name) : undefined });
 		if (part.name === "Head") {
 			// A rig faces along its own negative Z. The mark sits on that face of the head.
 			const depth = sz * 0.2;
 			boxes.push({
-				centre: add(centre, scale(axes[2], -(sz / 2 + depth / 2))),
-				half: [scale(axes[0], sx * 0.16), scale(axes[1], sy * 0.12), scale(axes[2], depth / 2)],
-				colour: MARK,
+				centre: add(centre, scale(axes[2], -(sz / 2 + (rounded ? 0 : depth / 2)))),
+				half: [scale(axes[0], width * (rounded ? 0.10 : 0.16)), scale(axes[1], sy * 0.12), scale(axes[2], depth / 2)],
+				colour: rounded ? HEAD : MARK,
+				mesh: rounded ? facingMark : undefined,
 			});
 		}
 		if (part.name === "RightHand" || part.name === "LeftHand") {
@@ -133,9 +135,10 @@ export function boxesOf(parts: PosePart[]): Box[] {
 			const side = part.name === "RightHand" ? -1 : 1;
 			const depth = sx * 0.2;
 			boxes.push({
-				centre: add(centre, scale(axes[0], side * (sx / 2 + depth / 2))),
+				centre: add(centre, scale(axes[0], side * (rounded ? sx * 0.43 : sx / 2 + depth / 2))),
 				half: [scale(axes[0], depth / 2), scale(axes[1], sy * 0.3), scale(axes[2], sz * 0.3)],
 				colour: MARK,
+				mesh: rounded ? facingMark : undefined,
 			});
 		}
 	}
@@ -231,6 +234,10 @@ export function drawView(boxes: Box[], view: ViewName, size: number, centre: Vec
 	};
 	const outlines: Array<{ from: Vec; to: Vec; colour: Colour }> = [];
 	for (const box of boxes) {
+		if (box.mesh) {
+			drawSurface(box.mesh, box, tile, project, forward, light);
+			continue;
+		}
 		for (let axis = 0; axis < 3; axis += 1) {
 			for (const sign of [-1, 1]) {
 				const out = scale(box.half[axis] as Vec, sign);
@@ -292,12 +299,12 @@ export function extentOf(boxes: Box[], about?: Vec): { centre: Vec; reach: numbe
  * pose that reaches beyond that frame widens it. Without a rest pose the picture is
  * framed on the pose itself.
  */
-export function renderPose(parts: PosePart[], views: ViewName[], tile: number, rest?: PosePart[]): { png: Buffer; width: number; height: number } {
+export function renderPose(parts: PosePart[], views: ViewName[], tile: number, rest?: PosePart[], style: StyleName = "boxes"): { png: Buffer; width: number; height: number } {
 	if (views.length === 0 || views.length > MAX_VIEWS) throw new Error("between one and four views can be drawn");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * views.length > MAX_WIDTH) {
 		throw new Error("the picture size is outside the limits");
 	}
-	return drawCells([views.map((view) => ({ parts, view }))], tile, rest, false);
+	return drawCells([views.map((view) => ({ parts, view }))], tile, rest, false, style);
 }
 
 export const MAX_FRAMES = 8;
@@ -308,13 +315,13 @@ export const MAX_STRIP_VIEWS = 2;
  * given, and one row for each view. Every tile has the same framing, so a part that does
  * not move is in the same place in every column.
  */
-export function renderStrip(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], labels?: string[]): Drawn {
+export function renderStrip(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], labels?: string[], style: StyleName = "boxes"): Drawn {
 	if (frames.length < 2 || frames.length > MAX_FRAMES) throw new Error("a filmstrip has from two to eight frames");
 	if (views.length === 0 || views.length > MAX_STRIP_VIEWS) throw new Error("a filmstrip is drawn from one or two views");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * frames.length > MAX_WIDTH) {
 		throw new Error("the picture size is outside the limits");
 	}
-	return drawCells(views.map((view) => frames.map((parts) => ({ parts, view }))), tile, rest, true, labels ? [labels] : undefined);
+	return drawCells(views.map((view) => frames.map((parts) => ({ parts, view }))), tile, rest, true, style, labels ? [labels] : undefined);
 }
 
 interface Cell {
@@ -332,10 +339,10 @@ interface Cell {
  * rest pose, it is framed on that; `tight` then leaves just enough room for these boxes,
  * and otherwise room is left around the rest pose so that separate pictures line up.
  */
-export function framing(all: Box[], rest: PosePart[] | undefined, tight: boolean, tile: number): { centre: Vec; pixelsPerStud: number } {
+export function framing(all: Box[], rest: PosePart[] | undefined, tight: boolean, tile: number, style: StyleName = "boxes"): { centre: Vec; pixelsPerStud: number } {
 	let { centre, reach } = extentOf(all);
 	if (rest && rest.length > 0) {
-		const frame = extentOf(boxesOf(rest));
+		const frame = extentOf(boxesOf(rest, style));
 		centre = frame.centre;
 		reach = tight ? Math.max(frame.reach, extentOf(all, centre).reach) * 1.05 : Math.max(frame.reach * REST_MARGIN, extentOf(all, centre).reach);
 	}
@@ -352,9 +359,9 @@ export const LABEL: Colour = [40, 40, 40];
  * largest single pose. Undefined when the poses stay near one place, where one framing
  * for all shows the travel itself.
  */
-export function following(poses: Box[][], rest: PosePart[] | undefined, tile: number): { centres: Vec[]; pixelsPerStud: number } | undefined {
+export function following(poses: Box[][], rest: PosePart[] | undefined, tile: number, style: StyleName = "boxes"): { centres: Vec[]; pixelsPerStud: number } | undefined {
 	if (poses.length < 2) return undefined;
-	const base = extentOf(rest && rest.length > 0 ? boxesOf(rest) : poses.flat());
+	const base = extentOf(rest && rest.length > 0 ? boxesOf(rest, style) : poses.flat());
 	const centres = poses.map((boxes): Vec => {
 		const own = extentOf(boxes).centre;
 		return [own[0], base.centre[1], own[2]];
@@ -376,12 +383,12 @@ export interface Drawn {
 	followed?: boolean;
 }
 
-function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, tight: boolean, labels?: Array<string[] | undefined>): Drawn {
-	const drawn = cells.map((row) => row.map((cell) => boxesOf(cell.parts)));
-	let { centre, pixelsPerStud } = framing(drawn.flat(2), rest, tight, tile);
+function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, tight: boolean, style: StyleName, labels?: Array<string[] | undefined>): Drawn {
+	const drawn = cells.map((row) => row.map((cell) => boxesOf(cell.parts, style)));
+	let { centre, pixelsPerStud } = framing(drawn.flat(2), rest, tight, tile, style);
 	// A strip of a clip that travels far: each column on its own pose, one scale for all.
 	// The first row decides, so that a comparison's two clips are framed alike.
-	const follow = tight ? following(drawn[0] as Box[][], rest, tile) : undefined;
+	const follow = tight ? following(drawn[0] as Box[][], rest, tile, style) : undefined;
 	if (follow) pixelsPerStud = follow.pixelsPerStud;
 
 	const rows = cells.length;
@@ -418,10 +425,10 @@ function drawCells(cells: Cell[][], tile: number, rest: PosePart[] | undefined, 
  * Draws two clips at the same moments, one above the other: the first along the top row,
  * the second along the bottom, a column for each moment, all from one direction.
  */
-export function renderComparison(first: PosePart[][], second: PosePart[][], view: ViewName, tile: number, rest?: PosePart[], labels?: string[], otherLabels?: string[]): Drawn {
+export function renderComparison(first: PosePart[][], second: PosePart[][], view: ViewName, tile: number, rest?: PosePart[], labels?: string[], otherLabels?: string[], style: StyleName = "boxes"): Drawn {
 	if (first.length < 2 || first.length > MAX_FRAMES || second.length !== first.length) throw new Error("a comparison has from two to eight frames of each clip");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * first.length > MAX_WIDTH) {
 		throw new Error("the picture size is outside the limits");
 	}
-	return drawCells([first, second].map((frames) => frames.map((parts) => ({ parts, view }))), tile, rest, true, [labels, otherLabels]);
+	return drawCells([first, second].map((frames) => frames.map((parts) => ({ parts, view }))), tile, rest, true, style, [labels, otherLabels]);
 }

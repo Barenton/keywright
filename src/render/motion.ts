@@ -2,7 +2,7 @@
 // picture beside a chart of speed.
 import { inspectPng } from "./image.js";
 import { encodePng } from "./png.js";
-import { BACKGROUND, MAX_REACH, MAX_TILE, MAX_WIDTH, MIN_TILE, type PosePart, SEPARATOR, type ViewName, basisOf, boxesOf, drawView, extentOf } from "./pose.js";
+import { BACKGROUND, MAX_REACH, MAX_TILE, MAX_WIDTH, MIN_TILE, type PosePart, SEPARATOR, type StyleName, type ViewName, basisOf, boxesOf, drawView, extentOf } from "./pose.js";
 import { type Colour, type Vec, dot, finite, isRecord, scale, sub } from "./vector.js";
 
 // -------------------
@@ -192,12 +192,12 @@ class Canvas {
  * right, a row for each part in the same colour: its speed across the clip, all rows to
  * one scale, with a grey line at each keyframe.
  */
-export function renderMotion(motion: Motion, pose: PosePart[], view: ViewName, size: number, rest?: PosePart[]): { png: Buffer; width: number; height: number } {
+export function renderMotion(motion: Motion, pose: PosePart[], view: ViewName, size: number, rest?: PosePart[], style: StyleName = "boxes"): { png: Buffer; width: number; height: number } {
 	if (!Number.isInteger(size) || size < MIN_TILE || size > MAX_TILE) throw new Error("the picture size is outside the limits");
-	const boxes = boxesOf(pose);
+	const boxes = boxesOf(pose, style);
 	const points = motion.parts.flatMap((part) => part.positions);
 	let { centre } = extentOf(boxes);
-	if (rest && rest.length > 0) centre = extentOf(boxesOf(rest)).centre;
+	if (rest && rest.length > 0) centre = extentOf(boxesOf(rest, style)).centre;
 	let reach = extentOf(boxes, centre).reach;
 	for (const point of points) reach = Math.max(reach, Math.hypot(...sub(point, centre)));
 	const pixelsPerStud = (size / 2 - size * 0.06) / Math.max(reach * 1.03, 0.5);

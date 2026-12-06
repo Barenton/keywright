@@ -26,7 +26,7 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 
 ## Seeing the animation
 
-- **No Studio screenshots.** The agent sees pose pictures: the rig drawn as boxes from the joint positions, not its real look. The screenshot code exists but is switched off until its behaviour has been checked independently.
+- **No Studio screenshots.** The agent sees pose pictures: the rig drawn from sampled joint positions and part sizes, with box, slim and rounded mannequin styles. The screenshot code exists but is switched off until its behaviour has been checked independently.
 - **The live view plays one clip at a time:** the one an agent opened or changed most recently. It shows the clip on a copy of the rig, in the panel or beside the rig; to watch a saved clip on the rig itself, use the Animation Editor. It has been tried on rigs with `Motor6D` joints and with `AnimationConstraint` joints.
 - **Notes wait for the agent.** A note sent from the live view reaches the agent with its next tool call. An agent that has finished its turn doesn't see it until you ask it to look, for example to check for your notes.
 - **The panel's icons are Roblox images.** If one can't be loaded, its button shows its name instead. The panel doesn't list connected AI apps or show validation results.

@@ -10,7 +10,7 @@ import { inspectPng } from "./image.js";
 import { dotFor, drawLabel, labelSize } from "./label.js";
 import { trackColour } from "./motion.js";
 import { encodePng } from "./png.js";
-import { BACKGROUND, type Box, boxesOf, drawView, framing, MAX_FRAMES, MAX_STRIP_VIEWS, MAX_TILE, MAX_WIDTH, MIN_TILE, type PosePart, SEPARATOR, Tile, type ViewName, basisOf } from "./pose.js";
+import { BACKGROUND, type Box, boxesOf, drawView, framing, MAX_FRAMES, MAX_STRIP_VIEWS, MAX_TILE, MAX_WIDTH, MIN_TILE, type PosePart, SEPARATOR, Tile, type StyleName, type ViewName, basisOf } from "./pose.js";
 import { type Colour, dot, sub, type Vec } from "./vector.js";
 
 /** The parts drawn stronger with a tracked part: the whole arm or leg it belongs to. */
@@ -44,15 +44,15 @@ function centreOf(parts: PosePart[], name: string): Vec | undefined {
  * order, each over the last. `follow` names parts whose limb is drawn stronger and whose
  * path is drawn through the frames, a numbered dot at each (1 for the first frame).
  */
-export function renderOnion(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], follow: string[] = []): { png: Buffer; width: number; height: number } {
+export function renderOnion(frames: PosePart[][], views: ViewName[], tile: number, rest?: PosePart[], follow: string[] = [], style: StyleName = "boxes"): { png: Buffer; width: number; height: number } {
 	if (frames.length < 2 || frames.length > MAX_FRAMES) throw new Error("an onion skin has from two to eight frames");
 	if (views.length === 0 || views.length > MAX_STRIP_VIEWS) throw new Error("an onion skin is drawn from one or two views");
 	if (!Number.isInteger(tile) || tile < MIN_TILE || tile > MAX_TILE || tile * views.length > MAX_WIDTH) throw new Error("the picture size is outside the limits");
 	const strong = new Set(follow.flatMap(limbOf));
 	const boxed = frames.map((parts, index) =>
-		parts.flatMap((part) => boxesOf([part]).map((box): Box => ({ ...box, colour: faded(box.colour, strengthOf(index, frames.length, strong.has(part.name))) }))),
+		parts.flatMap((part) => boxesOf([part], style).map((box): Box => ({ ...box, colour: faded(box.colour, strengthOf(index, frames.length, strong.has(part.name))) }))),
 	);
-	const { centre, pixelsPerStud } = framing(boxed.flat(), rest, true, tile);
+	const { centre, pixelsPerStud } = framing(boxed.flat(), rest, true, tile, style);
 	const width = tile * views.length;
 	const image = new Uint8Array(width * tile * 3);
 	const label = dotFor(tile);

@@ -490,6 +490,44 @@ test("a preview asked for in the slim style is drawn so, and says so", () => {
 	assert.ok(slim.image && plain.image && slim.image !== plain.image);
 });
 
+test("the mannequin mirrors the shoulder contours on the two sides of the rig", () => {
+	const arms = [box("LeftUpperArm", [-1, 0, 0], [1, 2, 1]), box("RightUpperArm", [1, 0, 0], [1, 2, 1])];
+	const image = decode(renderPose(arms, ["front"], 128, undefined, "mannequin").png);
+	let visible = 0;
+	let mismatched = 0;
+	for (let y = 0; y < image.height; y++) {
+		for (let x = 0; x < image.width / 2; x++) {
+			const right = isOrange(image.at(x, y));
+			const left = isBlue(image.at(image.width - 1 - x, y));
+			if (right) visible++;
+			if (right !== left) mismatched++;
+		}
+	}
+	assert.ok(visible > 500);
+	assert.ok(mismatched <= 2, `${mismatched} pixels fall outside the mirrored arm`);
+});
+
+test("mannequin renders the same poses through all preview layouts", () => {
+	const parts = [box("Head", [0, 2, 0]), box("RightUpperArm", [1, 0, 0], [0.8, 1.5, 0.7])];
+	const moved = [parts[0]!, box("RightUpperArm", [1.2, 0.3, -0.5], [0.8, 1.5, 0.7])];
+	const strip = { frames: [parts, moved], rest: parts };
+	for (const [params, payload] of [
+		[{}, { pose: { parts } }],
+		[{}, { pose: strip }],
+		[{}, { pose: { ...strip, compare: [moved, parts] } }],
+		[{ onion: true, track: ["RightUpperArm"] }, { pose: strip }],
+		[{}, { pose: { parts }, motion: { times: [0, 1], parts: { RightUpperArm: [[1, 0, 0], [1.2, 0.3, -0.5]] } } }],
+	] as const) {
+		const input = { ...params, render: true, render_size: 128 };
+		const boxes = renderResult(input, payload);
+		const mannequin = renderResult({ ...input, style: "mannequin" }, payload);
+		assert.equal((mannequin.payload as { render: { style: string } }).render.style, "mannequin");
+		assert.ok(mannequin.image && boxes.image);
+		assert.notEqual(mannequin.image, boxes.image);
+		assert.deepEqual(inspectPng(Buffer.from(mannequin.image, "base64")), inspectPng(Buffer.from(boxes.image, "base64")));
+	}
+});
+
 test("a filmstrip labels each column with its time", () => {
 	const frames = [[box("UpperTorso", [0, 0, 0], [2, 2, 1])], [box("UpperTorso", [0, 0.5, 0], [2, 2, 1])]];
 	const plain = decode(renderStrip(frames, ["front"], 128).png);

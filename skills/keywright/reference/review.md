@@ -18,6 +18,7 @@ others miss.
   `three_quarter` for an overall look. Up to two views side by side.
 - The rig's left side is blue and its right side orange, and the mark on the head is its
   front. Check you're animating the side you meant.
+- Use **`style: "mannequin"`** to review the silhouette and weight shift. Its rounded shapes follow the sampled joints and approximate the avatar’s contours.
 - **`style: "slim"`** draws the arms and legs thin along their length. On a blocky rig a
   bent arm is a lump and an arm in front of the body hides it; slim shows limb angles,
   elbow and knee bends, arm swings and stride length. Use it to judge poses and swings;

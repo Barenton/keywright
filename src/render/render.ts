@@ -9,7 +9,7 @@ export * from "./label.js";
 export * from "./onion.js";
 export { encodePng } from "./png.js";
 
-import { DEFAULT_TILE, DEFAULT_VIEWS, LEGEND, MAX_STRIP_VIEWS, MAX_TILE, MAX_VIEWS, MAX_WIDTH, MIN_TILE, type PosePart, SLIM_LEGEND, VIEWS, type ViewName, parsePose as parseParts, renderComparison, renderPose, renderStrip, slimParts } from "./pose.js";
+import { DEFAULT_TILE, DEFAULT_VIEWS, LEGEND, MANNEQUIN_LEGEND, MAX_STRIP_VIEWS, MAX_TILE, MAX_VIEWS, MAX_WIDTH, MIN_TILE, SLIM_LEGEND, VIEWS, type ViewName, parsePose, renderComparison, renderPose, renderStrip } from "./pose.js";
 import { timeLabel } from "./label.js";
 import { type Motion, MAX_TRACKS, parseMotion, renderMotion, summariseMotion, trackColour, trackColours } from "./motion.js";
 import { renderOnion } from "./onion.js";
@@ -36,12 +36,8 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 		}
 	}
 	if (input.render !== true) return { payload: rest };
-	// Every set of parts drawn goes through one shape: as sent, or with arms and legs thin.
-	const slim = input.style === "slim";
-	const parsePose = (value: unknown): PosePart[] => (slim ? slimParts(parseParts(value)) : parseParts(value));
-	const legend = slim ? SLIM_LEGEND : LEGEND;
-	// Every picture says how it was drawn, so an agent can tell the style asked for was used.
-	const style = slim ? "slim" : "boxes";
+	const style = input.style === "mannequin" || input.style === "slim" ? input.style : "boxes";
+	const legend = { boxes: LEGEND, slim: SLIM_LEGEND, mannequin: MANNEQUIN_LEGEND }[style];
 	try {
 		const requested = Array.isArray(input.views) ? input.views : DEFAULT_VIEWS;
 		const views = requested.filter((view): view is ViewName => (VIEWS as readonly unknown[]).includes(view)).slice(0, MAX_VIEWS);
@@ -52,7 +48,7 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 		const resting = isRecord(pose) && Array.isArray(pose.rest) ? parsePose({ parts: pose.rest }) : undefined;
 		if (motion) {
 			const view = views[0] as ViewName;
-			const drawn = renderMotion(motion, parsePose(pose), view, Math.min(size, 512), resting);
+			const drawn = renderMotion(motion, parsePose(pose), view, Math.min(size, 512), resting, style);
 			rest.render = {
 				status: "ok",
 				layout: "left: the rig at the first sample with each tracked part's path over it, a dot at every sample, so dots far apart mean fast. Right: one row for each part, its speed across the clip, all rows to one scale, grey lines at the keyframes",
@@ -78,7 +74,7 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 				const named = (Array.isArray(input.track) ? input.track : []).filter((name): name is string => typeof name === "string" && names.has(name));
 				const follow = named.slice(0, MAX_TRACKS);
 				const tile = Math.min(size, Math.floor(MAX_WIDTH / rows.length));
-				const drawn = renderOnion(frames, rows, tile, resting, follow);
+				const drawn = renderOnion(frames, rows, tile, resting, follow, style);
 				rest.render = {
 					status: "ok",
 					layout: "one picture for each view: every time drawn over the others in order, the last solid and the earlier ones fainter the earlier they are. Each tracked part's arm or leg is drawn stronger, with its path through the frames: a dot at each, numbered in the order of the times (1 is the first)",
@@ -104,7 +100,7 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 				const differences = isRecord(rest.compared) && Array.isArray(rest.compared.differences) ? rest.compared.differences : [];
 				const otherTimes = differences.map((entry) => (isRecord(entry) && typeof entry.other_time === "number" ? timeLabel(entry.other_time) : undefined));
 				const paired = otherTimes.length === times.length && otherTimes.every((label) => label !== undefined) && otherTimes.some((label, index) => label !== times[index]);
-				const both = renderComparison(frames, other, view, each, resting, times, paired ? (otherTimes as string[]) : undefined);
+				const both = renderComparison(frames, other, view, each, resting, times, paired ? (otherTimes as string[]) : undefined, style);
 				const layout = paired
 					? "one column for each pair of times in order; top row this clip, labelled with its times, bottom row the clip it is compared with, labelled with the times it was sampled at"
 					: "one column for each time in order, labelled with the time in seconds; top row this clip, bottom row the clip it is compared with";
@@ -124,13 +120,13 @@ export function renderResult(params: unknown, payload: unknown): { payload: unkn
 				};
 				return { payload: rest, image: both.png.toString("base64") };
 			}
-			const strip = renderStrip(frames, rows, each, resting, times);
+			const strip = renderStrip(frames, rows, each, resting, times, style);
 			const travel = strip.followed ? "; the rig travels far across the floor, so each column is centred on it, all at one scale and floor height" : "";
 			rest.render = { status: "ok", layout: `one column for each time in order, labelled with the time in seconds, one row for each view${travel}`, views: rows, frames: frames.length, width: strip.width, height: strip.height, legend, style };
 			return { payload: rest, image: strip.png.toString("base64") };
 		}
 		const tile = Math.min(size, Math.floor(MAX_WIDTH / views.length));
-		const drawn = renderPose(parsePose(pose), views, tile, resting);
+		const drawn = renderPose(parsePose(pose), views, tile, resting, style);
 		rest.render = { status: "ok", views, width: drawn.width, height: drawn.height, legend, style };
 		return { payload: rest, image: drawn.png.toString("base64") };
 	} catch (error) {
