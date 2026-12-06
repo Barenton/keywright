@@ -6,6 +6,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    "noEmitOnError": true,
     "outDir": "dist",
     "rootDir": ".",
     "declaration": false,
