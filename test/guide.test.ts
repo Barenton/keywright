@@ -26,6 +26,10 @@ test("a section comes alone, found by its heading or the start of it", () => {
 	assert.ok(guideSections("moves").includes("Run cycle"));
 	const run = guideText("moves", "RUN");
 	assert.match(run, /^## Run cycle/);
+	assert.equal(guideText("moves", "Runs"), run);
+	assert.equal(guideText("moves", "idles"), guideText("moves", "Idle"));
+	assert.match(guideText("moves", "s"), /^## Strikes/);
+	assert.throws(() => guideText("moves", "rus"), /no section/);
 	assert.equal(run.includes("## Idle"), false);
 	assert.match(run, /Its sections: Strikes: punches and kicks; /, "with the others listed");
 	assert.throws(() => guideText("moves", "Backflip"), /no section "Backflip"/);

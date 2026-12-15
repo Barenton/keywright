@@ -284,7 +284,7 @@ No fields.
 
 #### set_key
 
-Curve clips only. Put a key at a time on a joint's rotation curves, position curves, or both; a key already within a millisecond gets the new value and keeps its tangents (run auto_tangents over it if the value changed much), except that changing its interpolation to Linear or Constant drops the tangent leaving it. A new key starts with flat tangents; run auto_tangents afterwards for smooth motion, or set them with set_tangent.
+Curve clips only. Give rotation, position or both as [x, y, z] vectors. For example, {type: "set_key", joint: "Head", time: 0.5, rotation: [0, 20, 0]}. A key within a millisecond keeps its tangents when you change its value. Switching to Linear or Constant drops the outgoing tangent. New keys start flat. Use auto_tangents for smooth motion or set_tangent for individual slopes.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -318,12 +318,12 @@ Curve clips only. Set the slope of one channel's curve as it arrives at (in) and
 
 #### auto_tangents
 
-Curve clips only. Give every key in a time range the tangents of one smooth curve through its channel's keys: a key the motion passes on its way is passed at speed, a key where it turns round is come to rest at, and nothing goes past a key. Keys in the range become Cubic. The usual last step after placing keys.
+Curve clips only. Smooth the whole clip or give both time_from and time_to to limit the range. Keys in the range become Cubic. Motion carries through each key at speed, comes to rest where it changes direction and stays within the keyed values.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `time_from` | number, 0 to 300 | yes | Start of the time range in seconds. Keyframes at the ends are included. |
-| `time_to` | number, 0 to 300 | yes | End of the time range in seconds. |
+| `time_from` | number, 0 to 300 |  | Start of the time range in seconds. Keyframes at the ends are included. |
+| `time_to` | number, 0 to 300 |  | End of the time range in seconds. |
 | `joints` | list of texts (1 to 32 items) |  | Default: every joint. |
 | `snap_at` | list of numbers, 0 to 300 (up to 16 items) |  | Key times that are struck, not eased into: the motion arrives fast and stops dead, as a fist on what it hits. |
 | `loop` | true or false |  | Carry speed across from the last key to the first. Default: true when the clip loops and the range is the whole clip. |

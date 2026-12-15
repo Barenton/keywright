@@ -77,7 +77,11 @@ export function guideText(topic: Topic, section?: string): string {
 	let body = text.trimEnd();
 	if (section !== undefined) {
 		const wanted = section.trim().toLowerCase();
-		const found = sections.find((entry) => entry.title.toLowerCase() === wanted) ?? sections.find((entry) => entry.title.toLowerCase().startsWith(wanted));
+		let found = sections.find((entry) => entry.title.toLowerCase() === wanted) ?? sections.find((entry) => entry.title.toLowerCase().startsWith(wanted));
+		// Accept "runs" for "Run cycle" and "idles" for "Idle" after trying the heading as written.
+		if (!found && topic === "moves" && wanted.endsWith("s")) {
+			found = sections.find((entry) => entry.title.toLowerCase().split(" ")[0] === wanted.slice(0, -1));
+		}
 		if (!found) {
 			throw new BridgeError("INVALID_ARGUMENT", `The topic "${topic}" has no section "${section}".`, `Its sections: ${sections.map((entry) => entry.title).join("; ")}.`);
 		}

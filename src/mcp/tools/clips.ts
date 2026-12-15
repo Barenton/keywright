@@ -57,6 +57,7 @@ export function boundRead(result: Record<string, unknown>, offset: number, budge
 export function registerClipTools(server: McpServer, { broker, call, updateNeeded }: StudioConnection): void {
 	// Whether this adapter has pointed the agent to the guide yet.
 	let guidePointed = false;
+	let curveExampleShown = false;
 
 	server.registerTool(
 		"open_animation",
@@ -82,15 +83,29 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 		},
 		async ({ studio_session, ...params }, extra) => {
 			const result = await call("open_animation", studio_session, params, extra.signal);
-			// Once a session, where every animation starts: a pointer to the guide, which a
-			// tool result is sure to bring to the agent's attention.
-			if (!guidePointed && !result.isError && result.content[0]?.type === "text") {
-				guidePointed = true;
+			const showExample = !curveExampleShown && params.format === "curves" && !params.source;
+			if ((!guidePointed || showExample) && !result.isError && result.content[0]?.type === "text") {
 				const payload = JSON.parse(result.content[0].text) as Record<string, unknown>;
-				payload.guide = {
-					essentials: guideEssentials(),
-					more: 'That is the short version. get_guide has the full guide, which is how to make a clip that looks right, not only one that validates: topic "workflow" for the whole process; "moves" for timing and method, with a section for each kind of move (for example section "Run cycle" or "Strikes"); "rig" for which way joints turn; "review" for reading the pictures and fixing what they show. Read the workflow and the section for this move before editing, if you have not in this conversation.',
-				};
+				if (!guidePointed) {
+					guidePointed = true;
+					payload.guide = {
+						essentials: guideEssentials(),
+						more: 'That is the short version. get_guide has the full guide, which is how to make a clip that looks right, not only one that validates: topic "workflow" for the whole process; "moves" for timing and method, with a section for each kind of move (for example section "Run cycle" or "Strikes"); "rig" for which way joints turn; "review" for reading the pictures and fixing what they show. Read the workflow and the section for this move before editing, if you have not in this conversation.',
+					};
+				}
+				// A blank curve clip can play this example as one edit followed by two previews.
+				if (showExample) {
+					curveExampleShown = true;
+					payload.example = {
+						operations: [
+							{ type: "set_properties", loop: false, priority: "Action" },
+							{ type: "set_key", joint: "Head", time: 0, rotation: [0, 0, 0] },
+							{ type: "set_key", joint: "Head", time: 0.4, rotation: [0, 20, 0] },
+							{ type: "auto_tangents" },
+						],
+						previews: [{ times: [0, 0.2, 0.4], render: true }, { samples: 13, render: true }],
+					};
+				}
 				result.content[0] = { type: "text", text: JSON.stringify(payload) };
 			}
 			return result;

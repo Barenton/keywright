@@ -193,6 +193,18 @@ describe("MCP adapter over stdio", () => {
 		assert.match(first.json.guide.more, /get_guide has the full guide/);
 		const second = await callTool("open_animation", { studio_session: SESSION, rig_id: "rig_1" });
 		assert.equal(second.json.guide, undefined, "once a session");
+		assert.equal(first.json.example, undefined);
+		const args = { studio_session: SESSION, rig_id: "rig_1", format: "curves" };
+		assert.equal((await callTool("open_animation", { ...args, source: "saved:Walk" })).json.example, undefined);
+		const { example } = (await callTool("open_animation", args)).json;
+		assert.equal((await callTool("open_animation", args)).json.example, undefined);
+		const clip = { studio_session: SESSION, clip_id: "clip_1" };
+		const edit = await callTool("edit_animation", { ...clip, expected_revision: `r${revision}`, operations: example.operations });
+		assert.equal(edit.isError, false);
+		assert.equal(example.previews.length, 2);
+		for (const preview of example.previews) {
+			assert.equal((await callTool("preview_animation", { ...clip, ...preview })).isError, false);
+		}
 	});
 
 	test("install_plugin puts the plugin in Studio's folder, or says to build it first", async () => {
@@ -251,6 +263,37 @@ describe("MCP adapter over stdio", () => {
 		assert.deepEqual(published, applied);
 		// Which way each easing direction goes is spelt out where a client will read it.
 		assert.match(JSON.stringify(edit?.inputSchema), /In starts slowly and ends fast; Out starts fast and ends slowly/);
+	});
+
+	test("auto_tangents accepts a whole clip and refuses incomplete or misspelled ranges", async () => {
+		const edit = (range: Record<string, number>) =>
+			mcp.callTool({
+				name: "edit_animation",
+				arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations: [{ type: "auto_tangents", ...range }] },
+			});
+		assert.ok(!(await edit({})).isError);
+		assert.ok(!(await edit({ time_from: 0, time_to: 1 })).isError);
+		const before = plugin.received.length;
+		assert.equal((await edit({ time_from: 0 })).isError, true);
+		assert.equal((await edit({ time_to: 1 })).isError, true);
+		assert.equal((await edit({ from: 0, to: 1 })).isError, true);
+		assert.equal(plugin.received.length, before);
+	});
+
+	test("set_key explains the vector form before a channel edit reaches Studio", async () => {
+		const before = plugin.received.length;
+		const response = await mcp.callTool({
+			name: "edit_animation",
+			arguments: {
+				studio_session: SESSION,
+				clip_id: "clip_1",
+				expected_revision: `r${revision}`,
+				operations: [{ type: "set_key", joint: "Head", channel: "rotation.y", time: 0, value: 5 }],
+			},
+		});
+		assert.equal(response.isError, true);
+		assert.match((response.content as Content)[0]?.text ?? "", /rotation or position/);
+		assert.equal(plugin.received.length, before);
 	});
 
 	test("an edit checked in the same call gives its counts as an object", async () => {

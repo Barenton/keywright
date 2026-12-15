@@ -147,7 +147,16 @@ Ops.set_tangent = {
 
 Ops.auto_tangents = {
 	check = function(where: string, operation: any, joints: { [string]: any })
-		needRange(where, operation)
+		if operation.time_from ~= nil or operation.time_to ~= nil then
+			needRange(where, operation)
+		else
+			-- A misspelled range must never turn into a whole-clip edit.
+			for field in operation do
+				if field ~= "type" and field ~= "joints" and field ~= "snap_at" and field ~= "loop" then
+					refuse(where, `unknown auto_tangents field "{field}". Give time_from and time_to for a range.`)
+				end
+			end
+		end
 		needJoints(where, operation.joints, joints)
 		if operation.snap_at ~= nil then
 			if type(operation.snap_at) ~= "table" or #operation.snap_at > Store.MAX_SNAPS then
@@ -171,25 +180,17 @@ Ops.auto_tangents = {
 			end
 		end
 		local duration = Store.duration(clip)
-		local whole = near(operation.time_from, 0) and near(operation.time_to, duration)
+		local first, last = operation.time_from or 0, operation.time_to or duration
+		local whole = near(first, 0) and near(last, duration)
 		local loop = if operation.loop ~= nil then operation.loop else ((clip :: any).Loop == true and whole)
 		local written = 0
 		for _, track in Store.tracks(clip) do
 			if not wanted or wanted[track.joint] then
-				written += smoothChannel(
-					track.curve,
-					operation.time_from,
-					operation.time_to,
-					operation.snap_at or {},
-					loop
-				)
+				written += smoothChannel(track.curve, first, last, operation.snap_at or {}, loop)
 			end
 		end
 		if written == 0 then
-			refuse(
-				where,
-				`no channel has two or more keys with one from {operation.time_from} to {operation.time_to} seconds.`
-			)
+			refuse(where, `no channel has two or more keys with one from {first} to {last} seconds.`)
 		end
 		count(changed, "keys_changed", written)
 	end,

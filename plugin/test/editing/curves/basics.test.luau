@@ -129,6 +129,32 @@ case("tangents are set by hand in degrees per second, or worked out", function()
 	check("a range with nothing to smooth is refused", narrow and narrow.code == "INVALID_ARGUMENT")
 end)
 
+case("auto_tangents without a range smooths through the last key just written", function()
+	local clip = blank()
+	local changed = run(clip, {
+		{ type = "set_properties", loop = true },
+		{ type = "set_key", joint = "Head", time = 0, rotation = { 0, 0, 0 } },
+		{ type = "set_key", joint = "Head", time = 0.25, rotation = { 0, 40, 0 } },
+		{ type = "set_key", joint = "Head", time = 0.75, rotation = { 0, -40, 0 } },
+		{ type = "set_key", joint = "Head", time = 1, rotation = { 0, 0, 0 } },
+		{ type = "auto_tangents" },
+	})
+	local y = keysOf(clip, "Head", "rotation.y")
+	check("smoothing carries speed across the loop", y[1].right > 0 and near(y[1].right, y[4].left))
+	local before = Digest.of(clip)
+	run(clip, { { type = "auto_tangents", time_from = 0, time_to = 1 } })
+	check("same as the explicit range", before == Digest.of(clip) and changed.keys_changed >= 12)
+	for _, operation in
+		{
+			{ type = "auto_tangents", time_from = 0.5 },
+			{ type = "auto_tangents", time_to = 0.5 },
+			{ type = "auto_tangents", from = 0.25, to = 0.75 },
+		}
+	do
+		check("bad ranges are refused", refusal(clip, { operation }) ~= nil)
+	end
+end)
+
 case("keys are removed by time, from the channels named", function()
 	local clip = blank()
 	run(clip, {

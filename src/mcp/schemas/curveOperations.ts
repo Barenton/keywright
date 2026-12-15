@@ -6,7 +6,7 @@ export const curveOperations = [
 	z.object({
 		type: z
 			.literal("set_key")
-			.describe("Curve clips only. Put a key at a time on a joint's rotation curves, position curves, or both; a key already within a millisecond gets the new value and keeps its tangents (run auto_tangents over it if the value changed much), except that changing its interpolation to Linear or Constant drops the tangent leaving it. A new key starts with flat tangents; run auto_tangents afterwards for smooth motion, or set them with set_tangent."),
+			.describe('Curve clips only. Give rotation, position or both as [x, y, z] vectors. For example, {type: "set_key", joint: "Head", time: 0.5, rotation: [0, 20, 0]}. A key within a millisecond keeps its tangents when you change its value. Switching to Linear or Constant drops the outgoing tangent. New keys start flat. Use auto_tangents for smooth motion or set_tangent for individual slopes.'),
 		joint,
 		time: time("Key time in seconds."),
 		rotation: vec3.optional().describe("Joint-local rotation as Euler angles in degrees, X, Y, Z order, each its own curve."),
@@ -15,7 +15,7 @@ export const curveOperations = [
 			.enum(["Cubic", "Linear", "Constant"])
 			.optional()
 			.describe("How the stretch from this key to the next is played: Cubic follows the tangents, Linear is straight, Constant holds. Default Cubic for a new key."),
-	}),
+	}).refine((op) => op.rotation !== undefined || op.position !== undefined, "set_key needs rotation or position as [x, y, z]. Give all three components together."),
 	z.object({
 		type: z.literal("remove_key").describe("Curve clips only. Remove a joint's keys at a time."),
 		joint,
@@ -34,12 +34,12 @@ export const curveOperations = [
 		in: z.number().finite().optional().describe("Degrees per second for rotation, studs per second for position."),
 		out: z.number().finite().optional().describe("Degrees per second for rotation, studs per second for position."),
 	}),
-	z.object({
+	z.strictObject({
 		type: z
 			.literal("auto_tangents")
-			.describe("Curve clips only. Give every key in a time range the tangents of one smooth curve through its channel's keys: a key the motion passes on its way is passed at speed, a key where it turns round is come to rest at, and nothing goes past a key. Keys in the range become Cubic. The usual last step after placing keys."),
-		time_from: rangeFrom,
-		time_to: rangeTo,
+			.describe("Curve clips only. Smooth the whole clip or give both time_from and time_to to limit the range. Keys in the range become Cubic. Motion carries through each key at speed, comes to rest where it changes direction and stays within the keyed values."),
+		time_from: rangeFrom.optional(),
+		time_to: rangeTo.optional(),
 		joints: z.array(z.string()).min(1).max(32).optional().describe("Default: every joint."),
 		snap_at: z
 			.array(time("A key time."))
@@ -47,7 +47,7 @@ export const curveOperations = [
 			.optional()
 			.describe("Key times that are struck, not eased into: the motion arrives fast and stops dead, as a fist on what it hits."),
 		loop: z.boolean().optional().describe("Carry speed across from the last key to the first. Default: true when the clip loops and the range is the whole clip."),
-	}),
+	}).refine((op) => (op.time_from === undefined) === (op.time_to === undefined), "Give both time_from and time_to or omit both."),
 	z.object({
 		type: z
 			.literal("clear_keys")
