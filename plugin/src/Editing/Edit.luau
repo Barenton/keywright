@@ -35,13 +35,15 @@ Edit.fault = nil :: ((working: Clips.Working, index: number) -> ())?
 -- plays it. It is needed only for a keyframe that is to hold the current pose.
 export type Sample = (sequence: Instance, time: number, joints: { string }) -> { [string]: CFrame }
 
+export type References = { clips: { [string]: Instance }, pinPoses: Curves.PinPoses }
+
 function Edit.apply(
 	working: Clips.Working,
 	joints: { [string]: Rig.Joint },
 	expectedRevision: any,
 	operations: any,
 	sample: Sample?,
-	clips: { [string]: Instance }?
+	resolve: () -> References
 ): any
 	if not RunService:IsEdit() then
 		Errors.throw("STUDIO_NOT_IN_EDIT_MODE", "Studio is running a playtest.", "Stop the playtest and try again.")
@@ -55,7 +57,16 @@ function Edit.apply(
 		)
 	end
 	if working.instance:IsA("CurveAnimation") then
-		return Edit.applyCurves(working, joints, operations, clips)
+		Curves.check(operations, joints)
+		local references = resolve()
+		-- Studio may start playing or the working copy may change as a reference loads.
+		if not RunService:IsEdit() then
+			Errors.throw("STUDIO_NOT_IN_EDIT_MODE", "Studio started a playtest while loading a reference pose.")
+		end
+		if Clips.get(working.id) ~= working or Clips.revisionOf(working) ~= current then
+			Errors.throw("REVISION_CONFLICT", "The clip changed while its references were being sampled.")
+		end
+		return Edit.applyCurves(working, joints, operations, references)
 	end
 	Operations.check(operations, joints)
 	local held: { [number]: { [string]: CFrame } } = {}
@@ -136,10 +147,14 @@ function Edit.applyCurves(
 	working: Clips.Working,
 	joints: { [string]: Rig.Joint },
 	operations: any,
-	clips: { [string]: Instance }?
+	references: References
 ): any
-	Curves.check(operations, joints)
-	local context: Curves.Context = { joints = joints, source = working.source, clips = clips }
+	local context: Curves.Context = {
+		joints = joints,
+		source = working.source,
+		clips = references.clips,
+		pinPoses = references.pinPoses,
+	}
 	local trial = working.instance:Clone()
 	local tried, problem = pcall(Curves.run, trial, operations, context)
 	trial:Destroy()

@@ -144,25 +144,21 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 			end
 			return Preview.run({ model = model, sequence = sequence, time = time, joints = joints, parent = workspace }).transforms
 		end
-		-- Other clips of the rig that copy_pose reads a pose from. They are looked up only
-		-- for an edit that can go ahead, so a stale revision is still reported as such, and
-		-- only for a curve clip, the only kind copy_pose edits.
-		local clips: { [string]: Instance } = {}
+		-- Resolve other clips of the same rig before the trial edit. A pin needs
+		-- the played pose, while copy_pose needs the individual curve channels.
 		local made: { Instance } = {}
-		local function sources()
-			if params.expected_revision ~= Clips.revisionOf(working) or not working.instance:IsA("CurveAnimation") then
-				return
-			end
-			if type(params.operations) ~= "table" then
-				return
+		local function sources(): Edit.References
+			local clips: { [string]: Instance } = {}
+			local pinPoses: Curves.PinPoses = {}
+			local names: { string } = {}
+			for name in scan.joints do
+				table.insert(names, name)
 			end
 			-- Each keyframe clip named, and the times read from it with where each goes.
 			local sampled: { [string]: { source: Instance, times: { { from: number, to: number } } } } = {}
 			for index, operation in params.operations do
 				-- An earlier revision to bring back, by the name restore_revision gives it.
-				local revision = type(operation) == "table"
-					and operation.type == "restore_revision"
-					and operation.revision
+				local revision = operation.type == "restore_revision" and operation.revision
 				if
 					type(revision) == "string"
 					and not clips[revision]
@@ -170,8 +166,11 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 				then
 					clips[revision] = Clips.earlierRevision(working, revision, `operations[{index - 1}].revision`)
 				end
-				local name = type(operation) == "table" and operation.type == "copy_pose" and operation.from_clip
-				if type(name) ~= "string" or type(operation.from) ~= "number" or type(operation.to) ~= "number" then
+				if operation.type ~= "copy_pose" and operation.type ~= "pin" then
+					continue
+				end
+				local name = operation.from_clip
+				if type(name) ~= "string" then
 					continue
 				end
 				local found = clips[name] or (sampled[name] and sampled[name].source)
@@ -181,9 +180,28 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 						Errors.throw(
 							"INVALID_ARGUMENT",
 							`operations[{index - 1}].from_clip names this working copy itself.`,
-							"Leave from_clip out to copy a pose within the clip."
+							"Leave from_clip out to use a pose in this clip."
 						)
 					end
+				end
+				if operation.type == "pin" then
+					local at = if operation.at == nil then 0 else operation.at
+					local length = Clips.duration(found)
+					if at > length + Clips.TIME_TOLERANCE then
+						local last = math.round(length * 1000) / 1000
+						Errors.throw(
+							"INVALID_ARGUMENT",
+							`operations[{index - 1}].at is past the end of the other clip at {last} seconds.`
+						)
+					end
+					-- Several limbs can share one pose. Both passes of the edit must
+					-- use that same pose, including when the source is a keyframe clip.
+					local poses = pinPoses[name] or {}
+					if not poses[at] then
+						poses[at] = sample(found, at, names)
+					end
+					pinPoses[name] = poses
+					continue
 				end
 				if found:IsA("KeyframeSequence") then
 					local length = Clips.duration(found)
@@ -202,10 +220,6 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 			-- A keyframe clip is read as the engine plays it, at each time asked for, into a
 			-- curve clip made for the purpose and thrown away after: the clip itself is never
 			-- touched, and the pose is exactly the one it plays, between keys too.
-			local names: { string } = {}
-			for name in scan.joints do
-				table.insert(names, name)
-			end
 			for name, entry in sampled do
 				local holder = Instance.new("CurveAnimation")
 				holder:SetAttribute(Curves.SAMPLED, true)
@@ -252,11 +266,10 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 				end
 				clips[name] = holder
 			end
+			return { clips = clips, pinPoses = pinPoses }
 		end
-		local applied, result = pcall(function()
-			sources()
-			return Edit.apply(working, scan.joints, params.expected_revision, params.operations, sample, clips)
-		end)
+		local applied, result =
+			pcall(Edit.apply, working, scan.joints, params.expected_revision, params.operations, sample, sources)
 		for _, copy in made do
 			copy:Destroy()
 		end

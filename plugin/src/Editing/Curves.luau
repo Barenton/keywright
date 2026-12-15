@@ -56,6 +56,7 @@ export type Marker = Store.Marker
 export type Backend = Store.Backend
 export type Track = Store.Track
 export type Context = Frames.Context
+export type PinPoses = Frames.PinPoses
 export type Changed = Frames.Changed
 export type ReadOptions = Read.ReadOptions
 

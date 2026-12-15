@@ -82,7 +82,7 @@ local function soundContact(contact: any): boolean
 			return false
 		end
 	end
-	for _, name in { "on_floor", "fresh", "swivel" } do
+	for _, name in { "on_floor", "fresh", "swivel", "match_velocity" } do
 		if args[name] ~= nil and type(args[name]) ~= "boolean" then
 			return false
 		end

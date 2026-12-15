@@ -79,6 +79,26 @@ Two clips can pass their own checks and still put a foot through the floor as th
 
 For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend.
 
+If a planted foot moves during the blend, check where the two poses put it. In a curve clip, `pin` can take its target from the other clip. For a kick that returns to a saved idle, this keeps the support toe over the same point as the idle while the leg turns.
+
+```json
+{
+  "type": "pin",
+  "part": "LeftFoot",
+  "time_from": 0,
+  "time_to": 1.2,
+  "from_clip": "saved:Idle",
+  "at": 0,
+  "pivot": "toe",
+  "on_floor": true,
+  "swivel": true
+}
+```
+
+Set the range to the time the foot is planted in the kick. `at` picks a pose in the idle and defaults to zero. The pin remembers that contact, so `repin` still works after the other clip changes or closes. To use a revised idle, apply the pin again. Scan the blend after editing. The foot can still move between matching poses as the joints turn.
+
+If the kicking foot scuffs the floor as it lands, try `"blend_in": 0.2` and `"match_velocity": true` on its pin. At 30 fps, that gives the foot six frames to slow from the swing to a stop. For a moving floor, the foot settles into the speed and direction of `travel`. Use `blend_out` for the lift back into the swing. Preview the arc and shorten the blend if the foot overshoots.
+
 ## Updating
 
 ```sh

@@ -25,7 +25,10 @@ export const bodyOperations = [
 		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]).describe("The end of the limb to hold."),
 		time_from: spanFrom,
 		time_to: spanTo,
-		at: time("The time whose pose is held: the part stays where it is then. Default time_from. It may be outside the range: a foot held from before it lands where it is at the frame it settles, or a hand where it will be later.").optional(),
+		from_clip: z.string().min(1).max(120).optional().describe(
+			'Take the contact point and orientation from the same limb in another clip of this rig. Use a working copy id, "saved:" followed by a name, "source", "previous" or a revision such as "r7". For a support foot that pivots into an idle, use the idle with pivot "toe", on_floor and swivel. The pin remembers the sampled contact for repin. Omit position.',
+		),
+		at: time("Time of the pose to hold, in seconds. Defaults to time_from in this clip. With from_clip, at is in the other clip and defaults to 0. Travel then begins at time_from in this clip.").optional(),
 		position: vec3
 			.optional()
 			.describe("Where the part's middle is to be instead, in studs from the root part: x toward the rig's right, y up, z toward its back. With relative_to, in studs from that part's middle along its own directions instead: x toward its right, y toward its top, z toward its back, so in front of the face is negative z from the Head, and below the chin negative y."),
@@ -41,7 +44,7 @@ export const bodyOperations = [
 		travel: z
 			.union([vec3, z.literal("match")])
 			.optional()
-			.describe("Studs a second the held point moves, in the same space as position, starting from where it is at `at`: a foot planted on a floor that moves, as in a walk or run cycle made on the spot, where the planted foot moves back steadily under the body. For a cycle facing forward, a positive z (toward the back). \"match\" takes the speed from the clip's own motion of the held point over the range, where it is at time_from and at time_to, before the pin (across the floor only with on_floor), and the result gives it as travel_x, travel_y and travel_z. The point moves on through blend_in and blend_out as well, so a foot eased in lands already moving with the floor, and one eased out leaves with it. A toe or heel pivot moves with it."),
+			.describe("Speed of the held point in studs per second, in the same space as position. The point passes through the target at `at`, or at time_from when using from_clip. For a walk or run in place, a positive z moves the planted foot back under the body. \"match\" takes the speed from the clip's own motion of the held point over the range, where it is at time_from and at time_to, before the pin (across the floor only with on_floor), and the result gives it as travel_x, travel_y and travel_z. The point moves on through blend_in and blend_out as well, so a foot eased in lands already moving with the floor, and one eased out leaves with it. A toe or heel pivot moves with it."),
 		fit_hips: z
 			.boolean()
 			.optional()
@@ -79,9 +82,12 @@ export const bodyOperations = [
 			.boolean()
 			.optional()
 			.describe("First remove the limb's rotation keys over everything this pin writes, its blends included, so keys an earlier pin or blend left there are not taken for the limb's own motion: for pinning a stance again after the motion around it changed. The limb's motion across the range, and at `at` inside it, is then what runs between the keys either side. Keys set on purpose inside the range go too: key the limb outside it, or give position. Like any pin, it leaves the motion outside what it writes as it was, a cleared key's pull on the frames just outside included; to be rid of a stray key around the range too, clear_keys a wider range first. The result counts keys_cleared."),
-		blend_in: z.number().finite().min(0).max(2).optional().describe("Seconds before time_from over which the limb eases from its own motion into the hold. While easing in or out, the part travels straight from where its own motion has it to where it is held, turning evenly between the two. Default 0."),
+		blend_in: z.number().finite().min(0).max(2).optional().describe("Seconds before time_from over which the limb eases into the hold. By default each frame blends the part's own position and turn with the hold. Default 0."),
 		blend_out: z.number().finite().min(0).max(2).optional().describe("Seconds after time_to over which it eases back out. Default 0."),
-	}),
+		match_velocity: z.boolean().optional().describe("With blend_in or blend_out, fit a cubic path from the free motion to the contact. The point arrives and leaves at the speed and direction of travel, or at rest for a fixed hold. The free end takes its velocity from the adjacent frame outside the blend, or zero at a clip boundary. Check the path for overshoot and clearance."),
+	})
+		.refine((op) => op.from_clip === undefined || op.position === undefined, "Give from_clip or position to set the contact point.")
+		.refine((op) => !op.match_velocity || !!op.blend_in || !!op.blend_out, "match_velocity needs a positive blend_in or blend_out."),
 	z.object({
 		type: z
 			.literal("repin")

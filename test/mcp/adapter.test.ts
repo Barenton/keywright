@@ -286,6 +286,38 @@ describe("MCP adapter over stdio", () => {
 		assert.match(JSON.stringify(edit?.inputSchema), /In starts slowly and ends fast; Out starts fast and ends slowly/);
 	});
 
+	test("a pin can take its contact from another clip at a time of its own", async () => {
+		const pin = { type: "pin", part: "LeftFoot", from_clip: "saved:Idle", at: 0.35, time_from: 0.1, time_to: 1, on_floor: true, pivot: "toe", swivel: true };
+		const edit = (operation: object) => mcp.callTool({
+			name: "edit_animation",
+			arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations: [operation] },
+		});
+		const before = plugin.received.length;
+		assert.ok(!(await edit(pin)).isError);
+		assert.deepEqual((plugin.received[before]?.params as { operations: unknown[] }).operations, [pin]);
+		for (const bad of [{ from_clip: "" }, { from_clip: "a".repeat(121) }, { at: -1 }, { position: [0, 0, 0] }]) {
+			assert.equal((await edit({ ...pin, ...bad })).isError, true);
+		}
+		assert.equal(plugin.received.length, before + 1);
+	});
+
+	test("velocity matching requires a pin with a blend", async () => {
+		const pin = { type: "pin", part: "RightFoot", time_from: 0.4, time_to: 0.8, match_velocity: true };
+		const edit = (options: object) => mcp.callTool({
+			name: "edit_animation",
+			arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations: [{ ...pin, ...options }] },
+		});
+		const before = plugin.received.length;
+		for (const bad of [{}, { blend_in: 0, blend_out: 0 }, { blend_in: 0.2, match_velocity: "yes" }]) {
+			assert.equal((await edit(bad)).isError, true);
+		}
+		assert.equal(plugin.received.length, before);
+		for (const options of [{ blend_in: 0.2 }, { blend_out: 0.1 }]) {
+			assert.ok(!(await edit(options)).isError);
+			assert.deepEqual((plugin.received.at(-1)?.params as { operations: unknown[] }).operations, [{ ...pin, ...options }]);
+		}
+	});
+
 	test("auto_tangents accepts a whole clip and refuses incomplete or misspelled ranges", async () => {
 		const edit = (range: Record<string, number>) =>
 			mcp.callTool({

@@ -15,12 +15,16 @@ type Key = Store.Key
 
 local Frames = {}
 
+-- Pin targets sampled before an edit, by clip name and time in that clip.
+export type PinPoses = { [string]: { [number]: { [string]: CFrame } } }
+
 -- `clips`: other curve clips of the same rig an operation may read from, by the name the
 -- operation gives them (copy_pose's from_clip).
 export type Context = {
 	joints: { [string]: any },
 	source: Instance?,
 	clips: { [string]: Instance }?,
+	pinPoses: PinPoses?,
 	-- While a pin runs to be remembered: where it puts what it resolved to hold (see
 	-- ContactPlan). And the contacts the batch is working with.
 	holds: { last: any }?,

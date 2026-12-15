@@ -7,6 +7,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 - Pick a tab in Live View to keep watching one animation while other clips change. Choose **Latest** to follow edits again.
 - Check a blend with `scan_transition` to find the starting frames where either foot sinks through the floor. For two loops, `match_phase` starts the second clip at the same point in its cycle.
 - Omit both times in `auto_tangents` to smooth the whole clip, including keys added in the same edit. Give both times to smooth a shorter range.
+- Use `from_clip` with `pin` to plant a foot or hold a hand where it rests in another animation. The two clips can share a contact while the rest of the body moves independently.
+- Set `match_velocity` on a `pin` to ease a hand or foot into a hold or back into the swing. It comes to rest at a fixed point or matches the speed and direction of a moving contact.
 - The first blank curve clip includes an example that raises the right arm and tracks the hand. The edit and both previews are ready to run on that clip.
 
 ## [0.17.0] - 2026-12-06

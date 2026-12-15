@@ -5,6 +5,7 @@ local Frames = require("./Frames")
 local Body = require("./Body")
 local Limb = require("../../Rigs/Limb")
 local Need = require("./Need")
+local PinBlend = require("./PinBlend")
 local Pose = require("../../Rigs/Pose")
 local Rig = require("../../Rigs/Rig")
 local Roblox = require("../../Core/Roblox")
@@ -51,6 +52,14 @@ Ops.pin = {
 		needRange(where, operation, true)
 		if operation.at ~= nil then
 			needTime(where, operation.at, "at")
+		end
+		if operation.from_clip ~= nil then
+			if type(operation.from_clip) ~= "string" or #operation.from_clip == 0 or #operation.from_clip > 120 then
+				refuse(where, "from_clip must name a clip.")
+			end
+			if operation.position ~= nil then
+				refuse(where, "give from_clip or position to set the contact point.")
+			end
 		end
 		needVector(where, operation.position, "position", Store.MAX_POSITION)
 		needVector(where, operation.pole, "pole", Store.MAX_POSITION)
@@ -135,6 +144,12 @@ Ops.pin = {
 			needOneOf(where, operation.hold, "hold", Store.HOLDS)
 		end
 		needBlends(where, operation)
+		if operation.match_velocity ~= nil and type(operation.match_velocity) ~= "boolean" then
+			refuse(where, "match_velocity must be true or false.")
+		end
+		if operation.match_velocity and (operation.blend_in or 0) == 0 and (operation.blend_out or 0) == 0 then
+			refuse(where, "match_velocity needs a positive blend_in or blend_out.")
+		end
 	end,
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
@@ -201,7 +216,22 @@ Ops.pin = {
 		local function anchorOf(placed: { [string]: CFrame }): CFrame
 			return if anchorName then placed[anchorName] else identity
 		end
-		local reference = Pose.place(scan, transformsAt(channels, operation.at or from), identity)
+		-- A borrowed pose has its own clock. Travel in the edited clip starts at
+		-- time_from, regardless of where the contact came from in the other clip.
+		local anchorTime = operation.at or from
+		local referencePose: { [string]: CFrame }
+		if operation.from_clip then
+			local poses = context.pinPoses and context.pinPoses[operation.from_clip]
+			local borrowed = poses and poses[operation.at or 0]
+			if not borrowed then
+				refuse(where, `no pose was sampled from "{operation.from_clip}" for this pin.`)
+			end
+			referencePose = borrowed :: { [string]: CFrame }
+			anchorTime = from
+		else
+			referencePose = transformsAt(channels, anchorTime)
+		end
+		local reference = Pose.place(scan, referencePose, identity)
 		-- The target, in the anchor's frame.
 		local tipLocal = anchorOf(reference):Inverse() * reference[chain[3]]
 		if operation.position then
@@ -265,6 +295,17 @@ Ops.pin = {
 			then Roblox.Vector3.new(operation.pole[1], operation.pole[2], operation.pole[3])
 			else nil
 
+		-- With a free end rotation, only the wrist or ankle follows the target.
+		if operation.match_velocity and not full then
+			local _, c1 = Rig.rest(limb[3])
+			offset = c1.Position
+		end
+		local function heldPoint(time: number): Vector3
+			local placed = Pose.place(scan, transformsAt(channels, time), identity)
+			local part = anchorOf(placed):Inverse() * placed[chain[3]]
+			return part:PointToWorldSpace(offset)
+		end
+
 		-- The floor's speed: as given, or with "match" the clip's own motion of the held
 		-- point from the start of the range to its end, before this pin changes it.
 		local travel: Vector3? = nil
@@ -273,11 +314,6 @@ Ops.pin = {
 			local v = operation.__travel
 			travel = Roblox.Vector3.new(v[1], v[2], v[3])
 		elseif operation.travel == "match" then
-			local function heldPoint(time: number): Vector3
-				local placed = Pose.place(scan, transformsAt(channels, time), identity)
-				local part = anchorOf(placed):Inverse() * placed[chain[3]]
-				return if rolling then part:PointToWorldSpace(offset) else part.Position
-			end
 			local velocity = (heldPoint(to) - heldPoint(from)) / math.max(to - from, 1e-6)
 			if operation.on_floor then
 				velocity = Roblox.Vector3.new(velocity.X, 0, velocity.Z)
@@ -309,8 +345,21 @@ Ops.pin = {
 				turn = heldTurn,
 				travel = travel,
 				from = from,
-				at = operation.at or from,
+				at = anchorTime,
 			}
+		end
+
+		local approach: PinBlend.Path? = nil
+		local release: PinBlend.Path? = nil
+		if operation.match_velocity then
+			local target = if rolling then pointLocal else tipLocal:PointToWorldSpace(offset)
+			local speed = travel or Roblox.Vector3.new()
+			local function path(edge: number, contact: number): PinBlend.Path?
+				local point = target + speed * (contact - anchorTime)
+				return PinBlend.path(heldPoint, duration, edge, contact, point, speed)
+			end
+			approach = path(first, from)
+			release = path(last, to)
 		end
 
 		-- For fit_hips: which way is up for the hips' position, the hips' drop at each
@@ -347,7 +396,7 @@ Ops.pin = {
 			-- with it.
 			local moved = Roblox.Vector3.new()
 			if travel then
-				moved = travel * (time - (operation.at or from))
+				moved = travel * (time - anchorTime)
 			end
 			-- With swivel, the foot stays flat where it is held but faces, about the vertical,
 			-- the way the leg's own motion turns it at this frame: a standing foot pivoting
@@ -377,12 +426,15 @@ Ops.pin = {
 			elseif time > to + Store.TIME_TOLERANCE then
 				weight = smoothstep((last - time) / math.max(last - to, 1e-6))
 			end
-			-- Easing in or out, the target itself moves from where the animation has the part
-			-- to where it is held, and the limb reaches for it. The part then travels straight
-			-- between the two, instead of wherever angles part way between would put it.
+			-- Both paths ease the turn. With velocity matching, move the chosen
+			-- point onto the curve after turning, including for a toe or heel.
 			local free = placed[chain[3]]
 			if weight < 1 then
 				tip = free:Lerp(tip, weight)
+				local path = if time < from then approach else release
+				if path then
+					tip += anchor:PointToWorldSpace(path(time)) - tip:PointToWorldSpace(offset)
+				end
 			end
 			-- Where the point is beyond the limb's reach, the hips go straight down by
 			-- just enough for it to be reached; the limbs named in keep are turned to stay

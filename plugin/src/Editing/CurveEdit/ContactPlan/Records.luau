@@ -30,6 +30,7 @@ local KEPT = {
 	"pole",
 	"blend_in",
 	"blend_out",
+	"match_velocity",
 	"fresh",
 	"swivel",
 }
@@ -57,14 +58,14 @@ end
 
 -- Whether a pin (`next`) carries on from another (`before`) on the same limb: its first
 -- frame is that one's last (in a loop, the end being the start), it takes its pose from
--- there, and is not put elsewhere by position.
+-- there, and has no explicit position or pose from another clip.
 function Records.carriesOn(
 	before: { [string]: any },
 	next: { [string]: any },
 	duration: number,
 	looping: boolean
 ): boolean
-	if before.part ~= next.part or next.position ~= nil then
+	if before.part ~= next.part or next.position ~= nil or next.from_clip ~= nil then
 		return false
 	end
 	local first = FrameRanges.ends(next, duration, looping)

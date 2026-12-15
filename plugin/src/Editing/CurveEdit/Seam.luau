@@ -229,7 +229,7 @@ function Seam.apply(where: string, clip: Instance, operation: any, context: Cont
 	local moved = table.clone(operation)
 	moved.time_from = from + offset
 	moved.time_to = reach + offset
-	if operation.at ~= nil then
+	if operation.at ~= nil and operation.from_clip == nil then
 		moved.at = onLoop(operation.at + offset)
 	end
 
