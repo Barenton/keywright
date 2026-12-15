@@ -97,10 +97,12 @@ local running = false
 -- The preview in progress. A screenshot belongs to exactly one of these.
 type Run = { ended: boolean, cancelled: string?, model: Model, clone: Model?, capturing: boolean }
 local active: Run? = nil
+local cancellations = 0
 
 -- Asks the preview in progress to give up its screenshot, and withdraws whatever
 -- approval stood behind the capture gate. Used when agent access is turned off.
 function Preview.cancel(reason: string?)
+	cancellations += 1
 	local why = reason or "the preview was cancelled"
 	if active then
 		active.cancelled = why
@@ -155,6 +157,26 @@ end
 
 local function unavailable(message: string): never
 	return Errors.throw("PREVIEW_UNAVAILABLE", message, "The original rig was not changed.")
+end
+
+-- A scan makes a fresh clone at each start. Cancellation also applies between
+-- those runs, when the last clone is gone and there is no active preview.
+function Preview.scanCheckpoint(): () -> ()
+	local engine = Sampler.engine()
+	local before = cancellations
+	local lastYield = engine.clock()
+	local deadline = lastYield + 40
+	return function()
+		if engine.clock() - lastYield > 0.01 then
+			engine.waitFrames(1)
+			lastYield = engine.clock()
+		end
+		if cancellations ~= before then
+			unavailable("The transition scan was cancelled.")
+		elseif engine.clock() > deadline then
+			unavailable("The transition scan timed out. Try a shorter frame range.")
+		end
+	end
 end
 
 -- True when a joint or constraint is tied to something that is not part of the clone.

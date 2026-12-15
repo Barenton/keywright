@@ -2,14 +2,16 @@
 -- Previewing a working copy: sampling it at times or over the whole clip, with a picture,
 -- numbers and comparisons.
 
+local Body = require("../Editing/CurveEdit/Body")
 local Capture = require("../Preview/Capture")
 local Clips = require("../Storage/Clips")
 local Codec = require("../Core/Codec")
+local Digest = require("../Inspection/Digest")
 local Edit = require("../Editing/Edit")
 local Errors = require("../Core/Errors")
 local Pose = require("../Rigs/Pose")
 local Preview = require("../Preview/Preview")
-local Sampler = require("../Preview/Sampler")
+local TransitionScan = require("../Preview/TransitionScan")
 local Rig = require("../Rigs/Rig")
 local Shared = require("./Shared")
 
@@ -25,13 +27,64 @@ local PreviewMethod = {}
 function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit: Shared.Kit)
 	local registry = kit.registry
 
-	methods.preview_animation = function(params: any): any
+	local function subject(params: any): (Clips.Working, Model)
 		requireEdit()
 		local working = Clips.get(requireString(params, "clip_id"))
 		local model = registry.models[working.rigId]
 		if not model or model.Parent == nil then
 			Errors.throw("NOT_FOUND", "The rig this clip was opened for no longer exists.")
 		end
+		return working, model
+	end
+
+	methods.scan_transition = function(params: any): any
+		local working, model = subject(params)
+		local scan = Rig.require(model)
+		local other = Shared.otherClip(working, requireString(params, "into"), model, "into")
+		local revision = Clips.revisionOf(working)
+		local fingerprint = Digest.of(other)
+		local checkpoint = Preview.scanCheckpoint()
+		local feet = { "LeftFoot", "RightFoot" }
+		local function sample(at: number, from: number, offsets: { number })
+			checkpoint()
+			local result = Preview.run({
+				model = model,
+				sequence = working.instance,
+				time = 0,
+				parent = workspace,
+				interrupt = { sequence = other, at = at, from = from, fade = params.fade, offsets = offsets },
+			})
+			local heights = {}
+			for _, moment in result.moments or {} do
+				local parts = Pose.track(scan, moment.transforms, CFrame.new(), feet)
+				table.insert(heights, { LeftFoot = parts.LeftFoot.lowest, RightFoot = parts.RightFoot.lowest })
+			end
+			return heights
+		end
+		local report = TransitionScan.run(
+			params,
+			{ duration = Clips.duration(working.instance), loops = (working.instance :: any).Loop == true },
+			{ duration = Clips.duration(other), loops = (other :: any).Loop == true },
+			Body.floorOf(scan.joints),
+			sample
+		)
+		checkpoint()
+		if
+			Clips.get(working.id) ~= working
+			or Clips.revisionOf(working) ~= revision
+			or Shared.otherClip(working, params.into, model, "into") ~= other
+			or Digest.of(other) ~= fingerprint
+		then
+			Errors.throw("PREVIEW_UNAVAILABLE", "A clip changed during the transition scan. Run the scan again.")
+		end
+		report.clip_id = working.id
+		report.revision = revision
+		report.into = params.into
+		return report
+	end
+
+	methods.preview_animation = function(params: any): any
+		local working, model = subject(params)
 		local function usableTime(value: any): boolean
 			return type(value) == "number" and value == value and value >= 0 and value <= Edit.MAX_TIME
 		end
@@ -293,34 +346,15 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					`interrupt.at must be a time in this clip, from 0 to {math.round(duration * 1000) / 1000} seconds.`
 				)
 			end
-			if type(cut.fade) ~= "number" or cut.fade ~= cut.fade or cut.fade < 0 or cut.fade > 2 then
-				Errors.throw("INVALID_ARGUMENT", "interrupt.fade must be from 0 to 2 seconds.")
-			end
-			local from = if cut.from == nil then 0 else cut.from
-			if not usableTime(from) then
-				Errors.throw("INVALID_ARGUMENT", `interrupt.from must be from 0 to {Edit.MAX_TIME} seconds.`)
-			end
 			local other = Shared.otherClip(working, cut.clip, model, "interrupt.clip")
-			-- The other clip's own length, and whether it loops: a clip that doesn't ends,
-			-- and after both have ended nothing is playing to show.
 			local otherLength = Clips.duration(other)
-			local otherLoops = (other :: any).Loop == true
-			if from > otherLength + Clips.TIME_TOLERANCE then
-				Errors.throw(
-					"INVALID_ARGUMENT",
-					`interrupt.from is after the other clip ends, at {math.round(otherLength * 1000) / 1000} seconds.`
-				)
-			end
-			if not otherLoops then
-				-- A clip of a single pose has no length; it is played padded, for as long.
-				local left = if otherLength > 0 then otherLength - from else Sampler.PAD_SECONDS
-				if offsets[#offsets] > left + Clips.TIME_TOLERANCE then
-					Errors.throw(
-						"INVALID_ARGUMENT",
-						`The other clip ends {math.round(left * 1000) / 1000} seconds after the interruption, and it doesn't loop: ask for times up to then.`
-					)
-				end
-			end
+			local from = TransitionScan.checkIncoming(
+				cut,
+				otherLength,
+				(other :: any).Loop == true,
+				offsets[#offsets],
+				"interrupt."
+			)
 			local result = Preview.run({
 				model = model,
 				sequence = working.instance,

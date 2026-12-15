@@ -17,6 +17,7 @@ These are the tools Keywright gives an AI app, with the descriptions and argumen
 - [`discard_animation`](#discard_animation)
 - [`delete_saved_clip`](#delete_saved_clip)
 - [`preview_animation`](#preview_animation)
+- [`scan_transition`](#scan_transition)
 
 ## How agents are asked to work
 
@@ -612,20 +613,20 @@ Ask to delete one of a rig's saved clips, such as a test clip no longer wanted. 
 
 *Reads only: changes nothing in Studio.*
 
-Sample a working copy at an exact time and report the joint transforms. The clip is evaluated on a disposable copy of the rig; the rig itself and the camera are never moved. To see the pose, pass render: true: the result then includes a schematic picture drawn from the sampled joint positions, with each part as a box, the rig's left side blue and its right side orange, and a dark mark on the front of the head. It shows the pose, not the rig's real appearance, and is not a Studio screenshot. Studio screenshots (capture: true) are off by default and return capture.status "unavailable" with the reason.
+Choose time for one pose, times for 2 to 8 poses, or samples for 9 to 48 evenly spaced measurements. Screenshots and placement checks require a single time. The clip is evaluated on a disposable copy of the rig; the rig itself and the camera are never moved. To see the pose, pass render: true: the result then includes a schematic picture drawn from the sampled joint positions, with each part as a box, the rig's left side blue and its right side orange, and a dark mark on the front of the head. It shows the pose, not the rig's real appearance, and is not a Studio screenshot. Studio screenshots (capture: true) are off by default and return capture.status "unavailable" with the reason.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
 | `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
-| `time` | number, 0 to 300 |  | The time to sample, in seconds. Give this or times. |
+| `time` | number, 0 to 300 |  | A single time to sample, in seconds. |
 | `times` | list of numbers, 0 to 300 (2 to 8 items) |  | Several times to sample in one call, in place of time (with interrupt, seconds after the interruption). With render, the picture is a filmstrip: one column for each time in the order given, one row for each view (at most two), all framed alike so that what moves can be seen. The result lists the frames in the same order. |
 | `samples` | whole number, 9 to 48 |  | In place of time or times: follow parts over the whole clip (or from sample_from to sample_to), at this many moments evenly spread. The parts are those in track, or the hands, feet, head and hips. The result has motion: for each part, how far it travels (path) and ends from where it began (net); how low its lowest point comes (lowest, measured as validate_animation does) and when (lowest_time); its top speed and when; when it starts and stops moving; holds, the stretches in between where it stands still; the largest change of speed from one moment to the next and when; and bow, how far its path strays from a straight line. Parts that all start and stop together move as one block; a large speed jump is a corner in the motion; no bow is a straight line. With render, the picture shows each part's path over the rig, a dot at every sample, beside a chart of each part's speed across the clip. |
 | `sample_from` | number, 0 to 300 |  | With samples: where to start following, in seconds. Default 0. Over a short stretch the samples come close together: 48 over 1.6 seconds is one every frame, which finds a one-frame jump where a pin or place_on_floor begins or ends. |
 | `sample_to` | number, 0 to 300 |  | With samples: where to stop following, in seconds. Default the clip's end. |
 | `render` | true or false |  | Include a schematic picture of the pose, drawn from the sampled joint positions. |
 | `views` | list of any of `front`, `back`, `left`, `right`, `top`, `three_quarter` (1 to 4 items) |  | Directions to draw the pose from, side by side. Default ["three_quarter"]. "left" and "right" are the rig's own sides. |
-| `render_size` | whole number, 128 to 768 |  | Height of the picture in pixels; each view is square. Default 384. |
+| `render_size` | whole number, 128 to 768 |  | Height of each square view, from 128 to 768 pixels. Default 384. |
 | `style` | one of `boxes`, `slim`, `mannequin` |  | How the picture draws the rig. "boxes" (default) draws every part as a box of its size: best for contact with the floor and for parts passing through each other. "slim" draws the arms and legs thin along their length, keeping the hands, feet, torso and head as boxes: best for reading limb angles, elbow and knee bends, and arm swings, which bulky boxes hide. "mannequin" fits a rounded R15 figure to the same pose for reviewing silhouettes and weight shifts. |
 | `onion` | true or false |  | With times and render: draw the moments over each other in one picture for each view (at most two), the last solid and earlier ones fainter the earlier they are, instead of a filmstrip. Each part in track has its whole arm or leg drawn stronger and its path drawn through the frames, a dot at each numbered in the order of the times. Shows how a limb travels between poses: where an elbow turns round, whether a fist or foot moves in an arc. Pass a few neighbouring times, 3 to 7, and one or two tracked parts; slim style reads best. |
 | `capture` | true or false |  | Ask for a Studio screenshot. Off unless approved in Studio; see the tool description. |
@@ -637,10 +638,28 @@ Sample a working copy at an exact time and report the joint transforms. The clip
 | `interrupt.at` | number, 0 to 300 | yes | When in this clip the other starts, in seconds: a jab's frame 6 is 0.2. |
 | `interrupt.fade` | number, 0 to 2 | yes | Seconds over which this clip fades out and the other fades in: 3 frames is 0.1. |
 | `interrupt.from` | number, 0 to 300 |  | Where in the other clip it starts, in seconds. Default 0. |
-| `compare_times` | list of numbers, 0 to 300 (2 to 8 items) |  | With compare_with: the other clip's own times, one for each of times, in the same order, for when a move has been retimed. Each column then pairs this clip at a time in times with the other clip at its time here: an impact on frame 11 now with an impact on frame 8 before. To line clips up by a marker, read both clips' marker times with read_animation and pass them. The bottom row is labelled with these times, and each entry of compared gains other_time. |
+| `compare_times` | list of numbers, 0 to 300 (2 to 8 items) |  | Requires times and compare_with. Give the other clip's own times, one for each of times, in the same order, for when a move has been retimed. Each column then pairs this clip at a time in times with the other clip at its time here: an impact on frame 11 now with an impact on frame 8 before. To line clips up by a marker, read both clips' marker times with read_animation and pass them. The bottom row is labelled with these times, and each entry of compared gains other_time. |
 | `track` | list of texts (up to 15 items) |  | Parts whose place in the rig to report as numbers, for example LeftFoot and RightFoot. Each gets position (x toward the rig's right, y up, z toward its back; forward is negative z), in studs from the root part; lowest, the height of its lowest point, measured as validate_animation does: a box of the part's size with its corners rounded; and facing, which way its front faces across the floor, in degrees from the rig's forward, positive toward its left (as a +Y turn of the hips). With times, each frame after the first also has velocity (studs per second along x, y, z, measured from the time listed before it, which may be many frames earlier: for a part's speed at a moment, list neighbouring frames or use samples) and speed, and the result has ranges: for each part, the least, greatest and difference of x, y, z and lowest over the frames. A foot that is planted keeps the same lowest; in a cycle made on the spot it moves steadily backward while planted. |
 | `measure` | list of objects (1 to 4 items) |  | Measure one part from another, or from the root part, along one of the rig's directions, at every time sampled (with time, times or samples). The parts are tracked for you. The result has measured: for each measurement, values (time and studs at each moment, or degrees for facing), least and greatest (each with its time), and change, the difference between them. Examples: how far a fist reaches past the head at impact ({part: "RightHand", relative_to: "Head", along: "forward"}, with the impact's time among times); how low the hips sink after a foot lands and when they are lowest ({part: "LowerTorso", along: "up"}); how far a planted foot drifts ({part: "LeftFoot", along: "forward"} over its stance); how far the hips have turned over at a kick's impact ({part: "LowerTorso", along: "facing"}), or a pivoting foot against them ({part: "LeftFoot", relative_to: "LowerTorso", along: "facing"}). To read a value at a marker, include the marker's time in times. |
 | `measure[].part` | text, 1 to 64 characters | yes | The part measured, for example RightHand. |
 | `measure[].relative_to` | text, 1 to 64 characters |  | The part it is measured from, for example Head. Default: the root part. |
 | `measure[].along` | one of `forward`, `up`, `right`, `distance`, `facing` | yes | "forward" (toward where the rig faces at rest), "up" or "right" (the rig's right), each in the rig's own directions; "distance", the straight-line distance; or "facing", how far the part is turned about the vertical from where the other part faces (or from the rig's forward), in degrees, positive toward the rig's left, counting on past 180 through a spin (taken in time order, the nearer way round from the moment before: sample a spin at least every half turn). |
 | `check_placement` | true or false |  | A check on Studio itself, not needed for animating. Also compare where Studio put each part of the disposable copy with where the joint transforms say it should be. The result then includes placement: the number of parts compared, the largest difference in studs and in degrees, and the part it was on. |
+
+## scan_transition
+
+*Reads only: changes nothing in Studio.*
+
+Check where either foot sinks below the rest floor when another clip interrupts this one. Studio plays the blend at each 30 fps start before the end pose, sampling through the fade and one frame beyond it. minimum_clearance lists the lowest signed clearance in studs for each start from frame_from onward. below_floor_frames lists starts that exceed the tolerance. worst gives the deepest penetration, its foot, start frame and offset_frame after the cut. To inspect it, use preview_animation with interrupt.at set to worst.frame divided by 30 and interrupt.from set to worst.from. If next_frame is present, continue with that frame_from.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
+| `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
+| `into` | text, 1 to 120 characters | yes | Incoming clip on the same rig. Give a working copy id, "saved:" followed by a name, "source", "previous" or a revision such as "r7". |
+| `fade` | number, 0 to 2 | yes | Fade duration in seconds. A three-frame fade takes 0.1 seconds. |
+| `from` | number, 0 to 300 |  | Fixed start time in the incoming clip, in seconds. Default 0. |
+| `match_phase` | true or false |  | For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase. |
+| `frame_from` | whole number, at least 0 |  | First source frame to check, counting from 0. |
+| `frame_to` | whole number, at least 0 |  | Last source frame to check, inclusive. Defaults to the last frame before the end pose. |
+| `floor_studs` | number, over 0 |  | Allowed depth below the floor, in studs. Default 0.1. |

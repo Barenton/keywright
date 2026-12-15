@@ -5,6 +5,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 ## [Unreleased]
 
 - Pick a tab in Live View to keep watching one animation while other clips change. Choose **Latest** to follow edits again.
+- Check a blend with `scan_transition` to find the starting frames where either foot sinks through the floor. For two loops, `match_phase` starts the second clip at the same point in its cycle.
 
 ## [0.17.0] - 2026-12-06
 

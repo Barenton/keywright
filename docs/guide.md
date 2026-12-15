@@ -71,6 +71,14 @@ In a looping clip, an edit whose time range touches the end also changes the sta
 
 `validate_animation` reports two kinds of finding. **Errors** mean the clip can't be saved, such as a pose for a joint the rig doesn't have. **Warnings** are measurements to look at, and never stop a save: a loop that doesn't close, a joint turning faster than a limit, a foot sliding or sinking into the floor. They are measurements, not taste: a fast punch can be meant. Every code is explained in [Errors and findings](errors.md).
 
+### Transitions
+
+Two clips can pass their own checks and still put a foot through the floor as they blend. Use [`scan_transition`](tools.md#scan_transition) with the outgoing working copy as `clip_id`, the incoming clip as `into` and the fade in seconds. A three-frame fade at 30 fps takes 0.1 seconds. The scan tries each starting frame before the end pose and samples both feet through the fade and one frame beyond it. For longer clips, continue with `frame_from` set to `next_frame` until that field disappears.
+
+`below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
+
+For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend.
+
 ## Updating
 
 ```sh

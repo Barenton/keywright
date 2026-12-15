@@ -140,7 +140,7 @@ describe("MCP adapter over stdio", () => {
 		// Every tool it names is one the adapter offers.
 		for (const name of instructions.match(/\b[a-z]+_[a-z_]+\b/g) ?? []) {
 			if (name.endsWith("_animation") || name.startsWith("get_") || name.startsWith("inspect_") || name.startsWith("pair_")) {
-				assert.ok(["get_workspace", "get_guide", "install_plugin", "pair_studio", "inspect_rig", "open_animation", "read_animation", "edit_animation", "validate_animation", "save_animation", "discard_animation", "delete_saved_clip", "preview_animation"].includes(name), name);
+				assert.ok(["get_workspace", "get_guide", "install_plugin", "pair_studio", "inspect_rig", "open_animation", "read_animation", "edit_animation", "validate_animation", "save_animation", "discard_animation", "delete_saved_clip", "preview_animation", "scan_transition"].includes(name), name);
 			}
 		}
 	});
@@ -149,7 +149,7 @@ describe("MCP adapter over stdio", () => {
 		const { tools } = await mcp.listTools();
 		assert.deepEqual(
 			tools.map((tool) => tool.name).sort(),
-			["delete_saved_clip", "discard_animation", "edit_animation", "get_guide", "get_workspace", "inspect_rig", "install_plugin", "open_animation", "pair_studio", "preview_animation", "read_animation", "save_animation", "validate_animation"],
+			["delete_saved_clip", "discard_animation", "edit_animation", "get_guide", "get_workspace", "inspect_rig", "install_plugin", "open_animation", "pair_studio", "preview_animation", "read_animation", "save_animation", "scan_transition", "validate_animation"],
 		);
 		// A picture and a save are both asked for through documented inputs.
 		const properties = (name: string) => Object.keys((tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {}) as object);
@@ -160,6 +160,20 @@ describe("MCP adapter over stdio", () => {
 		// No tool approves a replacement: that is for a person in Studio.
 		assert.equal(tools.some((tool) => /approve|decide|accept/.test(tool.name)), false);
 		for (const tool of tools) assert.equal(tool.inputSchema.type, "object");
+	});
+
+	test("scan_transition routes a frame range to one Studio window and rejects invalid limits", async () => {
+		const params = { clip_id: "clip_1", into: "saved:Run", fade: 0.1, match_phase: true, frame_from: 1, frame_to: 15, floor_studs: 0.08 };
+		const args = { studio_session: SESSION, ...params };
+		const scan = await callTool("scan_transition", args);
+		assert.equal(scan.isError, false);
+		assert.equal(scan.json.method, "scan_transition");
+		assert.deepEqual(scan.json.params, params);
+		const before = plugin.received.length;
+		for (const bad of [{ fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {
+			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { ...args, ...bad } })).isError, true);
+		}
+		assert.equal(plugin.received.length, before);
 	});
 
 	test("the guide is served by topic, and the first opened clip points to it", async () => {

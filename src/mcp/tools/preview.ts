@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ALONG, MAX_MEASURES, trackFor } from "../../render/measure.js";
 import { MAX_TILE, MAX_VIEWS, MIN_TILE, STYLES, VIEWS } from "../../render/render.js";
-import { studioSession, clipId } from "../schemas/common.js";
+import { studioSession, clipId, time } from "../schemas/common.js";
 import type { StudioConnection } from "../studio.js";
 
 export function registerPreviewTool(server: McpServer, call: StudioConnection["call"]): void {
@@ -10,11 +10,11 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 		"preview_animation",
 		{
 			description:
-				"Sample a working copy at an exact time and report the joint transforms. The clip is evaluated on a disposable copy of the rig; the rig itself and the camera are never moved. To see the pose, pass render: true: the result then includes a schematic picture drawn from the sampled joint positions, with each part as a box, the rig's left side blue and its right side orange, and a dark mark on the front of the head. It shows the pose, not the rig's real appearance, and is not a Studio screenshot. Studio screenshots (capture: true) are off by default and return capture.status \"unavailable\" with the reason.",
+				"Choose time for one pose, times for 2 to 8 poses, or samples for 9 to 48 evenly spaced measurements. Screenshots and placement checks require a single time. The clip is evaluated on a disposable copy of the rig; the rig itself and the camera are never moved. To see the pose, pass render: true: the result then includes a schematic picture drawn from the sampled joint positions, with each part as a box, the rig's left side blue and its right side orange, and a dark mark on the front of the head. It shows the pose, not the rig's real appearance, and is not a Studio screenshot. Studio screenshots (capture: true) are off by default and return capture.status \"unavailable\" with the reason.",
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
-				time: z.number().finite().min(0).max(300).optional().describe("The time to sample, in seconds. Give this or times."),
+				time: z.number().finite().min(0).max(300).optional().describe("A single time to sample, in seconds."),
 				times: z
 					.array(z.number().finite().min(0).max(300))
 					.min(2)
@@ -47,7 +47,7 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 					.max(MAX_VIEWS)
 					.optional()
 					.describe('Directions to draw the pose from, side by side. Default ["three_quarter"]. "left" and "right" are the rig\'s own sides.'),
-				render_size: z.number().int().min(MIN_TILE).max(MAX_TILE).optional().describe("Height of the picture in pixels; each view is square. Default 384."),
+				render_size: z.number().int().min(MIN_TILE).max(MAX_TILE).optional().describe(`Height of each square view, from ${MIN_TILE} to ${MAX_TILE} pixels. Default 384.`),
 				style: z
 					.enum(STYLES)
 					.optional()
@@ -91,7 +91,7 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 					.max(8)
 					.optional()
 					.describe(
-						"With compare_with: the other clip's own times, one for each of times, in the same order, for when a move has been retimed. Each column then pairs this clip at a time in times with the other clip at its time here: an impact on frame 11 now with an impact on frame 8 before. To line clips up by a marker, read both clips' marker times with read_animation and pass them. The bottom row is labelled with these times, and each entry of compared gains other_time.",
+						"Requires times and compare_with. Give the other clip's own times, one for each of times, in the same order, for when a move has been retimed. Each column then pairs this clip at a time in times with the other clip at its time here: an impact on frame 11 now with an impact on frame 8 before. To line clips up by a marker, read both clips' marker times with read_animation and pass them. The bottom row is labelled with these times, and each entry of compared gains other_time.",
 					),
 				track: z
 					.array(z.string())
@@ -131,5 +131,25 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 			const sent = params.measure ? { ...params, track: trackFor(params.measure, params.track, params.samples !== undefined) } : params;
 			return call("preview_animation", studio_session, sent, extra.signal, 60_000, params);
 		},
+	);
+	server.registerTool(
+		"scan_transition",
+		{
+			description:
+				"Check where either foot sinks below the rest floor when another clip interrupts this one. Studio plays the blend at each 30 fps start before the end pose, sampling through the fade and one frame beyond it. minimum_clearance lists the lowest signed clearance in studs for each start from frame_from onward. below_floor_frames lists starts that exceed the tolerance. worst gives the deepest penetration, its foot, start frame and offset_frame after the cut. To inspect it, use preview_animation with interrupt.at set to worst.frame divided by 30 and interrupt.from set to worst.from. If next_frame is present, continue with that frame_from.",
+			inputSchema: {
+				studio_session: studioSession,
+				clip_id: clipId,
+				into: z.string().min(1).max(120).describe('Incoming clip on the same rig. Give a working copy id, "saved:" followed by a name, "source", "previous" or a revision such as "r7".'),
+				fade: z.number().finite().min(0).max(2).describe("Fade duration in seconds. A three-frame fade takes 0.1 seconds."),
+				from: time("Fixed start time in the incoming clip, in seconds. Default 0.").optional(),
+				match_phase: z.boolean().optional().describe("For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase."),
+				frame_from: z.number().int().min(0).optional().describe("First source frame to check, counting from 0."),
+				frame_to: z.number().int().min(0).optional().describe("Last source frame to check, inclusive. Defaults to the last frame before the end pose."),
+				floor_studs: z.number().finite().positive().optional().describe("Allowed depth below the floor, in studs. Default 0.1."),
+			},
+			annotations: { readOnlyHint: true },
+		},
+		async ({ studio_session, ...params }, extra) => call("scan_transition", studio_session, params, extra.signal, 60_000),
 	);
 }

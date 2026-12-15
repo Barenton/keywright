@@ -135,6 +135,7 @@ The plugin and the broker trust each other through the one-time pairing, and eve
 | `edit_animation` | Applies a batch of edits: all or nothing, and one Studio undo. |
 | `validate_animation` | Checks a working copy for errors that stop a save, and measures what to look at. |
 | `preview_animation` | Samples a working copy on a hidden copy of the rig, with an optional picture of the pose. |
+| `scan_transition` | Checks every possible starting frame of a blend for feet sinking below the floor. |
 | `save_animation` | Saves a working copy as a new clip for the Animation Editor. |
 | `discard_animation` | Throws a working copy away. |
 
