@@ -11,6 +11,8 @@ import type { StudioConnection } from "../studio.js";
 export const DEFAULT_READ_BYTES = 16 * 1024;
 export const MAX_READ_BYTES = 64 * 1024;
 
+const expectedRevision = z.string().describe("Use the revision returned by open_animation, then the latest revision from edit_animation or read_animation.");
+
 /**
  * Cuts a read of a clip down to a number of bytes. Poses are dropped from the end first,
  * and a cursor says where the next read should carry on. If the summary alone is too
@@ -63,7 +65,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 		"open_animation",
 		{
 			description:
-				'Create a working copy to edit: blank, or copied from an existing clip. The source clip is never changed. A clip is either keyframes (KeyframeSequence: poses at keyframes, each stretch between two eased by one of a few fixed shapes) or curves (CurveAnimation: each joint channel its own curve through a few keys, with tangents, as in the Curve Editor). Curves are the better choice for motion that should flow: speed carries through a key instead of stopping or turning a corner at it, and a person can keep editing the result in the Animation Editor\'s Curve Editor. Studio plays a curve clip at 30 frames a second, going straight from frame to frame, so put keys on whole frames: multiples of 1/30 s (0.0333, 0.0667, 0.1, ...). Opening a keyframe clip with format "curves" converts it: the keys pass through every pose, with smooth tangents, so the motion between poses can differ.',
+				'Create a working copy to edit: blank, or copied from an existing clip. The source clip is never changed. A clip is either keyframes (KeyframeSequence: poses at keyframes, each stretch between two eased by one of a few fixed shapes) or curves (CurveAnimation: each joint channel its own curve through a few keys, with tangents, as in the Curve Editor). Curves are the better choice for motion that should flow: speed carries through a key instead of stopping or turning a corner at it, and a person can keep editing the result in the Animation Editor\'s Curve Editor. Studio plays a curve clip at 30 frames a second, going straight from frame to frame, so put keys on whole frames: multiples of 1/30 s (0.0333, 0.0667, 0.1, ...). Opening a keyframe clip with format "curves" converts it: the keys pass through every pose, with smooth tangents, so the motion between poses can differ. The first blank curve clip includes example.edit_animation with the clip ID and revision filled in. Pass it to edit_animation as is or replace just the operations.',
 			inputSchema: {
 				studio_session: studioSession,
 				rig_id: z.string().describe("Which rig: a rig_id from get_workspace."),
@@ -93,17 +95,24 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 						more: 'That is the short version. get_guide has the full guide, which is how to make a clip that looks right, not only one that validates: topic "workflow" for the whole process; "moves" for timing and method, with a section for each kind of move (for example section "Run cycle" or "Strikes"); "rig" for which way joints turn; "review" for reading the pictures and fixing what they show. Read the workflow and the section for this move before editing, if you have not in this conversation.',
 					};
 				}
-				// A blank curve clip can play this example as one edit followed by two previews.
-				if (showExample) {
+				if (showExample && typeof payload.clip_id === "string" && typeof payload.revision === "string") {
 					curveExampleShown = true;
+					const clip = { studio_session, clip_id: payload.clip_id };
 					payload.example = {
-						operations: [
-							{ type: "set_properties", loop: false, priority: "Action" },
-							{ type: "set_key", joint: "Head", time: 0, rotation: [0, 0, 0] },
-							{ type: "set_key", joint: "Head", time: 0.4, rotation: [0, 20, 0] },
-							{ type: "auto_tangents" },
+						edit_animation: {
+							...clip,
+							expected_revision: payload.revision,
+							operations: [
+								{ type: "set_properties", loop: false, priority: "Action" },
+								{ type: "set_key", joint: "RightUpperArm", time: 0, rotation: [0, 0, 0] },
+								{ type: "set_key", joint: "RightUpperArm", time: 0.4, rotation: [60, 0, 10] },
+								{ type: "auto_tangents" },
+							],
+						},
+						previews: [
+							{ ...clip, times: [0, 0.2, 0.4], views: ["right"], render: true },
+							{ ...clip, samples: 13, track: ["RightHand"], views: ["right"], render: true },
 						],
-						previews: [{ times: [0, 0.2, 0.4], render: true }, { samples: 13, render: true }],
 					};
 				}
 				result.content[0] = { type: "text", text: JSON.stringify(payload) };
@@ -169,7 +178,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
-				expected_revision: z.string().describe("Revision from the last read or edit of this clip."),
+				expected_revision: expectedRevision,
 				operations: z.array(z.discriminatedUnion("type", operations)).min(1).max(256).describe("The operations, applied in order. Each is one kind of edit, named by its type."),
 				validate: z
 					.boolean()
@@ -214,7 +223,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
-				expected_revision: z.string().describe("Revision from the last read or edit of this clip."),
+				expected_revision: expectedRevision,
 				name: z.string().min(1).max(100).optional().describe("Name for the saved clip. Default: the working copy's name."),
 				replace_source: z
 					.boolean()
@@ -235,7 +244,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
-				expected_revision: z.string().describe("Revision from the last read or edit of this clip."),
+				expected_revision: expectedRevision,
 			},
 		},
 		async ({ studio_session, ...params }, extra) => call("discard_animation", studio_session, params, extra.signal),

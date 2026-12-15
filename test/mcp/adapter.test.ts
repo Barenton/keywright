@@ -23,7 +23,7 @@ describe("MCP adapter over stdio", () => {
 	let broker: Broker;
 	let plugin: FakePlugin;
 	let mcp: Client;
-	let revision = 1;
+	let revision = 7;
 	let bigRevision = 3;
 	let port = 0;
 
@@ -56,6 +56,9 @@ describe("MCP adapter over stdio", () => {
 			if (method === "open_animation" && input.rig_id === "rig_leaky") {
 				// A plugin that tries to pass an image along in the text of an error.
 				throw new PluginError({ code: "UNSUPPORTED_RIG", message: `see ${PNG}`, hint: `data:image/png;base64,${PNG}` });
+			}
+			if (method === "open_animation") {
+				return { clip_id: "clip_42", revision: `r${revision}` };
 			}
 			if (method === "read_animation" && input.clip_id === "clip_big") {
 				// A clip of 900 poses, returned a page at a time as the plugin does.
@@ -194,16 +197,34 @@ describe("MCP adapter over stdio", () => {
 		const second = await callTool("open_animation", { studio_session: SESSION, rig_id: "rig_1" });
 		assert.equal(second.json.guide, undefined, "once a session");
 		assert.equal(first.json.example, undefined);
+	});
+
+	test("the first blank curve clip gives a complete edit and two previews for that copy", async () => {
 		const args = { studio_session: SESSION, rig_id: "rig_1", format: "curves" };
+		assert.equal((await callTool("open_animation", { ...args, rig_id: "rig_leaky" })).isError, true);
 		assert.equal((await callTool("open_animation", { ...args, source: "saved:Walk" })).json.example, undefined);
-		const { example } = (await callTool("open_animation", args)).json;
+		const { example, clip_id, revision: opened } = (await callTool("open_animation", args)).json;
 		assert.equal((await callTool("open_animation", args)).json.example, undefined);
-		const clip = { studio_session: SESSION, clip_id: "clip_1" };
-		const edit = await callTool("edit_animation", { ...clip, expected_revision: `r${revision}`, operations: example.operations });
+		assert.equal(example.edit_animation.studio_session, SESSION);
+		assert.equal(example.edit_animation.clip_id, clip_id);
+		const { expected_revision, ...missing } = example.edit_animation;
+		assert.equal(expected_revision, opened);
+		const before = plugin.received.length;
+		const incomplete = await mcp.callTool({ name: "edit_animation", arguments: missing });
+		assert.equal(incomplete.isError, true);
+		assert.equal(plugin.received.length, before);
+		const edit = await callTool("edit_animation", example.edit_animation);
 		assert.equal(edit.isError, false);
+		assert.notEqual(edit.json.revision, opened);
+		const stale = await callTool("edit_animation", example.edit_animation);
+		assert.equal(stale.isError, true);
+		assert.equal(stale.json.error.code, "REVISION_CONFLICT");
+		assert.equal(`r${revision}`, edit.json.revision);
 		assert.equal(example.previews.length, 2);
 		for (const preview of example.previews) {
-			assert.equal((await callTool("preview_animation", { ...clip, ...preview })).isError, false);
+			assert.equal(preview.studio_session, SESSION);
+			assert.equal(preview.clip_id, clip_id);
+			assert.equal((await callTool("preview_animation", preview)).isError, false);
 		}
 	});
 

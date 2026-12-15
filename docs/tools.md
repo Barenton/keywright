@@ -81,7 +81,7 @@ Describe a rig: joint names, hierarchy, joint class (Motor6D or AnimationConstra
 
 ## open_animation
 
-Create a working copy to edit: blank, or copied from an existing clip. The source clip is never changed. A clip is either keyframes (KeyframeSequence: poses at keyframes, each stretch between two eased by one of a few fixed shapes) or curves (CurveAnimation: each joint channel its own curve through a few keys, with tangents, as in the Curve Editor). Curves are the better choice for motion that should flow: speed carries through a key instead of stopping or turning a corner at it, and a person can keep editing the result in the Animation Editor's Curve Editor. Studio plays a curve clip at 30 frames a second, going straight from frame to frame, so put keys on whole frames: multiples of 1/30 s (0.0333, 0.0667, 0.1, ...). Opening a keyframe clip with format "curves" converts it: the keys pass through every pose, with smooth tangents, so the motion between poses can differ.
+Create a working copy to edit: blank, or copied from an existing clip. The source clip is never changed. A clip is either keyframes (KeyframeSequence: poses at keyframes, each stretch between two eased by one of a few fixed shapes) or curves (CurveAnimation: each joint channel its own curve through a few keys, with tangents, as in the Curve Editor). Curves are the better choice for motion that should flow: speed carries through a key instead of stopping or turning a corner at it, and a person can keep editing the result in the Animation Editor's Curve Editor. Studio plays a curve clip at 30 frames a second, going straight from frame to frame, so put keys on whole frames: multiples of 1/30 s (0.0333, 0.0667, 0.1, ...). Opening a keyframe clip with format "curves" converts it: the keys pass through every pose, with smooth tangents, so the motion between poses can differ. The first blank curve clip includes example.edit_animation with the clip ID and revision filled in. Pass it to edit_animation as is or replace just the operations.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -117,7 +117,7 @@ Apply a batch of operations to a working copy atomically. A keyframe clip takes 
 |---|---|---|---|
 | `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
 | `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
-| `expected_revision` | text | yes | Revision from the last read or edit of this clip. |
+| `expected_revision` | text | yes | Use the revision returned by open_animation, then the latest revision from edit_animation or read_animation. |
 | `operations` | list of objects (1 to 256 items) | yes | The operations, applied in order. Each is one kind of edit, named by its type. |
 | `validate` | true or false |  | Also run validate_animation's checks, with its default limits, on the clip as the edit leaves it. The result then has validation: valid, the counts of each finding, and the first 10 findings. Saves a call after each edit. |
 
@@ -585,7 +585,7 @@ Save a copy of a working copy as a new clip for its rig, where Roblox's Animatio
 |---|---|---|---|
 | `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
 | `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
-| `expected_revision` | text | yes | Revision from the last read or edit of this clip. |
+| `expected_revision` | text | yes | Use the revision returned by open_animation, then the latest revision from edit_animation or read_animation. |
 | `name` | text, 1 to 100 characters |  | Name for the saved clip. Default: the working copy's name. |
 | `replace_source` | true or false |  | Propose replacing the clip this working copy was opened from, in place of saving a new one. Only a person can approve it, in the Keywright panel. Refused with SOURCE_CHANGED if that clip has changed since the working copy was opened. A rejection stands for that revision. |
 
@@ -597,7 +597,7 @@ Remove a working copy that is no longer needed. Saved clips are not affected. On
 |---|---|---|---|
 | `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
 | `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
-| `expected_revision` | text | yes | Revision from the last read or edit of this clip. |
+| `expected_revision` | text | yes | Use the revision returned by open_animation, then the latest revision from edit_animation or read_animation. |
 
 ## delete_saved_clip
 
