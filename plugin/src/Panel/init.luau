@@ -25,6 +25,8 @@ export type View = {
 	toggle: TextButton,
 	-- Shows or hides the live view, and the line under its title.
 	live: TextButton,
+	setLiveTabs: (choices: { { id: string, name: string, changedAt: number } }, chosen: string?) -> (),
+	onLiveSelect: (handler: (id: string?) -> ()) -> (),
 	setLive: (on: boolean, text: string) -> (),
 	-- Where the live view plays in the panel, and its set camera views.
 	liveViewport: ViewportFrame,
@@ -143,6 +145,8 @@ function Panel.new(widget: DockWidgetPluginGui): View
 		setOutcome = access.setOutcome,
 
 		live = live.live,
+		setLiveTabs = live.tabs.update,
+		onLiveSelect = live.tabs.onSelect,
 		liveBeside = live.liveBeside,
 		setLive = live.setLive,
 		setLiveShown = live.setLiveShown,

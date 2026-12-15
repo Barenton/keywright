@@ -1,5 +1,6 @@
 --!strict
 
+local ClipTabs = require("./ClipTabs")
 local Playback = require("./Playback")
 local Style = require("./Style")
 local Viewport = require("./Viewport")
@@ -26,7 +27,8 @@ function LiveView.new(ui: Widgets.Context)
 	local liveBeside = ui.button("Beside the rig", 3, liveHeader)
 	ui.iconize(liveBeside, "beside", "Beside the rig", 112)
 	liveBeside.Visible = false
-	local liveText = ui.text(41, nil, Style.SMALL_TEXT_SIZE)
+	local tabs = ClipTabs.new(ui)
+	local liveText = ui.text(42, nil, Style.SMALL_TEXT_SIZE)
 	ui.painted(function()
 		liveText.TextColor3 = Style.color(Enum.StudioStyleGuideColor.DimmedText)
 	end)
@@ -35,7 +37,7 @@ function LiveView.new(ui: Widgets.Context)
 	-- Whether the agent is done with what plays: a dot that pulses while it works, a short
 	-- title, and a line saying what that means. A draft is not the final version, so a first
 	-- rough pass is not taken for the result.
-	local agentBlock = ui.group(42)
+	local agentBlock = ui.group(43)
 	agentBlock.Visible = false
 	Style.widest(agentBlock, Style.TEXT_WIDTH)
 	Style.list(agentBlock, 2)
@@ -76,7 +78,7 @@ function LiveView.new(ui: Widgets.Context)
 	end))
 
 	-- The player: the view, the bar under it and the controls, held close together.
-	local player = ui.group(43)
+	local player = ui.group(44)
 	player.Visible = false
 	Style.widest(player, Style.PLAYER_WIDTH)
 	Style.list(player, 6)
@@ -84,7 +86,7 @@ function LiveView.new(ui: Widgets.Context)
 	local playback = Playback.new(ui, player)
 
 	-- A note to the agent about the moment showing.
-	local noteBlock = ui.group(44)
+	local noteBlock = ui.group(45)
 	noteBlock.Visible = false
 	Style.widest(noteBlock, Style.PLAYER_WIDTH)
 	Style.list(noteBlock, 4)
@@ -121,11 +123,15 @@ function LiveView.new(ui: Widgets.Context)
 	end)
 
 	return {
+		tabs = tabs,
 		viewport = viewport,
 		playback = playback,
 		live = liveButton,
 		liveBeside = liveBeside,
 		setLiveShown = function(shown: boolean, beside: boolean)
+			if not shown then
+				tabs.hide()
+			end
 			agentBlock.Visible = shown
 			player.Visible = shown
 			noteBlock.Visible = shown

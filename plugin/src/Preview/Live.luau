@@ -1,5 +1,5 @@
 --!strict
--- The live view: a copy of a rig playing the working copy an agent changed most recently,
+-- The live view: a copy of a rig playing the chosen working copy,
 -- on a loop, and reloading it whenever it changes, so that a person can watch the agent's
 -- work as it happens. It is shown in the panel, in a ViewportFrame with a camera of its
 -- own that the person turns and zooms, or beside the rig in the place itself.
@@ -81,6 +81,7 @@ type State = {
 	gridCell: Vector2?,
 	start: Model?,
 	report: (Status) -> (),
+	choose: () -> Clips.Working?,
 	-- Told where the playhead is every frame: its time and the clip's length.
 	onFrame: ((time: number, duration: number) -> ())?,
 	-- Playback the person controls: paused, the speed, and whether it loops or plays once
@@ -355,7 +356,7 @@ local function reload(live: State, working: Clips.Working)
 		return
 	end
 	local at = 0
-	if live.handle and live.handle.track then
+	if working.id == live.workingId and live.handle and live.handle.track then
 		at = (live.handle.track :: any).TimePosition
 	end
 	if live.rigId ~= working.rigId then
@@ -506,11 +507,11 @@ function Live.showing(): (string?, string?)
 	return live.workingId, live.revision
 end
 
--- Keeps the view on the working copy changed most recently, at its latest revision.
+-- Reload only when the selected copy or its revision changes.
 local function watch(live: State)
 	while not live.stopped do
-		local latest = Clips.latest()
-		if latest and (latest.id ~= live.workingId or Clips.revisionOf(latest) ~= live.revision) then
+		local latest = live.choose()
+		if latest and (not live.handle or latest.id ~= live.workingId or Clips.revisionOf(latest) ~= live.revision) then
 			live.reloading = true
 			reload(live, latest)
 			live.reloading = false
@@ -578,6 +579,7 @@ end
 -- With `viewport`, the copy plays inside it, in the panel; without, beside the rig.
 function Live.start(
 	models: { [string]: Model },
+	choose: () -> Clips.Working?,
 	report: (Status) -> (),
 	viewport: ViewportFrame?,
 	onFrame: ((time: number, duration: number) -> ())?,
@@ -589,6 +591,7 @@ function Live.start(
 	local live: State = {
 		stopped = false,
 		report = report,
+		choose = choose,
 		models = models,
 		animator = nil,
 		steps = 0,

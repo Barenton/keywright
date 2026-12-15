@@ -11,6 +11,7 @@ local Edit = require("./src/Editing/Edit")
 local Handlers = require("./src/Handlers")
 local Panel = require("./src/Panel")
 local Live = require("./src/Preview/Live")
+local LiveSelection = require("./src/Preview/LiveSelection")
 local LiveText = require("./src/Preview/LiveText")
 local Notes = require("./src/Storage/Notes")
 local Saves = require("./src/Storage/Saves")
@@ -351,6 +352,15 @@ local function watchAgent()
 		task.wait(0.25)
 	end
 end
+local selection = LiveSelection.new()
+view.onLiveSelect(selection.selectClip)
+local function chooseLive(): Clips.Working?
+	local choices = Clips.liveChoices(registry.models)
+	local id, chosen = selection.resolve(choices)
+	view.setLiveTabs(choices, chosen)
+	return if id then Clips.find(id) else nil
+end
+
 local function startLive()
 	view.setLive(true, "Starting.")
 	view.setLiveShown(true, liveBeside)
@@ -360,7 +370,13 @@ local function startLive()
 	view.setLiveLooping(liveLooping)
 	Live.start(
 		registry.models,
+		chooseLive,
 		function(state: Live.Status)
+			local draft = selection.show(state.clipId, view.liveNoteBox.Text)
+			if draft ~= nil then
+				view.liveNoteBox.Text = draft
+				view.setLiveNoteOutcome("")
+			end
 			liveClipId = state.clipId
 			view.setLive(true, describeLive(state))
 			-- The bar's ticks, drawn again only when the clip or its keys changed.
@@ -370,6 +386,13 @@ local function startLive()
 					liveTimeline = timeline
 					view.setLiveTimeline(state.duration, state.keyTimes)
 				end
+			else
+				if liveTimeline ~= "" then
+					liveTimeline = ""
+					view.setLiveTimeline(0, {})
+				end
+				-- A discarded track can advance once more before playback releases it.
+				view.setLiveClock("", 0)
 			end
 		end,
 		if liveBeside then nil else view.liveViewport,

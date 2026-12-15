@@ -391,19 +391,21 @@ function Clips.find(clipId: string): Working?
 	return if working and onShelf(working) then working else nil
 end
 
--- The working copy changed most recently in this session, or nil if none has been.
-function Clips.latest(): Working?
-	local found: Working? = nil
-	for _, working in registry do
-		if
-			working.changedAt > 0
-			and onShelf(working)
-			and (not found or working.changedAt > (found :: Working).changedAt)
-		then
-			found = working
+-- A light snapshot for Live View. Reading keys or fingerprinting every working
+-- copy on each poll would slow down playback as the number of tabs grows.
+function Clips.liveChoices(models: { [string]: Model }): { { id: string, name: string, changedAt: number } }
+	local choices = {}
+	for id, working in registry do
+		local model = models[working.rigId]
+		if model and model.Parent and onShelf(working) then
+			table.insert(choices, { id = id, name = working.instance.Name, changedAt = working.changedAt })
 		end
 	end
-	return found
+	-- IDs are clip_1, clip_2, ... in opening order, independent of edits.
+	table.sort(choices, function(a, b)
+		return if #a.id == #b.id then a.id < b.id else #a.id < #b.id
+	end)
+	return choices
 end
 
 function Clips.get(clipId: string): Working

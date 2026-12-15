@@ -37,6 +37,11 @@ function LiveText.agentState(clip: Clip, now: number, connected: boolean): (Agen
 				then `It may still change, so this isn't the final version. Last saved as {savedBefore}.`
 				else "It may still change, so this isn't the final version."
 	end
+	-- Tabs can show a copy from a previous Studio session. Its save record
+	-- belonged to that session, so we cannot say whether it was saved.
+	if clip.changedAt == 0 and not savedBefore then
+		return "idle", "Working copy", "Restored from this place."
+	end
 	if not connected then
 		return "idle", "No agent connected", "This version isn't saved."
 	end

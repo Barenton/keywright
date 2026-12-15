@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Pick a tab in Live View to keep watching one animation while other clips change. Choose **Latest** to follow edits again.
+
 ## [0.17.0] - 2026-12-06
 
 **New**

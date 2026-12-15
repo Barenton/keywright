@@ -30,7 +30,7 @@ To see the result, select the rig, open the **Animation Editor**, and load the s
 
 ## Watching the agent work
 
-In the Keywright panel, the **Live view**'s eye button shows the clip the agent opened or changed most recently, and reloads it moments after every change.
+In the Keywright panel, the **Live view**'s eye button shows the clip the agent opened or changed most recently, and reloads it moments after every change. When several clips are open, pick a tab to stay on that clip while the others change. Choose **Latest** to follow edits again. Each tab keeps its own unsent note.
 
 - **Whether it's done:** a dot above the view pulses amber while the agent is at work on the clip, stays amber for a draft it has left without saving, and turns green once the version showing has been saved. A clip isn't the final version until it's saved, so a rough first pass isn't mistaken for the result.
 - **What each edit changed:** the line under the dot names the last edit, how long ago it was, its operations and the parts it changed, and those parts light up orange for a moment on the rig.

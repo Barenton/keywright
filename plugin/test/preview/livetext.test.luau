@@ -61,6 +61,14 @@ check(
 state = LiveText.agentState({ revision = 3, touchedAt = now - 1, changedAt = now - 1 }, now, false)
 check("with no agent connected, a recent change is not called work", state == "idle", state)
 
+for _, connected in { true, false } do
+	state, title, detail = LiveText.agentState({ revision = 1, touchedAt = 0, changedAt = 0 }, now, connected)
+	check(
+		"a restored tab does not guess its save status",
+		state == "idle" and title == "Working copy" and detail == "Restored from this place."
+	)
+end
+
 -- The edit line.
 local line = LiveText.editLine({
 	revision = 12,
