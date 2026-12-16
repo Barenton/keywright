@@ -333,7 +333,7 @@ end
 function Sampler.transforms(handle: Handle, names: { string }?): { [string]: CFrame }
 	local engine = Sampler.engine()
 	local result: { [string]: CFrame } = {}
-	for _, name in names or Rig.R15_ORDER do
+	for _, name in names or Rig.order(handle.joints) do
 		local joint = handle.joints[name]
 		if joint then
 			result[name] = engine.getTransform(joint.instance)

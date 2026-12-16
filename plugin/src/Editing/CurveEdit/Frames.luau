@@ -99,9 +99,9 @@ local function readChannels(clip: Instance): Channels
 end
 
 -- The transform of every joint of the rig at a time, as the channels give it.
-local function transformsAt(channels: Channels, time: number): { [string]: CFrame }
+local function transformsAt(channels: Channels, time: number, order: { string }?): { [string]: CFrame }
 	local transforms: { [string]: CFrame } = {}
-	for _, joint in Rig.R15_ORDER do
+	for _, joint in order or Rig.R15_ORDER do
 		local values = {}
 		local own = channels[joint]
 		for index, channel in Store.CHANNELS do

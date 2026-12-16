@@ -54,6 +54,10 @@ type Sample = (at: number, from: number, offsets: { number }) -> { Heights }
 type Timing = { duration: number, loops: boolean }
 
 function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor: number, sample: Sample): any
+	local compact = params.compact
+	if compact ~= nil and type(compact) ~= "boolean" then
+		Errors.throw("INVALID_ARGUMENT", "compact must be true or false.")
+	end
 	local match = params.match_phase
 	if match ~= nil and type(match) ~= "boolean" then
 		Errors.throw("INVALID_ARGUMENT", "match_phase must be true or false.")
@@ -87,6 +91,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	local count = math.min(MAX_STARTS, math.floor(MAX_MOMENTS / #offsets))
 	local stop = math.min(finish, first + count - 1)
 	local below, minima = {}, {}
+	local ranges: { { number } } = {}
 	local worst = nil
 	for start = first, stop do
 		local at = start / RATE
@@ -108,7 +113,25 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		table.insert(minima, minimum)
 		if minimum < -tolerance then
 			table.insert(below, start)
+			if compact then
+				local range = ranges[#ranges]
+				if range and range[2] == start - 1 then
+					range[2] = start
+				else
+					table.insert(ranges, { start, start })
+				end
+			end
 		end
+	end
+	-- Replay the lowest moment with its neighbours, clipped to the offsets
+	-- actually sampled. Even a zero-length fade has two samples.
+	if compact and worst then
+		worst.at = worst.frame / RATE
+		local times = {}
+		for offset = math.max(0, worst.offset_frame - 1), math.min(after, worst.offset_frame + 1) do
+			table.insert(times, offset / RATE)
+		end
+		worst.times = times
 	end
 	return {
 		frame_rate = RATE,
@@ -123,8 +146,9 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		floor_studs = tolerance,
 		starts_checked = #minima,
 		starts_below_floor = #below,
-		below_floor_frames = below,
-		minimum_clearance = minima,
+		below_floor_ranges = if compact then ranges else nil,
+		below_floor_frames = if compact then nil else below,
+		minimum_clearance = if compact then nil else minima,
 		worst = worst,
 	}
 end

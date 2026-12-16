@@ -29,12 +29,20 @@ On Windows, with the adapter in WSL, on rigs with `Motor6D` joints and rigs with
 - clips that come back unchanged after a save and reopen;
 - a session's network traffic staying on `127.0.0.1`.
 
+## Pose and rig checks in Studio
+
+- Compared up to four poses with another clip in the Poses window. Turning access off removed the rendered parts and closed the window.
+- Saved and reopened curve clips on an R6 block rig and an R15 rig with an extra `Tail` motor. The sampled joint angles matched after reopening. The R6 check also covered mirroring, a refused pin and conversion of a keyframe clip with a delayed head turn.
+- Compared full and compact transition scans for a walk and a run in both directions. Replaying the worst run-to-walk start reproduced the measured depth of 0.102 studs.
+
+These checks used Studio playback and Keywright’s saved clips. Loading the R6 and extra-joint examples by hand in the Animation Editor remains unverified.
+
 ## Checked in Studio by hand
 
 - pairing, from a terminal and through an AI app, and reconnecting after a plugin reload;
 - two Studio windows on two places, each remembering its own access, also when both are switched on at the same moment;
 - one undo reverting exactly one batch, and a failed batch leaving nothing behind;
-- a save refused for a clip with structural errors, and an R6 rig refused with its reason;
+- a save refused for a clip with structural errors;
 - pose pictures that match the Animation Editor;
 - saved clips that load and play in the Animation Editor;
 - edits and saves with the Animation Editor open, and during Play and Run;

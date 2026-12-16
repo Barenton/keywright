@@ -8,7 +8,7 @@
 
 Keywright connects Roblox Studio to AI apps that support the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), such as Claude Code, Claude Desktop and Codex. Describe the motion you want, such as "a looping walk cycle", "a wave" or "getting hit and falling over", and the agent builds it on your rig, checks it, and saves it where Roblox's Animation Editor can open it.
 
-- **Works on your rigs.** Standard R15 characters, jointed with `Motor6D` or `AnimationConstraint`.
+- **Works on your rigs.** Animate R6 and R15 characters. You can also key [extra parts](docs/guide.md#your-rig) such as a tail.
 - **Edits real clips.** Keyframe clips and curve clips, the two forms the Animation Editor uses.
 - **Body-aware tools.** Planting feet and hands, mirroring, aiming, overlap, and keeping feet on the floor.
 - **Checks its work.** Finds loops that don't close, joints that move too fast, and feet that slide or sink into the floor.

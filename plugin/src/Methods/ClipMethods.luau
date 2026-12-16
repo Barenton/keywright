@@ -92,7 +92,9 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 		if not ok then
 			error(result, 0)
 		end
-		return Clips.read(result :: Clips.Working)
+		local opened = Clips.read(result :: Clips.Working)
+		opened.rig_type = (model:FindFirstChildOfClass("Humanoid") :: Humanoid).RigType.Name
+		return opened
 	end
 
 	methods.read_animation = function(params: any): any
@@ -261,7 +263,7 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 						table.sort(list, function(a, b)
 							return a.time < b.time
 						end)
-						Curves.setKeys(Curves.channel(holder, joint, channel, true) :: Instance, list)
+						Curves.setKeys(Curves.channel(holder, joint, channel, true, scan.joints) :: Instance, list)
 					end
 				end
 				clips[name] = holder

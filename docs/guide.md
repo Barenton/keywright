@@ -4,7 +4,9 @@ How to get good animations out of Keywright, and what the agent can do. To insta
 
 ## Your rig
 
-Keywright works with **R15** rigs: a character model under Workspace with a `Humanoid` whose rig type is R15, and the 15 standard R15 joints. The joints can be `Motor6D`s or `AnimationConstraint`s. An R15 dummy from **Rig Builder** on Studio's **Avatar** tab works well. R6 rigs aren't supported.
+Use an **R6** or **R15** character under Workspace with a `Humanoid` and the standard joints for its rig type. A dummy from **Rig Builder** on Studio’s **Avatar** tab works well. Keywright names each joint after the part it moves. On R6 the names are `Torso`, `Head`, `Left Arm`, `Right Arm`, `Left Leg` and `Right Leg`. Use the joint axes reported by `inspect_rig` when posing the limbs.
+
+To animate an extra part, connect it to a standard body part with a `Motor6D`. For a tail on R15, set `Part0` to `LowerTorso` and `Part1` to a part named `Tail`. Add a boolean attribute called `KeywrightJoint` to the motor and set it to true. The joint list should now include `Tail`. Use that name to key the tail in a curve or keyframe clip. See [rig limits](limitations.md#rigs).
 
 ## Making an animation
 
@@ -39,6 +41,10 @@ In the Keywright panel, the **Live view**'s eye button shows the clip the agent 
 - **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press the send button. The note travels with the next successful action on that working copy. It keeps the time and revision you saw. If work has stopped, ask for the notes on that clip. The workspace lists a pending count, and reading the clip collects its notes.
 
 Nothing of the live view is saved with the place.
+
+### Comparing poses in Studio
+
+Use `studio_view` in `preview_animation` to open **Keywright Poses**. Pick a direction such as `front`, `right` or `three_quarter` and give one time or up to four times in seconds. For example, `times: [0, 0.2, 0.4]` with `compare_with: "previous"` puts the last revision underneath the current one. The two rows share a camera angle and scale. Close the window to remove its copies of the parts.
 
 ## What the agent sees
 
@@ -100,7 +106,9 @@ Let the hand finish a few frames after the hips. Check the approach and recovery
 
 Two clips can pass their own checks and still put a foot through the floor as they blend. Use [`scan_transition`](tools.md#scan_transition) with the outgoing working copy as `clip_id`, the incoming clip as `into` and the fade in seconds. A three-frame fade at 30 fps takes 0.1 seconds. The scan tries each starting frame before the end pose and samples both feet through the fade and one frame beyond it. For longer clips, continue with `frame_from` set to `next_frame` until that field disappears.
 
-`below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
+For a shorter report use `compact: true`. Each pair in `below_floor_ranges` covers the first through the last affected start frame, inclusive. If `worst` is present, use its `at` and `from` in `interrupt`, keep the same incoming clip and fade, and pass `worst.times` as `times` to inspect the dip and its neighbouring frames.
+
+In the full report, `below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
 
 For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend.
 

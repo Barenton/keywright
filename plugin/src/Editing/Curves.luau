@@ -133,6 +133,17 @@ function Curves.types(): { string }
 	return names
 end
 
+local R15_ONLY: { [string]: boolean } = {
+	pin = true,
+	repin = true,
+	nudge = true,
+	place_on_floor = true,
+	clear_floor = true,
+	pose_beat = true,
+	aim = true,
+	overlap = true,
+}
+
 function Curves.check(operations_: any, joints: { [string]: any })
 	if type(operations_) ~= "table" or #operations_ == 0 then
 		Errors.throw("INVALID_ARGUMENT", "operations must be a non-empty list.")
@@ -153,6 +164,23 @@ function Curves.check(operations_: any, joints: { [string]: any })
 				`"{tostring(operation.type)}" cannot be used on a clip made of curves.`,
 				`The types for curve clips are: {table.concat(Curves.types(), ", ")}.`
 			)
+		end
+		if joints.Torso and R15_ONLY[operation.type] then
+			Need.refuse(where, `{operation.type} requires an R15 body. Use set_keys on the R6 torso and limbs instead.`)
+		end
+		if R15_ONLY[operation.type] or operation.type == "mirror" or operation.mirror then
+			local function checkBody(name: any)
+				local joint = if type(name) == "string" then joints[name] else nil
+				if type(joint) == "table" and joint.additional then
+					Need.refuse(where, `{operation.type} cannot target the extra joint "{name}". Use set_keys instead.`)
+				end
+			end
+			checkBody(operation.joint)
+			if type(operation.joints) == "table" then
+				for _, name in operation.joints do
+					checkBody(name)
+				end
+			end
 		end
 		(found :: Operation).check(where, operation, joints)
 		if operation.type == "set_keys" then

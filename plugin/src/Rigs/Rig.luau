@@ -1,5 +1,5 @@
 --!strict
--- Rig inspection for R15 characters. A joint is a Motor6D or an AnimationConstraint;
+-- Rig inspection for R6 and R15 characters. A joint is a Motor6D or an AnimationConstraint;
 -- both are read through the same properties and neither is ever written here.
 
 local Errors = require("../Core/Errors")
@@ -14,6 +14,7 @@ export type Joint = {
 	class: "Motor6D" | "AnimationConstraint",
 	part0: BasePart,
 	part1: BasePart,
+	additional: boolean?,
 }
 
 Rig.ROOT = "HumanoidRootPart"
@@ -45,6 +46,67 @@ Rig.R15_ORDER = {
 	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
 	"RightUpperLeg", "RightLowerLeg", "RightFoot",
 }
+
+Rig.R6_PARENTS = {
+	Torso = "HumanoidRootPart",
+	Head = "Torso",
+	["Left Arm"] = "Torso",
+	["Right Arm"] = "Torso",
+	["Left Leg"] = "Torso",
+	["Right Leg"] = "Torso",
+} :: { [string]: string }
+
+Rig.R6_ORDER = { "Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
+
+function Rig.baseOrder(joints: { [string]: any }): { string }
+	return if joints.Torso then Rig.R6_ORDER else Rig.R15_ORDER
+end
+
+-- Extra joints are leaves, so they follow the body in a stable order.
+function Rig.order(joints: { [string]: any }): { string }
+	local base = Rig.baseOrder(joints)
+	local extras = {}
+	for name, joint in joints do
+		if type(joint) == "table" and joint.additional then
+			table.insert(extras, name)
+		end
+	end
+	if #extras == 0 then
+		return base
+	end
+	table.sort(extras)
+	local names = table.clone(base)
+	for _, name in extras do
+		table.insert(names, name)
+	end
+	return names
+end
+
+-- Keep explicitly measured parts first, then add the usual motion tracks
+-- for this body up to the sample limit.
+function Rig.followed(joints: { [string]: any }, track: { string }, limit: number): { string }
+	local names = table.clone(track)
+	local defaults = if joints.Torso
+		then Rig.R6_ORDER
+		else { "Head", "LeftFoot", "LeftHand", "LowerTorso", "RightFoot", "RightHand" }
+	for _, name in defaults do
+		if #names < limit and joints[name] and not table.find(names, name) then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+function Rig.parent(name: string, joints: { [string]: any }?): string?
+	local joint = joints and joints[name]
+	if type(joint) == "table" and joint.additional then
+		return joint.part0.Name
+	end
+	if joints and joints.Torso then
+		return Rig.R6_PARENTS[name]
+	end
+	return Rig.R15_PARENTS[name] or Rig.R6_PARENTS[name]
+end
 
 local function round(value: number, places: number): number
 	local scale = 10 ^ places
@@ -171,6 +233,11 @@ function Rig.scan(model: Model): Scan
 	local joints: { [string]: Joint } = {}
 	local extras: { string } = {}
 	local problems: { string } = {}
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local r6 = humanoid and humanoid.RigType.Name == "R6"
+	local parents = if r6 then Rig.R6_PARENTS else Rig.R15_PARENTS
+	local drivers: { [string]: number } = {}
+	local count = 0
 	for _, instance in model:GetDescendants() do
 		local class: ("Motor6D" | "AnimationConstraint")? = if instance:IsA("Motor6D")
 			then "Motor6D"
@@ -179,17 +246,48 @@ function Rig.scan(model: Model): Scan
 		if not class then
 			continue
 		end
+		local marked = instance:GetAttribute("KeywrightJoint") == true
 		local part0, part1 = jointParts(instance)
 		if not part0 or not part1 then
+			if marked then
+				table.insert(problems, `"{instance.Name}" needs both parts for KeywrightJoint.`)
+			end
 			table.insert(extras, instance:GetFullName())
 			continue
 		end
 		local name = part1.Name
-		if Rig.R15_PARENTS[name] == part0.Name and part0:IsDescendantOf(model) and part1:IsDescendantOf(model) then
+		drivers[name] = (drivers[name] or 0) + 1
+		local inside = part0:IsDescendantOf(model) and part1:IsDescendantOf(model)
+		local standard = parents[name] == part0.Name
+		local additional = marked and not standard
+		if
+			additional
+			and (
+				class ~= "Motor6D"
+				or not inside
+				or not parents[part0.Name]
+				or Rig.R15_PARENTS[name]
+				or Rig.R6_PARENTS[name]
+				or name == Rig.ROOT
+				or name == "Position"
+				or name == "Rotation"
+				or #name > 64
+				or not name:match("^[%a_][%w_ %-]*$")
+			)
+		then
+			table.insert(
+				problems,
+				`"{instance.Name}" must drive a uniquely named extra part from a standard body part with a Motor6D. Use a short part name with letters, numbers, spaces, underscores or hyphens.`
+			)
+			continue
+		end
+		if inside and (standard or additional) then
 			if joints[name] then
 				table.insert(problems, `Two joints drive "{name}".`)
 			else
+				count += 1
 				joints[name] = {
+					additional = additional or nil,
 					name = name,
 					jointName = instance.Name,
 					instance = instance,
@@ -201,6 +299,14 @@ function Rig.scan(model: Model): Scan
 		else
 			table.insert(extras, `{instance.Name} ({part0.Name} -> {part1.Name})`)
 		end
+	end
+	for name, joint in joints do
+		if joint.additional and drivers[name] > 1 then
+			table.insert(problems, `The extra part "{name}" has more than one driver.`)
+		end
+	end
+	if count > 32 then
+		table.insert(problems, "A rig can have at most 32 driven parts including extra joints.")
 	end
 	return { joints = joints, extras = extras, problems = problems }
 end
@@ -226,18 +332,12 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 	local reasons = table.clone(scan.problems)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	local rigType = "Unknown"
-	-- A rig of another type, such as R6, has none of the R15 joints, and saying so for each
-	-- of the fifteen adds nothing to its type.
-	local otherType = false
+	local rigType = if humanoid then humanoid.RigType.Name else "Unknown"
+	local parents = if rigType == "R6" then Rig.R6_PARENTS else Rig.R15_PARENTS
 	if not humanoid then
 		table.insert(reasons, "The model has no Humanoid.")
-	else
-		rigType = humanoid.RigType.Name
-		if humanoid.RigType ~= Roblox.Enum.HumanoidRigType.R15 then
-			otherType = true
-			table.insert(reasons, `Rig type is {rigType}; only R15 is supported.`)
-		end
+	elseif rigType ~= "R6" and rigType ~= "R15" then
+		table.insert(reasons, `Unsupported Humanoid rig type "{rigType}".`)
 	end
 	if not model:IsDescendantOf(Roblox.Workspace) then
 		table.insert(reasons, "The model is not under Workspace.")
@@ -245,7 +345,10 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 
 	local seen: { [string]: number } = {}
 	for _, instance in model:GetDescendants() do
-		if instance:IsA("BasePart") and (Rig.R15_PARENTS[instance.Name] or instance.Name == Rig.ROOT) then
+		if
+			instance:IsA("BasePart")
+			and (parents[instance.Name] or scan.joints[instance.Name] or instance.Name == Rig.ROOT)
+		then
 			seen[instance.Name] = (seen[instance.Name] or 0) + 1
 		end
 	end
@@ -259,12 +362,11 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 	local nonKinematic: { string } = {}
 	local names: { string } = {}
 	local count = 0
-	for _, name in Rig.R15_ORDER do
+	local order = if rigType == "R6" and not scan.joints.Torso then Rig.R6_ORDER else Rig.order(scan.joints)
+	for _, name in order do
 		local joint = scan.joints[name]
 		if not joint then
-			if not otherType then
-				table.insert(reasons, `No joint drives "{name}" from "{Rig.R15_PARENTS[name]}".`)
-			end
+			table.insert(reasons, `No joint drives "{name}" from "{parents[name]}".`)
 			continue
 		end
 		count += 1
@@ -294,7 +396,7 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 	end
 	if detail then
 		local list = {}
-		for _, name in Rig.R15_ORDER do
+		for _, name in order do
 			local joint = scan.joints[name]
 			if joint then
 				local c0, c1 = Rig.rest(joint)
@@ -303,6 +405,7 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 					name = name,
 					parent = joint.part0.Name,
 					joint_name = joint.jointName,
+					additional = joint.additional,
 					class = joint.class,
 					kinematic = Rig.isKinematic(joint),
 					c0 = Rig.encode(c0),
@@ -323,18 +426,22 @@ function Rig.require(model: Model): Scan
 		Errors.throw(
 			"UNSUPPORTED_RIG",
 			table.concat(description.reasons, " "),
-			"Select a standard R15 character under Workspace."
+			"Select an R6 or R15 character under Workspace."
 		)
 	end
 	return scan
 end
 
 -- Part names from the root part down to the given driven part.
-function Rig.chain(name: string): { string }
+function Rig.chain(name: string, joints: { [string]: any }?): { string }
 	local chain = { name }
 	local current = name
-	while Rig.R15_PARENTS[current] do
-		current = Rig.R15_PARENTS[current]
+	while true do
+		local parent = Rig.parent(current, joints)
+		if not parent then
+			break
+		end
+		current = parent
 		table.insert(chain, 1, current)
 	end
 	return chain

@@ -41,11 +41,11 @@ end
 local function floorOf(joints: { [string]: any }): number
 	local identity = Roblox.CFrame.new()
 	local rest: { [string]: CFrame } = {}
-	for _, name in Rig.R15_ORDER do
+	for _, name in Rig.baseOrder(joints) do
 		rest[name] = identity
 	end
 	local floor = math.huge
-	for _, part in Pose.track({ joints = joints } :: any, rest, identity, Rig.R15_ORDER) do
+	for _, part in Pose.track({ joints = joints } :: any, rest, identity, Rig.baseOrder(joints)) do
 		floor = math.min(floor, part.lowest)
 	end
 	return floor
@@ -79,7 +79,7 @@ end
 -- Why the rig's sides are not mirror images of each other, or nil when they are. Joints
 -- in the middle must be their own mirror image.
 local function asymmetry(joints: { [string]: any }): string?
-	for _, name in Rig.R15_ORDER do
+	for _, name in Rig.baseOrder(joints) do
 		local other = counterpart(name)
 		local c0, c1 = Rig.rest(joints[name])
 		local d0, d1 = Rig.rest(joints[other])

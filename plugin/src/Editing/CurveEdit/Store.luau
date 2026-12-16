@@ -152,9 +152,25 @@ function Store.isCurves(clip: Instance): boolean
 end
 
 -- The Folder of a joint, made along with any of its ancestors if `create` is true.
-function Store.folder(clip: Instance, joint: string, create: boolean): Instance?
+function Store.folder(clip: Instance, joint: string, create: boolean, joints: { [string]: any }?): Instance?
+	-- A filtered read can run without a live rig. Head is shared by R6 and
+	-- R15, and the parent of a custom part is recorded in the clip itself.
+	if not joints and (joint == "Head" or not (Rig.R15_PARENTS[joint] or Rig.R6_PARENTS[joint])) then
+		local root = clip:FindFirstChild(Rig.ROOT)
+		if joint == "Head" then
+			if root and root:FindFirstChild("Torso") then
+				joints = { Torso = true }
+			end
+		elseif root then
+			for _, folder in root:GetDescendants() do
+				if folder.Name == joint and folder:IsA("Folder") then
+					return folder
+				end
+			end
+		end
+	end
 	local parent: Instance = clip
-	for _, name in Rig.chain(joint) do
+	for _, name in Rig.chain(joint, joints) do
 		local child = parent:FindFirstChild(name)
 		if not child or not child:IsA("Folder") then
 			if not create then
@@ -171,8 +187,14 @@ function Store.folder(clip: Instance, joint: string, create: boolean): Instance?
 end
 
 -- The FloatCurve of one channel of a joint ("rotation.x" and so on), made if `create`.
-function Store.channel(clip: Instance, joint: string, channel: string, create: boolean): Instance?
-	local folder = Store.folder(clip, joint, create)
+function Store.channel(
+	clip: Instance,
+	joint: string,
+	channel: string,
+	create: boolean,
+	joints: { [string]: any }?
+): Instance?
+	local folder = Store.folder(clip, joint, create, joints)
 	if not folder then
 		return nil
 	end

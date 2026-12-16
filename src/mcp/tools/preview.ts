@@ -41,6 +41,7 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 					.describe("With samples: where to start following, in seconds. Default 0. Over a short stretch the samples come close together: 48 over 1.6 seconds is one every frame, which finds a one-frame jump where a pin or place_on_floor begins or ends."),
 				sample_to: z.number().finite().min(0).max(300).optional().describe("With samples: where to stop following, in seconds. Default the clip's end."),
 				render: z.boolean().optional().describe("Include a schematic picture of the pose, drawn from the sampled joint positions."),
+				studio_view: z.enum(VIEWS).optional().describe("Open Keywright Poses in Studio with the rig's driven parts at time or up to four times. With compare_with, the second clip appears below at the same scale. The window stays in Studio. Use render for a separate schematic image in the result. Omit samples."),
 				views: z
 					.array(z.enum(VIEWS))
 					.min(1)
@@ -128,7 +129,9 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 		async ({ studio_session, ...params }, extra) => {
 			// The plugin is asked to track the parts measured, as well as any named. The
 			// result is shaped by what was asked: only the named parts get onion-skin paths.
-			const sent = params.measure ? { ...params, track: trackFor(params.measure, params.track, params.samples !== undefined) } : params;
+			const sent = params.measure
+				? { ...params, track: trackFor(params.measure, params.track), ...(params.samples && !params.track ? { include_defaults: true } : {}) }
+				: params;
 			return call("preview_animation", studio_session, sent, extra.signal, 60_000, params);
 		},
 	);
@@ -144,6 +147,7 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 				fade: z.number().finite().min(0).max(2).describe("Fade duration in seconds. A three-frame fade takes 0.1 seconds."),
 				from: time("Fixed start time in the incoming clip, in seconds. Default 0.").optional(),
 				match_phase: z.boolean().optional().describe("For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase."),
+				compact: z.boolean().optional().describe("Replace per-frame lists with below_floor_ranges, inclusive [first, last] frame pairs. For preview_animation use worst.at and worst.from in interrupt and pass worst.times as times."),
 				frame_from: z.number().int().min(0).optional().describe("First source frame to check, counting from 0."),
 				frame_to: z.number().int().min(0).optional().describe("Last source frame to check, inclusive. Defaults to the last frame before the end pose."),
 				floor_studs: z.number().finite().positive().optional().describe("Allowed depth below the floor, in studs. Default 0.1."),

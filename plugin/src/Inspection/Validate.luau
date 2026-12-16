@@ -225,7 +225,7 @@ function Validate.run(sequence: Instance, context: Context, thresholds: { [strin
 					continue
 				end
 				local parent = descendant.Parent
-				local expected = Rig.R15_PARENTS[name]
+				local expected = Rig.parent(name, context.joints)
 				if expected and parent and parent:IsA("Pose") and parent.Name ~= expected then
 					report({
 						code = "POSE_HIERARCHY",

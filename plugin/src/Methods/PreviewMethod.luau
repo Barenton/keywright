@@ -11,6 +11,7 @@ local Edit = require("../Editing/Edit")
 local Errors = require("../Core/Errors")
 local Pose = require("../Rigs/Pose")
 local Preview = require("../Preview/Preview")
+local StudioView = require("../Preview/StudioView")
 local TransitionScan = require("../Preview/TransitionScan")
 local Rig = require("../Rigs/Rig")
 local Shared = require("./Shared")
@@ -44,7 +45,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		local revision = Clips.revisionOf(working)
 		local fingerprint = Digest.of(other)
 		local checkpoint = Preview.scanCheckpoint()
-		local feet = { "LeftFoot", "RightFoot" }
+		local feet = if scan.joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
 		local function sample(at: number, from: number, offsets: { number })
 			checkpoint()
 			local result = Preview.run({
@@ -57,7 +58,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			local heights = {}
 			for _, moment in result.moments or {} do
 				local parts = Pose.track(scan, moment.transforms, CFrame.new(), feet)
-				table.insert(heights, { LeftFoot = parts.LeftFoot.lowest, RightFoot = parts.RightFoot.lowest })
+				table.insert(heights, { LeftFoot = parts[feet[1]].lowest, RightFoot = parts[feet[2]].lowest })
 			end
 			return heights
 		end
@@ -77,14 +78,16 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		then
 			Errors.throw("PREVIEW_UNAVAILABLE", "A clip changed during the transition scan. Run the scan again.")
 		end
+		if report.worst then
+			report.worst.foot = if report.worst.foot == "LeftFoot" then feet[1] else feet[2]
+		end
 		report.clip_id = working.id
 		report.revision = revision
 		report.into = params.into
 		return report
 	end
 
-	methods.preview_animation = function(params: any): any
-		local working, model = subject(params)
+	local function samplePreview(params: any, working: Clips.Working, model: Model, scan: Rig.Scan): any
 		local function usableTime(value: any): boolean
 			return type(value) == "number" and value == value and value >= 0 and value <= Edit.MAX_TIME
 		end
@@ -174,7 +177,6 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			end
 		end
 		-- The original rig is only read here. Preview samples a disposable clone of it.
-		local scan = Rig.require(model)
 		-- Parts whose place in the rig is wanted as numbers, not only as a picture.
 		local track: { string } = {}
 		if params.track ~= nil then
@@ -194,13 +196,13 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		end
 		-- A picture of the pose is drawn by the relay from where the parts are, which takes
 		-- the transform of every joint, not only the ones asked about.
-		local render = params.render == true
+		local render = params.render == true or params.studio_view ~= nil
 		-- Checking where Studio put the parts also takes every joint.
 		local checkPlacement = params.check_placement == true
 		local sampledJoints = joints
 		if render or checkPlacement or #track > 0 or params.compare_with ~= nil then
 			sampledJoints = {}
-			for _, name in Rig.R15_ORDER do
+			for _, name in Rig.order(scan.joints) do
 				if scan.joints[name] then
 					table.insert(sampledJoints, name)
 				end
@@ -237,20 +239,14 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			end
 			-- The parts to follow: the ones asked for, or the ends of the limbs, the head
 			-- and the hips.
-			local followed = track
-			if #followed == 0 then
-				followed = {}
-				for _, name in { "Head", "LeftFoot", "LeftHand", "LowerTorso", "RightFoot", "RightHand" } do
-					if scan.joints[name] then
-						table.insert(followed, name)
-					end
-				end
-			end
+			local followed = if #track == 0 or params.include_defaults == true
+				then Rig.followed(scan.joints, track, MAX_TRACKS)
+				else track
 			if #followed > MAX_TRACKS then
 				Errors.throw("INVALID_ARGUMENT", `At most {MAX_TRACKS} parts can be followed over a clip.`)
 			end
 			local everyJoint = {}
-			for _, name in Rig.R15_ORDER do
+			for _, name in Rig.order(scan.joints) do
 				if scan.joints[name] then
 					table.insert(everyJoint, name)
 				end
@@ -561,6 +557,33 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			}
 			if image then
 				response.images = { { png_base64 = Codec.toBase64(image) } }
+			end
+		end
+		return response
+	end
+
+	methods.preview_animation = function(params: any): any
+		local working, model = subject(params)
+		local scan = Rig.require(model)
+		local view = params.studio_view
+		if view ~= nil then
+			if
+				not StudioView.valid(view)
+				or params.samples
+				or (type(params.times) == "table" and #params.times > 4)
+			then
+				Errors.throw("INVALID_ARGUMENT", "studio_view needs a camera direction and one to four times.")
+			end
+		end
+		local response = samplePreview(params, working, model, scan)
+		if view then
+			response.studio_view = StudioView.show(scan, response, view, function()
+				return working.instance.Parent ~= nil
+					and Clips.revisionOf(working) == response.revision
+					and model.Parent ~= nil
+			end)
+			if not params.render then
+				response.pose = nil
 			end
 		end
 		return response

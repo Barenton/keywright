@@ -19,6 +19,7 @@ local Preview = require("./src/Preview/Preview")
 local Proposals = require("./src/Storage/Proposals")
 local Recording = require("./src/Editing/Recording")
 local Settings = require("./src/Network/Settings")
+local StudioView = require("./src/Preview/StudioView")
 
 local PLUGIN_VERSION = require("./src/Version")
 local DEFAULT_PORT = 47318
@@ -55,6 +56,7 @@ button.Click:Connect(function()
 	widget.Enabled = not widget.Enabled
 end)
 
+StudioView.bind(plugin)
 local view = Panel.new(widget)
 local showConnection = Panel.bindConnectionStatus(view.setStatus)
 showConnection("stopped")
@@ -286,6 +288,7 @@ view.toggle.MouseButton1Click:Connect(function()
 		connectionState = "stopped"
 		-- A preview in progress gives up its screenshot.
 		Preview.cancel("agent access was turned off")
+		StudioView.clear()
 		view.setPairing(nil)
 		view.setNote("")
 		view.setAccess(false)
@@ -503,6 +506,7 @@ for _, event in { ChangeHistoryService.OnUndo, ChangeHistoryService.OnRedo } do
 end
 
 plugin.Unloading:Connect(function()
+	StudioView.clear()
 	-- The live view's copy must not be left in the place.
 	Live.stop()
 	stopNoting()

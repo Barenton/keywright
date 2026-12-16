@@ -99,7 +99,10 @@ local function contacts(
 	thresholds: { [string]: number },
 	report: (issue: any) -> ()
 )
-	if not hasGeometry(joints, Rig.R15_ORDER) then
+	local order = Rig.order(joints)
+	local soles = if joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
+	local trackedParts = if joints.Torso then Rig.R6_ORDER else POPPING
+	if not hasGeometry(joints, order) then
 		return
 	end
 	local duration = Store.duration(clip)
@@ -111,17 +114,17 @@ local function contacts(
 	local frames = math.floor(duration * rate + 1e-6)
 	type Below = { deepest: number, at: number, first: number, last: number }
 	local below: { [string]: Below } = {}
-	local feet: { [string]: { any } } = { LeftFoot = {}, RightFoot = {} }
+	local feet: { [string]: { any } } = { [soles[1]] = {}, [soles[2]] = {} }
 	local paths: { [string]: { any } } = {}
-	for _, name in POPPING do
+	for _, name in trackedParts do
 		paths[name] = {}
 	end
 	-- Every part's place at the first frame, just before the last, and at the last.
 	local opening, beforeLast, last = {}, {}, {}
 	for frame = 0, frames do
 		local time = frame / rate
-		local transforms = transformsAt(channels, time)
-		local tracked = Pose.track(scan, transforms, identity, Rig.R15_ORDER)
+		local transforms = transformsAt(channels, time, order)
+		local tracked = Pose.track(scan, transforms, identity, order)
 		local placed = Pose.place(scan, transforms, identity)
 		for name, part in tracked do
 			local depth = floor - part.lowest
@@ -150,7 +153,7 @@ local function contacts(
 			for name, cframe in placed do
 				last[name] = cframe.Position
 			end
-			local early = Pose.place(scan, transformsAt(channels, time - END_SAMPLE), identity)
+			local early = Pose.place(scan, transformsAt(channels, time - END_SAMPLE, order), identity)
 			for name, cframe in early do
 				beforeLast[name] = cframe.Position
 			end
@@ -166,7 +169,7 @@ local function contacts(
 			list[frame + 1] = { lowest = tracked[foot].lowest, position = tracked[foot].position, sole = sole }
 		end
 	end
-	for _, name in Rig.R15_ORDER do
+	for _, name in order do
 		local entry = below[name]
 		if entry then
 			report({
@@ -196,7 +199,7 @@ local function contacts(
 	if not (clip :: any).Loop and frames >= 2 then
 		local off, offPart = 0, ""
 		local fastest, fastPart = 0, ""
-		for _, name in Rig.R15_ORDER do
+		for _, name in order do
 			if opening[name] and last[name] and beforeLast[name] then
 				local apart = distance(opening[name], last[name])
 				if apart > off then
@@ -241,7 +244,7 @@ local function contacts(
 	-- Pops. In a looping clip the steps go round: the one after the last frame is the
 	-- first, the end and the start being the same moment.
 	local looping = (clip :: any).Loop == true
-	for _, name in POPPING do
+	for _, name in trackedParts do
 		local path = paths[name]
 		local steps: { number } = {}
 		local moves: { { number } } = {}
@@ -391,7 +394,7 @@ local function contacts(
 	end
 	local moving = floorX ~= 0 or floorZ ~= 0
 
-	for _, foot in { "LeftFoot", "RightFoot" } do
+	for _, foot in soles do
 		local list = feet[foot]
 		-- How fast a foot moves across the floor between two frames, against the floor: as
 		-- slow as the point of its sole that moves least, so a foot rolling over its toe or
@@ -475,7 +478,9 @@ local function contacts(
 					message = `"{foot}" touches the floor from {milliseconds(from)} to {milliseconds(to)} seconds while moving up to {rounded(
 						fastest,
 						2
-					)} studs a second across it{against}, coming within {rounded(nearest, 3)} studs of it: a swinging foot that drags, or a planted one that skates. Lift a swing with clear_floor; plant a foot with pin.`,
+					)} studs a second across it{against}, coming within {rounded(nearest, 3)} studs of it: a swinging foot that drags, or a planted one that skates. {if joints.Torso
+						then "Adjust the leg and torso keys."
+						else "Lift a swing with clear_floor or plant a foot with pin."}`,
 					joints = { foot },
 					time_from = milliseconds(from),
 					time_to = milliseconds(to),

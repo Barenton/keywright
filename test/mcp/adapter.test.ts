@@ -166,14 +166,14 @@ describe("MCP adapter over stdio", () => {
 	});
 
 	test("scan_transition routes a frame range to one Studio window and rejects invalid limits", async () => {
-		const params = { clip_id: "clip_1", into: "saved:Run", fade: 0.1, match_phase: true, frame_from: 1, frame_to: 15, floor_studs: 0.08 };
+		const params = { clip_id: "clip_1", into: "saved:Run", fade: 0.1, match_phase: true, compact: true, frame_from: 1, frame_to: 15, floor_studs: 0.08 };
 		const args = { studio_session: SESSION, ...params };
 		const scan = await callTool("scan_transition", args);
 		assert.equal(scan.isError, false);
 		assert.equal(scan.json.method, "scan_transition");
 		assert.deepEqual(scan.json.params, params);
 		const before = plugin.received.length;
-		for (const bad of [{ fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {
+		for (const bad of [{ compact: 1 }, { fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {
 			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { ...args, ...bad } })).isError, true);
 		}
 		assert.equal(plugin.received.length, before);
@@ -649,6 +649,28 @@ describe("MCP adapter over stdio", () => {
 		assert.deepEqual(json.measured, [
 			{ part: "RightHand", relative_to: "Head", along: "forward", values: [[0.5, 1.5]], least: { value: 1.5, time: 0.5 }, greatest: { value: 1.5, time: 0.5 }, change: 0 },
 		]);
+	});
+
+	test("measurements leave the choice of default motion tracks to the rig", async () => {
+		await callTool("preview_animation", {
+			studio_session: SESSION, clip_id: "clip_1", samples: 12,
+			measure: [{ part: "Right Arm", along: "up" }],
+		});
+		const sent = plugin.received.at(-1)?.params as { track?: string[]; include_defaults?: boolean };
+		assert.deepEqual(sent.track, ["Right Arm"]);
+		assert.equal(sent.include_defaults, true);
+	});
+
+	test("a Studio pose window is independent of scene capture and schematic rendering", async () => {
+		const args = { studio_session: SESSION, clip_id: "clip_1", time: 0.5, studio_view: "front" };
+		const { content, json } = await callTool("preview_animation", args);
+		assert.equal(content.length, 1);
+		assert.equal(json.pose, undefined);
+		const sent = plugin.received.at(-1)?.params as { studio_view?: string; capture?: boolean; render?: boolean };
+		assert.equal(sent.studio_view, "front");
+		assert.equal(sent.capture, undefined);
+		assert.equal(sent.render, undefined);
+		assert.equal((await mcp.callTool({ name: "preview_animation", arguments: { ...args, studio_view: "scene" } })).isError, true);
 	});
 
 	test("a picture of the pose is drawn by the relay and returned as an image block", async () => {

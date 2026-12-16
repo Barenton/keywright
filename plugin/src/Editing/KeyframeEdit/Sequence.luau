@@ -81,14 +81,14 @@ end
 -- The pose for a joint in a keyframe, created along with any ancestors it needs. Poses
 -- are nested the way the rig's parts are; an ancestor made only to hold the nesting has
 -- no weight, so it does not move its joint.
-function Sequence.ensurePose(keyframe: Instance, joint: string): (Pose, boolean)
+function Sequence.ensurePose(keyframe: Instance, joint: string, joints: { [string]: any }?): (Pose, boolean)
 	local existing = Sequence.findPose(keyframe, joint)
 	if existing then
 		return existing, false
 	end
 	local parent: Instance = keyframe
 	local pose: Pose? = nil
-	for _, name in Rig.chain(joint) do
+	for _, name in Rig.chain(joint, joints) do
 		local child = parent:FindFirstChild(name)
 		if not child or not child:IsA("Pose") then
 			local created = Roblox.Instance.new("Pose")

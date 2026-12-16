@@ -69,7 +69,7 @@ Ops.smooth_motion = {
 
 	-- Replaces each chosen joint's keys in a range by one smooth curve through them,
 	-- written out as a pose at every step. See Smooth for what the curve is.
-	apply = function(where: string, sequence: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(where: string, sequence: Instance, operation: any, context: Context, changed: Changed)
 		local from, to = operation.time_from, operation.time_to
 		local rate = operation.rate or Sequence.DEFAULT_RATE
 		local existing = Sequence.keyframes(sequence)
@@ -195,7 +195,7 @@ Ops.smooth_motion = {
 					count(changed, "keyframes_created")
 				end
 				local values = plan.samples[index]
-				local pose = Sequence.ensurePose(keyframe :: Keyframe, plan.name)
+				local pose = Sequence.ensurePose(keyframe :: Keyframe, plan.name, context.joints)
 				pose.CFrame = Rig.decode(
 					{ values[1], values[2], values[3] },
 					nil,

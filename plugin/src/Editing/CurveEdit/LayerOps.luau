@@ -76,20 +76,20 @@ Ops.add_offset = {
 		needBlends(where, operation)
 	end,
 
-	apply = function(where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local span = spanOf(where, clip, operation)
 		for axis, letter in { "x", "y", "z" } do
 			if operation.rotation and operation.rotation[axis] ~= 0 then
 				local size = math.rad(operation.rotation[axis])
 				addToChannel(clip, operation.joint, `rotation.{letter}`, span, function(time)
 					return size * span.weight(time)
-				end, changed)
+				end, changed, context.joints)
 			end
 			if operation.position and operation.position[axis] ~= 0 then
 				local size = operation.position[axis]
 				addToChannel(clip, operation.joint, `position.{letter}`, span, function(time)
 					return size * span.weight(time)
-				end, changed)
+				end, changed, context.joints)
 			end
 		end
 		count(changed, "frames_offset", span.last - span.first + 1)
@@ -126,7 +126,7 @@ Ops.add_noise = {
 		needBlends(where, operation)
 	end,
 
-	apply = function(where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local span = spanOf(where, clip, operation)
 		local duration = Store.duration(clip)
 		-- Over a whole looping clip, the sway comes back round to where it began.
@@ -143,7 +143,7 @@ Ops.add_noise = {
 					local wave = sway(seed * 7919 + nameSeed(joint .. channel), frequency, period)
 					addToChannel(clip, joint, channel, span, function(time)
 						return size * wave(time) * span.weight(time)
-					end, changed)
+					end, changed, context.joints)
 				end
 			end
 		end

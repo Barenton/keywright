@@ -97,6 +97,8 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 				}
 				if (showExample && typeof payload.clip_id === "string" && typeof payload.revision === "string") {
 					curveExampleShown = true;
+					const r6 = payload.rig_type === "R6";
+					const arm = r6 ? "Right Arm" : "RightUpperArm";
 					const clip = { studio_session, clip_id: payload.clip_id };
 					payload.example = {
 						edit_animation: {
@@ -104,14 +106,14 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 							expected_revision: payload.revision,
 							operations: [
 								{ type: "set_properties", loop: false, priority: "Action" },
-								{ type: "set_key", joint: "RightUpperArm", time: 0, rotation: [0, 0, 0] },
-								{ type: "set_key", joint: "RightUpperArm", time: 0.4, rotation: [60, 0, 10] },
+								{ type: "set_key", joint: arm, time: 0, rotation: [0, 0, 0] },
+								{ type: "set_key", joint: arm, time: 0.4, rotation: r6 ? [0, 0, 60] : [60, 0, 10] },
 								{ type: "auto_tangents" },
 							],
 						},
 						previews: [
 							{ ...clip, times: [0, 0.2, 0.4], views: ["right"], render: true },
-							{ ...clip, samples: 13, track: ["RightHand"], views: ["right"], render: true },
+							{ ...clip, samples: 13, track: [r6 ? arm : "RightHand"], views: ["right"], render: true },
 						],
 					};
 				}

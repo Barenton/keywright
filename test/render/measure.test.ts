@@ -2,24 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { measureAll, measureResult, momentsOf, trackFor } from "../../src/render/measure.js";
 
-test("the parts measured are tracked as well as those named, keeping the default parts with samples", () => {
-	const measures = [{ part: "RightHand", relative_to: "Head", along: "forward" as const }];
-	assert.deepEqual(trackFor(measures, ["LeftFoot"], false), ["LeftFoot", "RightHand", "Head"]);
-	assert.deepEqual(trackFor(measures, undefined, false), ["RightHand", "Head"]);
-	const sampled = trackFor(measures, undefined, true);
-	assert.ok(sampled.includes("LowerTorso") && sampled.includes("LeftHand"), "the plugin's default parts stay");
-	assert.equal(sampled.filter((name) => name === "Head").length, 1, "no part twice");
-	// Over a whole clip the plugin follows at most eight parts: the measured ones come first.
-	const many = trackFor(
-		[
-			{ part: "UpperTorso", relative_to: "RightUpperArm", along: "up" },
-			{ part: "LeftLowerArm", relative_to: "LeftLowerLeg", along: "up" },
-		],
-		undefined,
-		true,
-	);
-	assert.equal(many.length, 8);
-	assert.deepEqual(many.slice(0, 4), ["UpperTorso", "RightUpperArm", "LeftLowerArm", "LeftLowerLeg"]);
+test("measurements add only the requested parts and leave the rig defaults to Studio", () => {
+	const measures = [{ part: "Right Arm", relative_to: "Head", along: "forward" as const }];
+	assert.deepEqual(trackFor(measures, ["Left Leg", "Head"]), ["Left Leg", "Head", "Right Arm"]);
+	assert.deepEqual(trackFor(measures, undefined), ["Right Arm", "Head"]);
 });
 
 test("forward is the rig's negative Z, measured from another part or from the root", () => {

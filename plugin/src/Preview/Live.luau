@@ -330,7 +330,7 @@ local function makeClone(live: State, model: Model): boolean
 		copy:PivotTo(CFrame.new())
 		copy.Parent = live.world
 		live.clone = copy
-		local hips = copy:FindFirstChild("LowerTorso")
+		local hips = copy:FindFirstChild("LowerTorso") or copy:FindFirstChild("Torso")
 		live.hips = if hips and hips:IsA("BasePart") then hips else nil
 		live.lift = copy:GetBoundingBox().Position.Y
 		local size = copy:GetExtentsSize()

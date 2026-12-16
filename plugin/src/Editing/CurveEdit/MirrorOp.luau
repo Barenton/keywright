@@ -42,7 +42,7 @@ Ops.mirror = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.R15_ORDER) then
+		if not hasGeometry(joints, Rig.baseOrder(joints)) then
 			refuse(where, "this rig's joints could not be measured, so it cannot be mirrored.")
 		end
 		local problem = asymmetry(joints)
@@ -65,7 +65,7 @@ Ops.mirror = {
 		end
 		-- Which joint each joint's new curves come from.
 		local plan: { { to: string, from: string } } = {}
-		for _, name in Rig.R15_ORDER do
+		for _, name in Rig.baseOrder(joints) do
 			if only and not only[name] then
 				continue
 			end
@@ -114,7 +114,7 @@ Ops.mirror = {
 		end
 		local total = 0
 		for _, entry in written do
-			Store.setKeys(Store.channel(clip, entry.joint, entry.channel, true) :: Instance, entry.keys)
+			Store.setKeys(Store.channel(clip, entry.joint, entry.channel, true, joints) :: Instance, entry.keys)
 			total += #entry.keys
 		end
 		count(changed, "keys_written", total)

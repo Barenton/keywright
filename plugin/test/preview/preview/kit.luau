@@ -328,6 +328,7 @@ local function buildRig(world: any, options: { playingTrack: boolean? }?)
 	}
 
 	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = roblox.Enum.HumanoidRigType.R15
 	humanoid.Parent = model
 	local animator = Instance.new("Animator")
 	animator.Parent = humanoid

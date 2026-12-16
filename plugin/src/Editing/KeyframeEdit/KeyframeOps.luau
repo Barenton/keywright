@@ -71,7 +71,7 @@ Ops.add_keyframe = {
 		end
 		table.sort(names)
 		for _, name in names do
-			local pose = Sequence.ensurePose(created, name)
+			local pose = Sequence.ensurePose(created, name, context.joints)
 			pose.CFrame = (poses :: { [string]: CFrame })[name]
 			pose.Weight = 1
 			local before = easing[name]

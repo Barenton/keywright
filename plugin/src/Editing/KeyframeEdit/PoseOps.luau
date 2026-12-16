@@ -33,10 +33,10 @@ Ops.set_pose = {
 		needEasing(where, operation, operation.easing_style, operation.easing_direction)
 	end,
 
-	apply = function(_where: string, sequence: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(_where: string, sequence: Instance, operation: any, context: Context, changed: Changed)
 		local keyframe = Sequence.findKeyframe(sequence, operation.time)
 			or newKeyframe(sequence, operation.time, changed)
-		local pose, created = Sequence.ensurePose(keyframe, operation.joint)
+		local pose, created = Sequence.ensurePose(keyframe, operation.joint, context.joints)
 		-- A pose that was only holding the nesting for its children starts to count now.
 		count(changed, if created or pose.Weight == 0 then "poses_created" else "poses_changed")
 		local target = Rig.decode(operation.position, operation.rotation, operation.quaternion)

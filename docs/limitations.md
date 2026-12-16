@@ -11,8 +11,8 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 
 ## Rigs
 
-- **R15 only.** A rig needs a Humanoid of rig type R15, must be under Workspace, must have the 15 standard R15 joints, and no two parts may share a name. R6 rigs and custom rigs are refused with `UNSUPPORTED_RIG`.
-- **The 15 standard joints only.** Extra joints a rig has, such as for accessories, tools or a tail, can't be animated and aren't drawn in pose pictures.
+- **R6 and R15.** Use a character under Workspace with a Humanoid and the standard joint hierarchy. Each driven part needs a unique name. On R6, key the torso and limbs directly. The body operations `pin`, `repin`, `nudge`, `aim`, `overlap`, `pose_beat`, `place_on_floor` and `clear_floor` require R15. Mirroring requires symmetric joint offsets on both rig types.
+- **Extra joints.** You can [mark a Motor6D](guide.md#your-rig) that connects a standard body part to one extra part. Use a unique name of up to 64 characters beginning with a letter or underscore. Letters, digits, underscores, spaces and hyphens are allowed. Standard part names, `Position` and `Rotation` are reserved. Keywright handles up to 32 driven parts in total. Body operations and mirroring cover the standard joints. Extra joint chains and arbitrary skeletons are unsupported.
 - **`Motor6D` and `AnimationConstraint` joints.** Both have been measured to behave the same. Joints driven through forces (`AnimationConstraint` with `IsKinematic` off) are reported with a warning by `inspect_rig`, since Studio then moves the parts by physics instead of following the clip: measured on 2026-11-28, a hand ended 2.3 studs and 104° away from where the clip put it.
 
 ## Clips
@@ -28,7 +28,7 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 
 ## Seeing the animation
 
-- **No Studio screenshots.** The agent sees pose pictures: the rig drawn from sampled joint positions and part sizes, with box, slim and rounded mannequin styles. The screenshot code exists but is switched off until its behaviour has been checked independently.
+- **Studio previews.** The Poses window shows the driven parts in isolation. Clothing, accessories, lighting and other details can differ from the scene. Keywright sends no Studio pixels to the app. Use `render: true` for a separate schematic, including when Studio cannot show the window. Scene screenshots remain disabled.
 - **The live view plays one clip at a time.** Choose a working copy from the tabs or follow the latest edit. It shows the clip on a copy of the rig, in the panel or beside the rig; to watch a saved clip on the rig itself, use the Animation Editor. It has been tried on rigs with `Motor6D` joints and with `AnimationConstraint` joints.
 - **Notes belong to a working copy.** Each copy keeps its last 20 pending notes until the next successful action on that copy. If two people or tools work on the same copy, the first one to act gets the notes. Closing Studio clears pending notes.
 - **The panel's icons are Roblox images.** If one can't be loaded, its button shows its name instead. The panel doesn't list connected AI apps or show validation results.

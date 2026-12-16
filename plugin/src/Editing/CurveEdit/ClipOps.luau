@@ -123,7 +123,7 @@ Ops.restore_source = {
 		if source then
 			-- A working copy converted from a keyframe clip is converted again.
 			local from = if source:IsA("KeyframeSequence")
-				then Convert.fromKeyframes(source, Operations.keyframes(source), Operations.findPose)
+				then Convert.fromKeyframes(source, Operations.keyframes(source), Operations.findPose, context.joints)
 				else source
 			for _, child in from:GetChildren() do
 				child:Clone().Parent = clip
@@ -244,7 +244,7 @@ Ops.restore_revision = {
 					and Store.channel(clip, entry.joint, "rotation.x", false) == nil
 					and Store.channel(clip, entry.joint, "rotation.y", false) == nil
 					and Store.channel(clip, entry.joint, "rotation.z", false) == nil
-				curve = Store.channel(clip, entry.joint, entry.channel, true)
+				curve = Store.channel(clip, entry.joint, entry.channel, true, context.joints)
 				local theirs = entry.before and (entry.before :: Instance).Parent
 				local ours = (curve :: Instance).Parent
 				if

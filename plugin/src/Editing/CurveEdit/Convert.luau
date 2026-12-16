@@ -23,13 +23,14 @@ local Convert = {}
 function Convert.fromKeyframes(
 	sequence: Instance,
 	keyframes: { Keyframe },
-	findPose: (Keyframe, string) -> Pose?
+	findPose: (Keyframe, string) -> Pose?,
+	joints: { [string]: any }?
 ): Instance
 	local clip = Roblox.Instance.new("CurveAnimation")
 	clip.Name = sequence.Name;
 	(clip :: any).Loop = (sequence :: any).Loop;
 	(clip :: any).Priority = (sequence :: any).Priority
-	for _, joint in Rig.R15_ORDER do
+	for _, joint in (if joints then Rig.order(joints) else Rig.R15_ORDER) do
 		local samples: { { time: number, values: { number } } } = {}
 		for _, keyframe in keyframes do
 			local pose = findPose(keyframe, joint)
@@ -65,9 +66,16 @@ function Convert.fromKeyframes(
 						right = 0,
 					})
 				end
-				local curve = Store.channel(clip, joint, channel, true) :: Instance
+				local curve = Store.channel(clip, joint, channel, true, joints) :: Instance
 				Store.setKeys(curve, keys)
 				smoothChannel(curve, 0, math.huge, {}, (sequence :: any).Loop == true)
+				-- Studio holds a joint at rest until its first weighted pose.
+				-- A curve alone extends its first value back to the start.
+				if samples[1].time > Store.TIME_TOLERANCE and math.abs(samples[1].values[index]) > 1e-6 then
+					local held = Store.keys(curve)
+					table.insert(held, 1, { time = 0, value = 0, interpolation = "Constant" })
+					Store.setKeys(curve, held)
+				end
 			end
 		end
 	end

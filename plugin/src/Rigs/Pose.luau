@@ -32,13 +32,13 @@ end
 -- `transforms` must hold the transform of every joint; `identity` is the identity CFrame.
 function Pose.place(scan: Rig.Scan, transforms: { [string]: CFrame }, identity: CFrame): { [string]: CFrame }
 	local placed: { [string]: CFrame } = { [Rig.ROOT] = identity }
-	for _, name in Rig.R15_ORDER do
+	for _, name in Rig.order(scan.joints) do
 		local joint = scan.joints[name]
 		if not joint then
 			continue
 		end
-		local parent = placed[Rig.R15_PARENTS[name]]
-		local transform = transforms[name]
+		local parent = placed[Rig.parent(name, scan.joints) :: string]
+		local transform = transforms[name] or (if joint.additional then identity else nil)
 		if not parent or not transform then
 			Errors.throw("PREVIEW_UNAVAILABLE", `The pose of "{name}" could not be worked out.`)
 		end
@@ -77,8 +77,9 @@ function Pose.turns(scan: Rig.Scan, identity: CFrame): { [string]: { string } }
 	local placed = Pose.place(scan, resting, identity)
 	placed[Rig.ROOT] = identity
 	local turns: { [string]: { string } } = {}
+	local order = Rig.order(scan.joints)
 	for name, joint in scan.joints do
-		local parent = placed[Rig.R15_PARENTS[name]]
+		local parent = placed[Rig.parent(name, scan.joints) :: string]
 		local part = placed[name]
 		if not parent or not part then
 			continue
@@ -89,9 +90,9 @@ function Pose.turns(scan: Rig.Scan, identity: CFrame): { [string]: { string } }
 		-- torso that is the waist, with the whole upper body on it, whichever side of the
 		-- joint the lower torso's own middle happens to be. Otherwise it is the part's middle.
 		local far = part.Position
-		for _, other in Rig.R15_ORDER do
+		for _, other in order do
 			local child = scan.joints[other]
-			if child and Rig.R15_PARENTS[other] == name then
+			if child and Rig.parent(other, scan.joints) == name then
 				far = (part * (Rig.rest(child))).Position
 				break
 			end
@@ -308,7 +309,7 @@ end
 function Pose.parts(scan: Rig.Scan, transforms: { [string]: CFrame }, identity: CFrame): { Part }
 	local placed = Pose.place(scan, transforms, identity)
 	local parts: { Part } = {}
-	for _, name in Rig.R15_ORDER do
+	for _, name in Rig.order(scan.joints) do
 		local joint = scan.joints[name]
 		local cframe = placed[name]
 		if not joint or not cframe then

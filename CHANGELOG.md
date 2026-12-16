@@ -4,6 +4,11 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Compare up to four moments in **Keywright Poses** with `studio_view`. The window shows the rig’s parts in Studio and can put a second clip underneath.
+- Set `compact` on a transition scan to group affected frames and get the times to replay the deepest dip.
+- Animate R6 characters and key extra parts attached to standard body parts with a marked `Motor6D`.
+- Converting a keyframe clip to curves keeps a joint at rest until its first pose.
+
 - Use `set_keys` to key several frames of one joint in a single edit operation. Give whole frame numbers at 30 fps, with rotation, position or both at each frame.
 
 ## [0.18.0] - 2026-12-15

@@ -39,6 +39,30 @@ assert(report.minimum_clearance[1] == -0.1 and report.minimum_clearance[7] == -0
 assert(report.worst.frame == 6 and report.worst.offset_frame == 2)
 assert(report.worst.depth == 0.24 and report.worst.foot == "RightFoot")
 
+local summary = Scan.run(
+	{ fade = 0.1, match_phase = true, frame_from = 3, compact = true },
+	timing(3, true),
+	timing(1.5, true),
+	-2.35,
+	function(at, from, offsets)
+		local heights = level(at, from, offsets)
+		local start = math.round(at * 30)
+		if start == 3 or start == 4 or start == 62 then
+			heights[3] = { LeftFoot = -2.55, RightFoot = -2.35 }
+		end
+		return heights
+	end
+)
+assert(summary.minimum_clearance == nil and summary.below_floor_frames == nil)
+assert(summary.next_frame == 63 and summary.starts_below_floor == 3)
+assert(#summary.below_floor_ranges == 2 and table.concat(summary.below_floor_ranges[1], ",") == "3,4")
+assert(table.concat(summary.below_floor_ranges[2], ",") == "62,62")
+assert(summary.worst.at == 3 / 30 and math.abs(summary.worst.from - 0.05) < 1e-8)
+assert(#summary.worst.times == 3 and summary.worst.times[2] == 2 / 30)
+local clean = Scan.run({ fade = 0, compact = true }, timing(1), timing(1), -2.35, level)
+assert(#clean.below_floor_ranges == 0 and clean.worst == nil)
+local edge = Scan.run({ fade = 0, compact = true }, timing(1), timing(1), -2, level)
+assert(#edge.worst.times == 2 and edge.worst.times[1] == 0 and edge.worst.times[2] == 1 / 30)
 local matched = Scan.run(
 	{ fade = 0.1, match_phase = true, frame_from = 15, frame_to = 15 },
 	timing(1, true),
@@ -74,6 +98,7 @@ for _, invalid in
 	{
 		{},
 		{ fade = -1 },
+		{ fade = 0, compact = "yes" },
 		{ fade = 0 / 0 },
 		{ fade = 3 },
 		{ fade = 1 },

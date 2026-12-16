@@ -51,15 +51,17 @@ Ops.set_key = {
 		checkKey(where, operation)
 	end,
 
-	apply = function(_where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(_where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local mode = operation.interpolation
 		for axis, letter in { "x", "y", "z" } do
 			if operation.rotation then
-				local curve = Store.channel(clip, operation.joint, `rotation.{letter}`, true) :: Instance
+				local curve =
+					Store.channel(clip, operation.joint, `rotation.{letter}`, true, context.joints) :: Instance
 				putKey(curve, operation.time, math.rad(operation.rotation[axis]), mode, changed)
 			end
 			if operation.position then
-				local curve = Store.channel(clip, operation.joint, `position.{letter}`, true) :: Instance
+				local curve =
+					Store.channel(clip, operation.joint, `position.{letter}`, true, context.joints) :: Instance
 				putKey(curve, operation.time, operation.position[axis], mode, changed)
 			end
 		end
@@ -96,7 +98,7 @@ Ops.set_keys = {
 		end
 	end,
 
-	apply = function(_where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+	apply = function(_where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		for _, kind in { "rotation", "position" } do
 			for axis, letter in { "x", "y", "z" } do
 				local updates: { Write.Update } = {}
@@ -111,7 +113,8 @@ Ops.set_keys = {
 					end
 				end
 				if #updates > 0 then
-					local curve = Store.channel(clip, operation.joint, `{kind}.{letter}`, true) :: Instance
+					local curve =
+						Store.channel(clip, operation.joint, `{kind}.{letter}`, true, context.joints) :: Instance
 					Write.putKeys(curve, updates, changed)
 				end
 			end
@@ -331,7 +334,7 @@ Ops.copy_pose = {
 		local joints = context.joints
 		local mirrored = operation.mirror == true
 		if mirrored then
-			if not hasGeometry(joints, Rig.R15_ORDER) then
+			if not hasGeometry(joints, Rig.baseOrder(joints)) then
 				refuse(where, "this rig's joints could not be measured, so a pose cannot be mirrored on it.")
 			end
 			local problem = asymmetry(joints)
@@ -346,7 +349,7 @@ Ops.copy_pose = {
 		for _, kind in operation.channels or { "rotation", "position" } do
 			kinds[kind] = true
 		end
-		local names: { string } = operation.joints or Rig.R15_ORDER
+		local names: { string } = operation.joints or (if mirrored then Rig.baseOrder(joints) else Rig.order(joints))
 		-- The pose comes from this clip, or from another of the same rig: the guard of a
 		-- ready pose carried into an attack, say. The other clip is only read.
 		local origin = clip
@@ -393,7 +396,7 @@ Ops.copy_pose = {
 		end
 		for _, entry in plan do
 			putKey(
-				Store.channel(clip, entry.joint, entry.channel, true) :: Instance,
+				Store.channel(clip, entry.joint, entry.channel, true, joints) :: Instance,
 				operation.to,
 				entry.value,
 				nil,

@@ -641,6 +641,7 @@ Choose time for one pose, times for 2 to 8 poses, or samples for 9 to 48 evenly 
 | `sample_from` | number, 0 to 300 |  | With samples: where to start following, in seconds. Default 0. Over a short stretch the samples come close together: 48 over 1.6 seconds is one every frame, which finds a one-frame jump where a pin or place_on_floor begins or ends. |
 | `sample_to` | number, 0 to 300 |  | With samples: where to stop following, in seconds. Default the clip's end. |
 | `render` | true or false |  | Include a schematic picture of the pose, drawn from the sampled joint positions. |
+| `studio_view` | one of `front`, `back`, `left`, `right`, `top`, `three_quarter` |  | Open Keywright Poses in Studio with the rig's driven parts at time or up to four times. With compare_with, the second clip appears below at the same scale. The window stays in Studio. Use render for a separate schematic image in the result. Omit samples. |
 | `views` | list of any of `front`, `back`, `left`, `right`, `top`, `three_quarter` (1 to 4 items) |  | Directions to draw the pose from, side by side. Default ["three_quarter"]. "left" and "right" are the rig's own sides. |
 | `render_size` | whole number, 128 to 768 |  | Height of each square view, from 128 to 768 pixels. Default 384. |
 | `style` | one of `boxes`, `slim`, `mannequin` |  | How the picture draws the rig. "boxes" (default) draws every part as a box of its size: best for contact with the floor and for parts passing through each other. "slim" draws the arms and legs thin along their length, keeping the hands, feet, torso and head as boxes: best for reading limb angles, elbow and knee bends, and arm swings, which bulky boxes hide. "mannequin" fits a rounded R15 figure to the same pose for reviewing silhouettes and weight shifts. |
@@ -676,6 +677,7 @@ Check where either foot sinks below the rest floor when another clip interrupts 
 | `fade` | number, 0 to 2 | yes | Fade duration in seconds. A three-frame fade takes 0.1 seconds. |
 | `from` | number, 0 to 300 |  | Fixed start time in the incoming clip, in seconds. Default 0. |
 | `match_phase` | true or false |  | For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase. |
+| `compact` | true or false |  | Replace per-frame lists with below_floor_ranges, inclusive [first, last] frame pairs. For preview_animation use worst.at and worst.from in interrupt and pass worst.times as times. |
 | `frame_from` | whole number, at least 0 |  | First source frame to check, counting from 0. |
 | `frame_to` | whole number, at least 0 |  | Last source frame to check, inclusive. Defaults to the last frame before the end pose. |
 | `floor_studs` | number, over 0 |  | Allowed depth below the floor, in studs. Default 0.1. |

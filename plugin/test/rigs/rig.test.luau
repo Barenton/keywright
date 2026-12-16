@@ -45,7 +45,7 @@ local function case(name: string, run: () -> ())
 end
 
 -- A place with a Workspace, and in it a block rig with all fifteen joints.
-local function build(): (any, { [string]: any })
+local function build(r6: boolean?): (any, { [string]: any })
 	local place = Instance.new("Folder")
 	place.Name = "Workspace"
 	Roblox.Workspace = place
@@ -53,7 +53,9 @@ local function build(): (any, { [string]: any })
 	model.Name = "Dummy"
 	model.Parent = place
 	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.RigType = if r6 then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15
+	local order = if r6 then Rig.R6_ORDER else Rig.R15_ORDER
+	local parents = if r6 then Rig.R6_PARENTS else Rig.R15_PARENTS
 	humanoid.Parent = model
 	local parts: { [string]: any } = {}
 	local function part(name: string)
@@ -64,13 +66,13 @@ local function build(): (any, { [string]: any })
 		parts[name] = created
 	end
 	part(Rig.ROOT)
-	for _, name in Rig.R15_ORDER do
+	for _, name in order do
 		part(name)
 	end
-	for _, name in Rig.R15_ORDER do
+	for _, name in order do
 		local motor = Instance.new("Motor6D")
 		motor.Name = name .. "Joint"
-		motor.Part0 = parts[Rig.R15_PARENTS[name]]
+		motor.Part0 = parts[parents[name]]
 		motor.Part1 = parts[name]
 		motor.C0 = CFrame.new(0, 0.5, 0)
 		motor.C1 = CFrame.new(0, -0.25, 0)
@@ -82,6 +84,46 @@ end
 local function reasons(description: any): string
 	return table.concat(description.reasons, " | ")
 end
+
+case("an R6 rig uses the torso as the parent of the head and limbs", function()
+	local model = build(true)
+	local description, scan = Rig.describe(model, true)
+	check("six driven parts", description.supported and description.rig_type == "R6" and description.joint_count == 6)
+	local followed = Rig.followed(scan.joints, { "Right Arm", "Head" }, 8)
+	check("all six tracks once", #followed == 6 and followed[1] == "Right Arm" and table.find(followed, "Left Leg"))
+	check("neck", table.concat(Rig.chain("Head", scan.joints), "/") == "HumanoidRootPart/Torso/Head")
+	check("shoulder", table.concat(Rig.chain("Left Arm", scan.joints), "/") == "HumanoidRootPart/Torso/Left Arm")
+end)
+
+case("an extra joint must opt in and have an unambiguous driver and name", function()
+	local model, parts = build()
+	local tail = Instance.new("Part")
+	tail.Name = "Tail"
+	tail.Parent = model
+	local joint = Instance.new("Motor6D")
+	joint.Part0, joint.Part1, joint.Parent = parts.LowerTorso, tail, tail
+	check("unmarked", Rig.describe(model).joint_count == 15)
+	joint:SetAttribute("KeywrightJoint", true)
+	local description, scan = Rig.describe(model, true)
+	local followed = Rig.followed(scan.joints, { "Tail", "LeftLowerArm", "RightLowerArm", "Head" }, 8)
+	check("tracks within limit", #followed == 8 and followed[1] == "Tail" and table.find(followed, "LowerTorso"))
+	check("marked", description.supported and description.joint_names[16] == "Tail")
+	check("path", table.concat(Rig.chain("Tail", scan.joints), "/") == "HumanoidRootPart/LowerTorso/Tail")
+	local duplicate = Instance.new("Part")
+	duplicate.Name, duplicate.Parent = "Tail", model
+	check("two parts", not Rig.describe(model).supported)
+	duplicate.Parent = nil
+	local driver = joint:Clone()
+	driver:SetAttribute("KeywrightJoint", nil)
+	driver.Parent = tail
+	check("two drivers", not Rig.describe(model).supported)
+	driver.Parent = nil
+	joint.Part0 = tail
+	check("cycle", not Rig.describe(model).supported)
+	joint.Part0 = parts.LowerTorso
+	tail.Name = "Rotation"
+	check("reserved curve name", not Rig.describe(model).supported)
+end)
 
 case("a standard rig is supported and summarised", function()
 	local model = build()
@@ -161,18 +203,8 @@ case("what makes a rig unsupported is said, each reason by itself", function()
 
 	model = build()
 	model:FindFirstChildOfClass("Humanoid").RigType = Enum.HumanoidRigType.R6
-	check("another rig type", string.find(reasons(Rig.describe(model)), "only R15 is supported", 1, true) ~= nil)
-
-	-- An R6 rig has none of the R15 joints: its type is the one reason given.
-	model, parts = build()
-	model:FindFirstChildOfClass("Humanoid").RigType = Enum.HumanoidRigType.R6
-	parts.LeftHand:FindFirstChildOfClass("Motor6D").Parent = nil
-	local typeOnly = Rig.describe(model)
-	check(
-		"another rig type is not also told its missing joints",
-		#typeOnly.reasons == 1 and not typeOnly.supported,
-		reasons(typeOnly)
-	)
+	local mismatch = Rig.describe(model)
+	check("wrong torso for an R6 rig", not mismatch.supported and string.find(reasons(mismatch), '"Torso"', 1, true))
 
 	model = build()
 	model:FindFirstChildOfClass("Humanoid").Parent = nil

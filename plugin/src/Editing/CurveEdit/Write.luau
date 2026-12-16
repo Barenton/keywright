@@ -138,7 +138,8 @@ local function writeFrames(
 	channel: string,
 	original: { Key },
 	frames: FrameValues,
-	changed: Changed
+	changed: Changed,
+	joints: { [string]: any }?
 )
 	local rate = Store.FRAME_RATE
 	local tolerance = Store.TIME_TOLERANCE
@@ -206,7 +207,7 @@ local function writeFrames(
 		Errors.throw("LIMIT_EXCEEDED", `A curve holds at most {Store.MAX_KEYS} keys.`)
 	end
 	sortKeys(kept)
-	local curve = Store.channel(clip, joint, channel, true) :: Instance
+	local curve = Store.channel(clip, joint, channel, true, joints) :: Instance
 	Store.setKeys(curve, kept)
 	-- Only the new keys' tangents are worked out; the cuts keep the original's slopes.
 	smoothChannel(curve, startTime, endTime, {}, false)
@@ -434,7 +435,8 @@ local function addToChannel(
 	channel: string,
 	span: Span,
 	amount: (time: number) -> number,
-	changed: Changed
+	changed: Changed,
+	joints: { [string]: any }?
 )
 	local curve = Store.channel(clip, joint, channel, false)
 	local original = if curve then Store.keys(curve) else {}
@@ -451,7 +453,7 @@ local function addToChannel(
 		last = span.last,
 		values = values,
 		duration = Store.duration(clip),
-	}, scratch)
+	}, scratch, joints)
 	local written = Store.channel(clip, joint, channel, false) :: Instance
 	local tolerance = if string.sub(channel, 1, 8) == "rotation"
 		then math.rad(Store.REDUCE_DEGREES)

@@ -12,6 +12,7 @@ local Digest = require("../Inspection/Digest")
 local Errors = require("../Core/Errors")
 local Operations = require("../Editing/Operations")
 local Reading = require("../Inspection/Reading")
+local Rig = require("../Rigs/Rig")
 local WorkingStore = require("./WorkingStore")
 
 local Clips = {}
@@ -300,7 +301,8 @@ function Clips.open(rigId: string, name: string, source: Instance?, model: Model
 				'Open it with format "curves".'
 			)
 		end
-		instance = Curves.fromKeyframes(source, Operations.keyframes(source), Operations.findPose)
+		instance =
+			Curves.fromKeyframes(source, Operations.keyframes(source), Operations.findPose, Rig.scan(model).joints)
 	elseif source then
 		instance = source:Clone()
 	elseif wantCurves then

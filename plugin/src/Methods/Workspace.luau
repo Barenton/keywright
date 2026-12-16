@@ -33,6 +33,7 @@ function Workspace.install(methods: { [string]: (params: any) -> any }, kit: Sha
 				table.insert(rigs, {
 					rig_id = register(registry, child),
 					name = child.Name,
+					rig_type = description.rig_type,
 					supported = description.supported,
 					joint_classes = description.joint_classes,
 					-- Clips saved for this rig, as the Animation Editor lists them.
