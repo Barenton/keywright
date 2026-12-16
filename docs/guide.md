@@ -136,6 +136,14 @@ Look at `handoff.hip_displacement_xz` for horizontal travel and `max_hip_step` f
 
 Studio can keep blending past the last key even with a zero fade. `measured_until` gives the offset in seconds from the cut to the first sample at or after the requested fade with at most 0.001 outgoing weight. If `released` is false, the track still had weight at the last sample and the displacement covers only the observed interval. The scan checks foot clearance and hip steps for one more frame when available.
 
+#### Idle and jump
+
+For a one-shot jump on the spot, check both directions with `movement_speed: 0`. Scan from the idle into the start of the jump, following `next_frame` through the whole idle loop. You can try `fade_search_frames` on the way into the jump. Then swap the clips and set `handoff: true` to check the jump’s return to idle. Leave out both searches on the return. Phase matching and entry searches need two loops.
+
+If the game can interrupt the landing, scan the jump into idle again without `handoff`. Set `frame_from` to the frame before touchdown and `frame_to` to the last frame the game can interrupt. Check `slide.starts_with_contact` before judging the slide count. A cut in midair can have zero slides because neither foot stayed down long enough to measure. Preview the landing to check that the hips keep dropping as the knees bend.
+
+If the feet slide even though each clip holds them still, compare the idle stance with the jump’s first and last poses. On a copy, try matching the foot positions. Check the toe angles and the gap between the heels, especially if the same idle also leads into a walk or run.
+
 ### Interruptions
 
 Two clips can pass their own checks and still put a foot through the floor as they blend. Use [`scan_transition`](tools.md#scan_transition) with the outgoing working copy as `clip_id`, the incoming clip as `into` and the fade in seconds. A three-frame fade at 30 fps takes 0.1 seconds. The scan tries each starting frame before the end pose and samples both feet through the fade and one frame beyond it. For longer clips, continue with `frame_from` set to `next_frame` until that field disappears.
@@ -169,6 +177,27 @@ Compare `slide.starts_with_slide` with `slide.starts_with_contact`. A foot needs
 
 For a steady forward loop, `slide.outgoing` or `slide.incoming` can give the speed in studs per second at 1× and a `recommended_speed` for the movement you specified. Each estimate uses the clip on its own. Try the suggested multipliers in another scan. Even when each stride matches the ground, the two poses can put the supporting foot in different places.
 
+#### Stopping on a planted foot
+
+When a run blends straight into idle, the front foot can slip as the back foot comes down. Try a one-shot stop that holds the front foot in place and brings the back foot into the idle stance. This example slows the outgoing run to half speed at the cut and brings the character to rest over six frames.
+
+```json
+{
+  "clip_id": "clip_1",
+  "into": "saved:Stop left",
+  "fade": 0.2,
+  "outgoing_speed": 0.5,
+  "movement_speed": 8.7,
+  "movement_speed_to": 0,
+  "support_foot": "LeftFoot",
+  "fade_search_frames": 1
+}
+```
+
+With `support_foot` set to `LeftFoot` or `RightFoot`, `slide.starts_with_support` counts starts where that foot stays near the floor from the cut through the last sample, including the frame after the fade. This takes at least three samples. Check `slide.support_frames` or `slide.support_ranges` in compact mode. A foot can stay down and still slide. Exclude starts flagged for sliding or dipping on either foot. Timing recommendations apply all three checks.
+
+Repeat with the other foot and its stop clip. If the game waits for the next passing start, measure how long that wait can be. Check the end of each stop with `handoff: true` into idle at `movement_speed: 0`.
+
 ### Finding an entry frame and fade length
 
 If the game can choose where to start the incoming loop, try `entry_search_frames: 2` on a scan with two loops, a positive fade and `movement_speed`. The search matches the stride phase first. Leave out `from` and `handoff`.
@@ -187,7 +216,9 @@ If the game can choose where to start the incoming loop, try `entry_search_frame
 
 The floor and slide reports still describe the requested timing. If a foot stays near the floor for at least three samples and neither foot exceeds the floor or slide limit, the scan keeps that timing. Otherwise it tries nearby whole incoming frames within the requested distance (1–7 frames at 30 fps), wrapping across the loop boundary.
 
-The example also tries four- and six-frame fades around the requested five frames. Set `fade_search_frames` to a distance of 1–5 frames. Alternative fades last 1–60 whole frames. With `movement_speed_to`, the change in ground speed lasts as long as each fade. To keep a fixed incoming time, use `fade_search_frames` with `from` and omit `entry_search_frames`. Both searches need two loops, a positive fade and `movement_speed`.
+The example also tries four- and six-frame fades around the requested five frames. Set `fade_search_frames` to a distance of 1–5 frames. Alternative fades last 1–60 whole frames. With `movement_speed_to`, the change in ground speed lasts as long as each fade. Both searches need a looping source, a positive fade and `movement_speed`.
+
+To keep a fixed incoming time, use `fade_search_frames` with `from` and omit `entry_search_frames` and `match_phase`. The incoming clip can then be a one-shot. Leave room at its playback speed for the requested fade and one more frame. The scan skips longer alternatives that would run past the end.
 
 The scan adds the change in fade length to the time it takes the incoming clip to cover the shift in entry position at its playback speed. It tries the smallest total change first. Ties favour a smaller entry shift, then a longer fade, then the lower incoming frame number.
 

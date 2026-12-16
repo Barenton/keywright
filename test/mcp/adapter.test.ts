@@ -177,6 +177,8 @@ describe("MCP adapter over stdio", () => {
 		const speeds = { outgoing_speed: 1.25, incoming_speed: 0.6 };
 		const moving = { ...params, ...speeds, movement_speed: 3.33, movement_speed_to: 8.7, slide_studs: 0.05 };
 		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...moving })).json.params, moving);
+		const stop = { ...moving, into: "saved:Stop", support_foot: "LeftFoot", movement_speed_to: 0, fade_search_frames: 2 };
+		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...stop })).json.params, stop);
 		const search = { ...moving, entry_search_frames: 2 };
 		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...search })).json.params, search);
 		for (const timing of [{ ...search, fade_search_frames: 5 }, { ...moving, match_phase: false, from: 0.3, fade_search_frames: 1 }]) {
@@ -197,7 +199,7 @@ describe("MCP adapter over stdio", () => {
 			assert.equal((await mcp.callTool({ name: "preview_animation", arguments: { ...replay, interrupt: { ...interrupt, ...bad } } })).isError, true);
 			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { ...args, ...bad } })).isError, true);
 		}
-		for (const bad of [{ movement_speed: -1 }, { movement_speed_to: -1 }, { slide_studs: 0 }]) {
+		for (const bad of [{ support_foot: "LeftHand" }, { movement_speed: -1 }, { movement_speed_to: -1 }, { slide_studs: 0 }]) {
 			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { ...args, ...bad } })).isError, true);
 		}
 		for (const bad of [{ handoff: 1 }, { compact: 1 }, { fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {

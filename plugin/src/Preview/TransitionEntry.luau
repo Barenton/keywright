@@ -11,6 +11,7 @@ export type Measurement = {
 	foot: string,
 	offset_frame: number,
 	plant: Slide.Plant?,
+	supported: boolean?,
 }
 
 export type Window = {
@@ -75,7 +76,10 @@ function Entry.frames(from: number, duration: number, radius: number): { number 
 end
 
 function Entry.passes(result: Measurement, limits: { [string]: number }): boolean
-	return result.minimum >= -limits.floor_studs and result.plant ~= nil and result.plant.studs <= limits.slide_studs
+	return result.minimum >= -limits.floor_studs
+		and result.supported ~= false
+		and result.plant ~= nil
+		and result.plant.studs <= limits.slide_studs
 end
 
 type Choice = {
@@ -145,6 +149,7 @@ function Entry.find(
 				matched_from = from,
 				matched_minimum_clearance = matched.minimum,
 				matched_drift_studs = if matched.plant then matched.plant.studs else nil,
+				matched_support = matched.supported,
 				entry_frame = choice.frame,
 				from = choice.from,
 				fade = choice.window.fade,

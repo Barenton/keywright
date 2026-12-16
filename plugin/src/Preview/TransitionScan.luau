@@ -149,9 +149,9 @@ local function handoff(
 	local last = released or #moments
 	local stop = math.min(#moments, last + 1)
 	if slide then
-		local plant = Slide.measure(slide, moments, offsets, stop, at, from, fade)
+		local plant, supported = Slide.measure(slide, moments, offsets, stop, at, from, fade)
 		if plant then
-			Slide.record(slide, plant)
+			Slide.record(slide, plant, supported)
 		end
 	end
 	local function hips(moment: Heights): { number }
@@ -245,16 +245,10 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		if type(fadeRadius) ~= "number" or fadeRadius % 1 ~= 0 or fadeRadius < 1 or fadeRadius > 5 then
 			Errors.throw("INVALID_ARGUMENT", "fade_search_frames must be a whole number from 1 to 5.")
 		end
-		if
-			params.handoff
-			or not source.loops
-			or not incoming.loops
-			or source.duration <= 0
-			or incoming.duration <= 0
-		then
+		if params.handoff or not source.loops or source.duration <= 0 or incoming.duration <= 0 then
 			Errors.throw(
 				"INVALID_ARGUMENT",
-				"Fade search needs two looping clips with positive durations. Omit handoff."
+				"Fade search needs a looping source and two positive durations. Omit handoff."
 			)
 		end
 	end
@@ -304,6 +298,17 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		)
 	end
 	local windows = Entry.windows(fade, fadeRadius)
+	-- A one-shot stop has a fixed entry. The requested fade has already
+	-- passed checkCut. Keep only alternatives with room for the last sample.
+	if fadeRadius and not incoming.loops then
+		local left = incoming.duration - fixed
+		for i = #windows, 2, -1 do
+			local offsets = windows[i].offsets
+			if offsets[#offsets] * (params.incoming_speed or 1) > left + Store.TIME_TOLERANCE then
+				table.remove(windows, i)
+			end
+		end
+	end
 	local baseline = windows[1]
 	local blendsLeft, momentsLeft = MAX_BLENDS, MAX_MOMENTS
 	local function measure(at: number, from: number, window: Entry.Window): Entry.Measurement
@@ -322,15 +327,20 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 				minimum, lowest, offset = clearance, foot, i - 1
 			end
 		end
+		local plant, supported = nil, nil
+		if slide then
+			plant, supported = Slide.measure(slide, moments, offsets, #moments, at, from, window.fade)
+		end
 		return {
 			minimum = minimum,
 			foot = lowest,
 			offset_frame = offset,
-			plant = if slide then Slide.measure(slide, moments, offsets, #moments, at, from, window.fade) else nil,
+			plant = plant,
+			supported = supported,
 		}
 	end
 	local below, minima = {}, {}
-	local contacts, slipped = {}, {}
+	local contacts, slipped, supports = {}, {}, {}
 	local worst = nil
 	local unresolved, recommendations = {}, {}
 	for start = first, finish do
@@ -359,8 +369,11 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		end
 		local result = measure(at, from, baseline)
 		if slide and result.plant then
-			Slide.record(slide, result.plant)
+			Slide.record(slide, result.plant, result.supported)
 			table.insert(contacts, start)
+			if result.supported then
+				table.insert(supports, start)
+			end
 			if result.plant.studs > limits.slide_studs then
 				table.insert(slipped, start)
 			end
@@ -391,9 +404,11 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	if slide then
 		if compact then
 			slide.result.contact_ranges = ranges(contacts)
+			slide.result.support_ranges = if params.support_foot then ranges(supports) else nil
 			slide.result.ranges = ranges(slipped)
 		else
 			slide.result.contact_frames = contacts
+			slide.result.support_frames = if params.support_foot then supports else nil
 			slide.result.frames = slipped
 		end
 	end

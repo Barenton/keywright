@@ -4,6 +4,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Check whether a chosen foot stays down through a blend with `support_foot` in `scan_transition`. You can also try different fade lengths from a loop into a one-shot, such as a running stop.
 - Use `entry_search_frames` and `fade_search_frames` in `scan_transition` to find small changes to the incoming stride or fade length that keep a foot planted and both feet within the floor limit.
 - Set the playback speed of each clip when you preview or scan a transition. Give `scan_transition` the character’s speed to check for sliding feet as it walks, accelerates or slows down.
 - Give `nudge` an `offset_to` to change the offset evenly over a step. You can shorten a stride while keeping the roll from heel to toe.

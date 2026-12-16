@@ -175,6 +175,6 @@ for _, changes in invalid do
 	assert(not ok and err.code == "INVALID_ARGUMENT")
 end
 assert(not pcall(Scan.run, { fade = 0.1, fade_search_frames = 1 }, loop, loop, 0, failed))
-assert(not pcall(Scan.run, opts, loop, { duration = 1, loops = false }, 0, failed))
+assert(not pcall(Scan.run, opts, { duration = 1, loops = false }, loop, 0, failed))
 assert(blends == 0)
 print("Transition fade search checks passed")

@@ -22,8 +22,12 @@ export type Check = {
 }
 
 function Slide.new(params: any, floor: number, limits: { [string]: number }): Check?
+	local support = params.support_foot
+	if support ~= nil and support ~= "LeftFoot" and support ~= "RightFoot" then
+		Errors.throw("INVALID_ARGUMENT", "support_foot must be LeftFoot or RightFoot.")
+	end
 	if params.movement_speed == nil then
-		if params.slide_studs ~= nil or params.movement_speed_to ~= nil then
+		if params.slide_studs ~= nil or params.movement_speed_to ~= nil or support ~= nil then
 			Errors.throw("INVALID_ARGUMENT", "Set movement_speed to check sliding. Use 0 for a stationary character.")
 		end
 		return nil
@@ -41,6 +45,8 @@ function Slide.new(params: any, floor: number, limits: { [string]: number }): Ch
 			movement_speed = params.movement_speed,
 			movement_speed_to = params.movement_speed_to,
 			slide_studs = limits.slide_studs,
+			support_foot = support,
+			starts_with_support = if support then 0 else nil,
 			starts_with_contact = 0,
 			starts_with_slide = 0,
 		},
@@ -78,12 +84,14 @@ function Slide.measure(
 	at: number,
 	from: number,
 	fade: number
-): Plant?
+): (Plant?, boolean?)
 	local distances = {}
 	for i = 1, stop do
 		distances[i] = travel(check, fade, offsets[i])
 	end
 	local worst: Plant? = nil
+	local support = check.result.support_foot
+	local supported: boolean? = if support then false else nil
 	for _, foot in { "LeftFoot", "RightFoot" } do
 		local list = {}
 		local first = 1
@@ -98,6 +106,10 @@ function Slide.measure(
 			end
 			-- A single brush against the floor cannot establish a plant.
 			if i - first >= 3 then
+				-- A late touchdown can establish a plant without carrying the stop.
+				if foot == support and first == 1 and i == stop + 1 then
+					supported = true
+				end
 				local distance, peak = Sole.drift(list, first, i - 1, 0, 1, distances)
 				local studs = rounded(distance)
 				if not worst or studs > worst.studs then
@@ -120,12 +132,15 @@ function Slide.measure(
 			first = i + 1
 		end
 	end
-	return worst
+	return worst, supported
 end
 
-function Slide.record(check: Check, plant: Plant)
+function Slide.record(check: Check, plant: Plant, supported: boolean?)
 	local report = check.result
 	report.starts_with_contact += 1
+	if supported then
+		report.starts_with_support += 1
+	end
 	if plant.studs > 0 and (not report.worst or plant.studs > report.worst.studs) then
 		report.worst = plant
 	end
