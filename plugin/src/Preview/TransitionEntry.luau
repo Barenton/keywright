@@ -21,12 +21,14 @@ export type Window = {
 
 -- Keep the requested fade exactly, including a cut between frames. Each
 -- alternative runs through its own fade and one more sample at 30 fps.
-function Entry.windows(fade: number, radius: number?): { Window }
+function Entry.windows(fade: number, radius: number?, samplesPerFrame: number?): { Window }
 	local windows: { Window } = {}
+	local steps = samplesPerFrame or 1
 	local function add(seconds: number)
 		local offsets = {}
-		for frame = 0, math.ceil(seconds * RATE - 1e-8) + 1 do
-			table.insert(offsets, frame / RATE)
+		local last = math.ceil(seconds * RATE - 1e-8) + 1
+		for index = 0, last * steps do
+			table.insert(offsets, index / (RATE * steps))
 		end
 		table.insert(windows, { fade = seconds, offsets = offsets })
 	end

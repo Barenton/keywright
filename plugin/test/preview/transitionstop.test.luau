@@ -64,6 +64,39 @@ local loose = Scan.run(plain, run, stop, 0, sample)
 assert(loose.slide.starts_with_support == nil and loose.slide.support_frames == nil)
 assert(loose.entry_search.starts_passing_at_phase == 4)
 
+-- Brake during flight. The first contact is two elapsed frames after
+-- the cut, regardless of clip speed. Only the longer fade on start 1
+-- keeps the landing down. A second plant cannot repair a broken first one.
+local flight: any = table.clone(right)
+flight.support_by_frame = 2
+flight.outgoing_speed = 0.7
+flight.incoming_speed = 0.5
+local function landing(at: number, from: number, offsets: { number }, fade: number)
+	local rows = braking(at, from, offsets, fade)
+	if at >= 0.09 then
+		rows[1].RightFoot = 0
+	elseif at >= 0.05 then
+		rows[4].RightFoot = 0.2
+	elseif at > 0 and fade <= 5 / 30 then
+		rows[3].RightFoot = 0.2
+	end
+	return rows
+end
+local landed = Scan.run(flight, run, stop, 0, landing)
+assert(landed.slide.support_by_frame == 2 and landed.slide.starts_with_support == 1)
+assert(table.concat(landed.slide.support_ranges[1], ",") == "0,0")
+assert(landed.entry_search.starts_passing_at_phase == 1 and landed.entry_search.starts_unresolved == 2)
+local alternative = landed.entry_search.recommendations[1]
+assert(alternative.frame == 1 and alternative.fade == 6 / 30 and alternative.matched_support == false)
+flight.support_by_frame = 1
+assert(Scan.run(flight, run, stop, 0, landing).entry_search.starts_unresolved == 4)
+flight.support_by_frame = 0
+assert(Scan.run(flight, run, stop, 0, braking).slide.starts_with_support == 0)
+flight.support_by_frame = 2
+flight.fade, flight.fade_search_frames = 2 / 30, nil
+-- A touchdown and just one more sample cannot establish support.
+assert(Scan.run(flight, run, stop, 0, braking).slide.starts_with_support == 0)
+
 -- A steady support foot must not hide sliding on the other foot.
 local compact: any = table.clone(args)
 compact.compact = true
@@ -100,6 +133,10 @@ local invalid: { { [string]: any } } = {
 	{ support_foot = "LeftFoot" },
 	{ support_foot = "LeftHand", movement_speed = 0 },
 	{ support_foot = false, movement_speed = 0 },
+	{ support_by_frame = 2, movement_speed = 0 },
+	{ support_foot = "LeftFoot", support_by_frame = -1, movement_speed = 0 },
+	{ support_foot = "LeftFoot", support_by_frame = 1.5, movement_speed = 0 },
+	{ support_foot = "LeftFoot", support_by_frame = true, movement_speed = 0 },
 	{ movement_speed = 0, match_phase = true, fade_search_frames = 1 },
 	{ movement_speed = 0, entry_search_frames = 1, fade_search_frames = 1 },
 }

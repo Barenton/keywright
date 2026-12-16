@@ -179,6 +179,8 @@ describe("MCP adapter over stdio", () => {
 		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...moving })).json.params, moving);
 		const stop = { ...moving, into: "saved:Stop", support_foot: "LeftFoot", movement_speed_to: 0, fade_search_frames: 2 };
 		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...stop })).json.params, stop);
+		const landing = { ...stop, support_by_frame: 3, samples_per_frame: 4 };
+		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...landing })).json.params, landing);
 		const search = { ...moving, entry_search_frames: 2 };
 		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...search })).json.params, search);
 		for (const timing of [{ ...search, fade_search_frames: 5 }, { ...moving, match_phase: false, from: 0.3, fade_search_frames: 1 }]) {
@@ -189,6 +191,12 @@ describe("MCP adapter over stdio", () => {
 		await callTool("preview_animation", replay);
 		assert.deepEqual((plugin.received.at(-1)?.params as { interrupt: unknown }).interrupt, interrupt);
 		const before = plugin.received.length;
+		for (const support_by_frame of [-1, 0.5, true]) {
+			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { studio_session: SESSION, ...stop, support_by_frame } })).isError, true);
+		}
+		for (const samples_per_frame of [0, 1.5, 5, false]) {
+			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { studio_session: SESSION, ...stop, samples_per_frame } })).isError, true);
+		}
 		for (const entry_search_frames of [0, -1, 1.5, 8, true]) {
 			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { studio_session: SESSION, ...search, entry_search_frames } })).isError, true);
 		}

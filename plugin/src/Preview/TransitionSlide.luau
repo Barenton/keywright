@@ -26,6 +26,15 @@ function Slide.new(params: any, floor: number, limits: { [string]: number }): Ch
 	if support ~= nil and support ~= "LeftFoot" and support ~= "RightFoot" then
 		Errors.throw("INVALID_ARGUMENT", "support_foot must be LeftFoot or RightFoot.")
 	end
+	local deadline = params.support_by_frame
+	if deadline ~= nil then
+		if not support then
+			Errors.throw("INVALID_ARGUMENT", "Set support_foot to give it a landing deadline.")
+		end
+		if type(deadline) ~= "number" or deadline % 1 ~= 0 or deadline < 0 then
+			Errors.throw("INVALID_ARGUMENT", "support_by_frame must be a whole number of frames at or above 0.")
+		end
+	end
 	if params.movement_speed == nil then
 		if params.slide_studs ~= nil or params.movement_speed_to ~= nil or support ~= nil then
 			Errors.throw("INVALID_ARGUMENT", "Set movement_speed to check sliding. Use 0 for a stationary character.")
@@ -46,6 +55,7 @@ function Slide.new(params: any, floor: number, limits: { [string]: number }): Ch
 			movement_speed_to = params.movement_speed_to,
 			slide_studs = limits.slide_studs,
 			support_foot = support,
+			support_by_frame = deadline,
 			starts_with_support = if support then 0 else nil,
 			starts_with_contact = 0,
 			starts_with_slide = 0,
@@ -91,10 +101,12 @@ function Slide.measure(
 	end
 	local worst: Plant? = nil
 	local support = check.result.support_foot
+	local deadline = (check.result.support_by_frame or 0) / RATE
 	local supported: boolean? = if support then false else nil
 	for _, foot in { "LeftFoot", "RightFoot" } do
 		local list = {}
 		local first = 1
+		local touchdown = nil
 		for i = 1, stop + 1 do
 			local sample = moments[i]
 			if i <= stop and Sole.touching(sample[foot] - check.floor, check.tolerance) then
@@ -102,12 +114,14 @@ function Slide.measure(
 					Errors.throw("PREVIEW_UNAVAILABLE", "The slide check is missing a foot pose.")
 				end
 				list[i] = { sole = sample.soles[foot] }
+				touchdown = touchdown or i
 				continue
 			end
 			-- A single brush against the floor cannot establish a plant.
 			if i - first >= 3 then
-				-- A late touchdown can establish a plant without carrying the stop.
-				if foot == support and first == 1 and i == stop + 1 then
+				-- Allow flight before the first touch, never a gap after it.
+				-- A handoff can include a sample between whole frames.
+				if foot == support and first == touchdown and offsets[first] <= deadline and i == stop + 1 then
 					supported = true
 				end
 				local distance, peak = Sole.drift(list, first, i - 1, 0, 1, distances)

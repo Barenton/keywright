@@ -150,6 +150,8 @@ Two clips can pass their own checks and still put a foot through the floor as th
 
 For a shorter report use `compact: true`. Each pair in `below_floor_ranges` covers the first through the last affected start frame, inclusive. If `worst` is present, use its `at` and `from` in `interrupt`, keep the same incoming clip and fade, and pass `worst.times` as `times` to inspect the dip and its neighbouring frames.
 
+For a fast landing, try `samples_per_frame: 4`. The scan checks the blend at 120 Hz, so it can catch a foot that touches down and slides between frames. Values from 1 to 4 change the spacing of the samples. Start frames, fade lengths and landing deadlines still use 30 fps. A higher rate can give a fractional `worst.offset_frame` and fewer starts per page. Compare hip steps at the same rate because each step spans two adjacent samples.
+
 In the full report, `below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
 
 For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend. Before raising the hips to fix a dip, check the run on its own. Lifting the whole body can pull a planted foot off the floor.
@@ -197,6 +199,18 @@ When a run blends straight into idle, the front foot can slip as the back foot c
 With `support_foot` set to `LeftFoot` or `RightFoot`, `slide.starts_with_support` counts starts where that foot stays near the floor from the cut through the last sample, including the frame after the fade. This takes at least three samples. Check `slide.support_frames` or `slide.support_ranges` in compact mode. A foot can stay down and still slide. Exclude starts flagged for sliding or dipping on either foot. Timing recommendations apply all three checks.
 
 Repeat with the other foot and its stop clip. If the game waits for the next passing start, measure how long that wait can be. Check the end of each stop with `handoff: true` into idle at `movement_speed: 0`.
+
+#### Braking as soon as the player lets go
+
+Keep the stride frame where the player asked to stop. Begin slowing forward travel there. Choose a stop based on which foot is carrying the weight and where it is relative to the hips.
+
+- If the supporting foot is ahead, hold it while the other foot comes alongside.
+- If it has passed behind the hips, keep it back while the free foot lands under the body. Let the rear foot lift and take a short step into idle.
+- If both feet are airborne, allow time for the leading foot to land. For a left foot expected to land within three frames, set `support_foot: "LeftFoot"` and `support_by_frame: 3`.
+
+The deadline counts elapsed frames at 30 fps from the cut, independent of playback speed. Frame zero is the cut itself and is the default. A foot that touches down early must stay down from that first touch. The scan still needs three consecutive samples of contact and checks both feet for sliding and dips throughout the blend.
+
+Try a longer fade when the next footfall is farther away. If the rear foot comes down too soon, lower `incoming_speed` during the fade. Preview the rest of the step through the return to idle. Measure the distance to rest as well as the drift of each foot. A stop can start immediately and still carry the character too far.
 
 ### Finding an entry frame and fade length
 

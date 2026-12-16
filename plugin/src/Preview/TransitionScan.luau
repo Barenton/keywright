@@ -13,7 +13,7 @@ local TransitionScan = {}
 local RATE = Store.FRAME_RATE
 local MAX_BLENDS = 60
 local MAX_MOMENTS = 1024
--- At the longest fade each blend needs 62 poses. A phase match and
+-- At the default rate the longest blend needs 62 poses. A phase match and
 -- up to 15 whole frames must fit on one page, even across a loop seam.
 local MAX_RADIUS = 7
 
@@ -113,23 +113,23 @@ local function handoff(
 		Errors.throw("INVALID_ARGUMENT", "The fade is longer than the outgoing clip.")
 	end
 	local at = math.max(0, source.duration - advance)
+	local steps = params.samples_per_frame or 1
+	local sampleRate = RATE * steps
 	local offsets = { 0 }
-	for i = 1, math.ceil(fade * RATE - 1e-8) - 1 do
-		table.insert(offsets, i / RATE)
+	for i = 1, math.ceil(fade * sampleRate - 1e-8) - 1 do
+		table.insert(offsets, i / sampleRate)
 	end
 	if fade > 0 then
 		table.insert(offsets, fade)
 	end
 	local endOfFade = #offsets
 	local available = if incoming.duration > 0 then incoming.duration - from else Sampler.PAD_SECONDS
-	for i = 1, RATE / 2 do
-		if
-			not incoming.loops
-			and (fade + i / RATE) * (params.incoming_speed or 1) > available + Store.TIME_TOLERANCE
-		then
+	for i = 1, sampleRate / 2 do
+		local offset = fade + i / sampleRate
+		if not incoming.loops and offset * (params.incoming_speed or 1) > available + Store.TIME_TOLERANCE then
 			break
 		end
-		table.insert(offsets, fade + i / RATE)
+		table.insert(offsets, offset)
 	end
 	local moments = sample(at, from, offsets, fade)
 	if #moments ~= #offsets or (fade == 0 and not moments[1].before) then
@@ -147,7 +147,7 @@ local function handoff(
 		end
 	end
 	local last = released or #moments
-	local stop = math.min(#moments, last + 1)
+	local stop = math.min(#moments, last + steps)
 	if slide then
 		local plant, supported = Slide.measure(slide, moments, offsets, stop, at, from, fade)
 		if plant then
@@ -192,6 +192,7 @@ local function handoff(
 	end
 	return {
 		frame_rate = RATE,
+		samples_per_frame = params.samples_per_frame,
 		fade = fade,
 		from = from,
 		starts_checked = 1,
@@ -228,6 +229,10 @@ local function ranges(frames: { number }): { { number } }
 end
 
 function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor: number, sample: Sample): any
+	local steps = if params.samples_per_frame == nil then 1 else params.samples_per_frame
+	if type(steps) ~= "number" or steps % 1 ~= 0 or steps < 1 or steps > 4 then
+		Errors.throw("INVALID_ARGUMENT", "samples_per_frame must be a whole number from 1 to 4.")
+	end
 	if params.handoff ~= nil and type(params.handoff) ~= "boolean" then
 		Errors.throw("INVALID_ARGUMENT", "handoff must be true or false.")
 	end
@@ -297,7 +302,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 			"Timing search needs a positive fade to measure three samples of foot contact."
 		)
 	end
-	local windows = Entry.windows(fade, fadeRadius)
+	local windows = Entry.windows(fade, fadeRadius, steps)
 	-- A one-shot stop has a fixed entry. The requested fade has already
 	-- passed checkCut. Keep only alternatives with room for the last sample.
 	if fadeRadius and not incoming.loops then
@@ -324,7 +329,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 			local foot = if feet.LeftFoot <= feet.RightFoot then "LeftFoot" else "RightFoot"
 			local clearance = rounded(math.min(feet.LeftFoot, feet.RightFoot) - floor)
 			if clearance < minimum then
-				minimum, lowest, offset = clearance, foot, i - 1
+				minimum, lowest, offset = clearance, foot, (i - 1) / steps
 			end
 		end
 		local plant, supported = nil, nil
@@ -361,7 +366,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		if blends > MAX_BLENDS or moments > MAX_MOMENTS then
 			Errors.throw(
 				"INVALID_ARGUMENT",
-				"One start would exceed the scan limit. Reduce fade_search_frames or entry_search_frames."
+				"One start would exceed the scan limit. Reduce samples_per_frame or the search distances."
 			)
 		end
 		if blends > blendsLeft or moments > momentsLeft then
@@ -412,18 +417,19 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 			slide.result.frames = slipped
 		end
 	end
-	-- Replay the lowest moment with its neighbours, clipped to the offsets
-	-- actually sampled. Even a zero-length fade has two samples.
+	-- Keep the exact neighbours of the low point, even between frames.
 	if compact and worst then
 		worst.at = worst.frame / RATE
 		local times = {}
-		for offset = math.max(0, worst.offset_frame - 1), math.min(after, worst.offset_frame + 1) do
-			table.insert(times, offset / RATE)
+		local index = math.round(worst.offset_frame * steps) + 1
+		for i = math.max(1, index - 1), math.min(#baseline.offsets, index + 1) do
+			table.insert(times, baseline.offsets[i])
 		end
 		worst.times = times
 	end
 	return {
 		frame_rate = RATE,
+		samples_per_frame = params.samples_per_frame,
 		frame_from = first,
 		frame_to = stop,
 		next_frame = if stop < finish then stop + 1 else nil,
