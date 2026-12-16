@@ -81,7 +81,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					incoming_speed = params.incoming_speed,
 				},
 			})
-			local heights = {}
+			local heights: { TransitionScan.Heights } = {}
 			if not result.moments then
 				return heights
 			end
@@ -135,7 +135,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					joints = Rig.order(scan.joints),
 				}).frames
 				if not frames or #frames ~= #times then
-					Errors.throw("PREVIEW_UNAVAILABLE", "The stride check returned an incomplete set of poses.")
+					return Errors.throw("PREVIEW_UNAVAILABLE", "The stride check returned an incomplete set of poses.")
 				end
 				return Slide.stride(scan, feet, report.floor_height, report.floor_studs, speed, frames)
 			end

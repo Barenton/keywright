@@ -169,6 +169,27 @@ Compare `slide.starts_with_slide` with `slide.starts_with_contact`. A foot needs
 
 For a steady forward loop, `slide.outgoing` or `slide.incoming` can give the speed in studs per second at 1× and a `recommended_speed` for the movement you specified. Each estimate uses the clip on its own. Try the suggested multipliers in another scan. Even when each stride matches the ground, the two poses can put the supporting foot in different places.
 
+### Finding an entry frame
+
+If the game can choose where to start the incoming loop, try `entry_search_frames: 2` on a scan with two loops, a positive fade and `movement_speed`. The search matches the stride phase first. Leave out `from` and `handoff`.
+
+```json
+{
+  "clip_id": "clip_1",
+  "into": "saved:Run",
+  "fade": 0.166666667,
+  "movement_speed": 2.666,
+  "movement_speed_to": 8.7,
+  "entry_search_frames": 2
+}
+```
+
+The floor and slide reports still describe the phase match. If a foot stays near the floor for at least three samples and neither foot exceeds the floor or slide limit, the scan keeps that timing. Otherwise it tries the nearest whole incoming frames within the requested distance (1–7 frames at 30 fps). It wraps across the loop boundary and tries the lower frame number first on a tie.
+
+Each item in `entry_search.recommendations` pairs an outgoing `frame` with a suggested `entry_frame`. For example, on a 30-frame walk blending into a 21-frame run, walk frame 20 matches run frame 14. If the scan suggests frame 12, start the run at 0.4 seconds. Replay the suggestion with its `at` and `from` in `interrupt` and its `times` in `preview_animation`. Keep the same fade and playback speeds. Compare `drift_studs` with `matched_drift_studs`, which is absent when the phase match had no sustained contact.
+
+The counts in `entry_search` separate starts that passed at the matched phase, starts with an alternative and starts still unresolved. Check `unresolved_frames` or, in compact mode, `unresolved_ranges`. Each trial uses a Studio blend, so a search can cover fewer starts per page. Continue with `frame_from` set to `next_frame` until the scan returns no next frame.
+
 If the game always starts the incoming loop at frame zero, try several fixed values of `from` in the scan. Look for a point in the stride where the supporting foot is close to the hips. To make that pose the start of a curve clip, use `shift_time` over the whole loop with `wrap: true` and the negative of the chosen time as `offset`. Scan both directions again with `from: 0` at the fade lengths the game uses.
 
 If the feet still reach too far apart during a blend, try shortening the step with [`nudge`](tools.md#nudge). This example moves the front foot back 0.14 studs as the heel lands, then moves it forward 0.19 studs relative to its original path as the toe leaves the floor. The foot keeps its roll. The change takes 0.5 seconds, so the foot travels back 0.66 studs per second more slowly. Check that its speed while planted still matches the character’s movement.

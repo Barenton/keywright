@@ -61,20 +61,30 @@ local function travel(check: Check, time: number): number
 	return ramp * (start + (finish - start) * ramp / (2 * check.fade)) + (time - ramp) * finish
 end
 
-function Slide.observe(
+export type Plant = {
+	at: number,
+	from: number,
+	foot: string,
+	studs: number,
+	offset: number,
+	times: { number },
+}
+
+-- Keep a stationary plant distinct from a start without contact. Measuring
+-- a possible entry must not change the counts or the worst slide in the scan.
+function Slide.measure(
 	check: Check,
 	moments: { any },
 	offsets: { number },
 	stop: number,
 	at: number,
 	from: number
-): (boolean, boolean)
-	local report = check.result
+): Plant?
 	local distances = {}
 	for i = 1, stop do
 		distances[i] = travel(check, offsets[i])
 	end
-	local contact, slipped = false, false
+	local worst: Plant? = nil
 	for _, foot in { "LeftFoot", "RightFoot" } do
 		local list = {}
 		local first = 1
@@ -89,18 +99,16 @@ function Slide.observe(
 			end
 			-- A single brush against the floor cannot establish a plant.
 			if i - first >= 3 then
-				contact = true
 				local distance, peak = Sole.drift(list, first, i - 1, 0, 1, distances)
 				local studs = rounded(distance)
-				slipped = slipped or studs > report.slide_studs
-				if studs > 0 and (not report.worst or studs > report.worst.studs) then
+				if not worst or studs > worst.studs then
 					local times = {}
 					for frame = first, i - 1 do
 						if i - first <= 8 or frame == first or frame == peak or frame == i - 1 then
 							table.insert(times, offsets[frame])
 						end
 					end
-					report.worst = {
+					worst = {
 						at = at,
 						from = from,
 						foot = foot,
@@ -113,13 +121,18 @@ function Slide.observe(
 			first = i + 1
 		end
 	end
-	if contact then
-		report.starts_with_contact += 1
+	return worst
+end
+
+function Slide.record(check: Check, plant: Plant)
+	local report = check.result
+	report.starts_with_contact += 1
+	if plant.studs > 0 and (not report.worst or plant.studs > report.worst.studs) then
+		report.worst = plant
 	end
-	if slipped then
+	if plant.studs > report.slide_studs then
 		report.starts_with_slide += 1
 	end
-	return contact, slipped
 end
 
 -- Estimate the clip's native travel from level, grounded steps. Use

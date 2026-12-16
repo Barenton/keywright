@@ -4,14 +4,18 @@
 local Errors = require("../Core/Errors")
 local Store = require("../Editing/CurveEdit/Store")
 local Validate = require("../Inspection/Validate")
+local Entry = require("./TransitionEntry")
 local Sampler = require("./Sampler")
 local Slide = require("./TransitionSlide")
 local Sole = require("../Rigs/Sole")
 
 local TransitionScan = {}
 local RATE = Store.FRAME_RATE
-local MAX_STARTS = 60
+local MAX_BLENDS = 60
 local MAX_MOMENTS = 1024
+-- At the longest fade each blend needs 62 poses. A phase match and
+-- up to 15 whole frames must fit on one page, even across a loop seam.
+local MAX_RADIUS = 7
 
 local function rounded(n: number): number
 	return math.round(n * 1000) / 1000
@@ -59,7 +63,7 @@ local function frame(value: any, default: number, field: string, last: number): 
 	return value
 end
 
-type Heights = {
+export type Heights = {
 	LeftFoot: number,
 	RightFoot: number,
 	hips: { number }?,
@@ -145,7 +149,10 @@ local function handoff(
 	local last = released or #moments
 	local stop = math.min(#moments, last + 1)
 	if slide then
-		Slide.observe(slide, moments, offsets, stop, at, from)
+		local plant = Slide.measure(slide, moments, offsets, stop, at, from)
+		if plant then
+			Slide.record(slide, plant)
+		end
 	end
 	local function hips(moment: Heights): { number }
 		if not moment.hips then
@@ -232,6 +239,19 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	if match ~= nil and type(match) ~= "boolean" then
 		Errors.throw("INVALID_ARGUMENT", "match_phase must be true or false.")
 	end
+	local radius = params.entry_search_frames
+	if radius ~= nil then
+		if type(radius) ~= "number" or radius % 1 ~= 0 or radius < 1 or radius > MAX_RADIUS then
+			Errors.throw("INVALID_ARGUMENT", `entry_search_frames must be a whole number from 1 to {MAX_RADIUS}.`)
+		end
+		if match == false or params.from ~= nil or params.handoff then
+			Errors.throw("INVALID_ARGUMENT", "Entry search needs phase matching on two loops. Omit from and handoff.")
+		end
+		if params.movement_speed == nil then
+			Errors.throw("INVALID_ARGUMENT", "Set movement_speed for entry search. Use 0 for a stationary character.")
+		end
+		match = true
+	end
 	if match and params.from ~= nil then
 		Errors.throw("INVALID_ARGUMENT", "Choose match_phase or a fixed start time with from.")
 	end
@@ -240,10 +260,10 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	end
 	local limits, reason = Validate.thresholds({ floor_studs = params.floor_studs, slide_studs = params.slide_studs })
 	if not limits then
-		Errors.throw("INVALID_ARGUMENT", reason :: string)
+		return Errors.throw("INVALID_ARGUMENT", reason :: string)
 	end
-	local tolerance = (limits :: { [string]: number }).floor_studs
-	local slide = Slide.new(params, floor, limits :: { [string]: number })
+	local tolerance = limits.floor_studs
+	local slide = Slide.new(params, floor, limits)
 	if params.handoff then
 		return handoff(params, source, incoming, floor, tolerance, sample, slide)
 	end
@@ -258,46 +278,79 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	local fade = params.fade
 	local after = if type(fade) == "number" then math.ceil(fade * RATE - 1e-8) + 1 else 0
 	local fixed = TransitionScan.checkCut(params, incoming.duration, incoming.loops, after / RATE, "")
+	if radius and after < 2 then
+		Errors.throw("INVALID_ARGUMENT", "Entry search needs a positive fade to measure three samples of foot contact.")
+	end
 	local offsets = {}
 	for i = 0, after do
 		table.insert(offsets, i / RATE)
 	end
-	local count = math.min(MAX_STARTS, math.floor(MAX_MOMENTS / #offsets))
-	local stop = math.min(finish, first + count - 1)
-	local below, minima = {}, {}
-	local contacts, slipped = {}, {}
-	local worst = nil
-	for start = first, stop do
-		local at = start / RATE
-		-- Match the fraction of a stride, even when the cycles have different lengths.
-		local from = if match then at / source.duration * incoming.duration else fixed
+	local remaining = math.min(MAX_BLENDS, math.floor(MAX_MOMENTS / #offsets))
+	local function measure(at: number, from: number): Entry.Measurement
+		remaining -= 1
 		local moments = sample(at, from, offsets)
 		if #moments ~= #offsets then
 			Errors.throw("PREVIEW_UNAVAILABLE", "The interruption returned an incomplete set of poses.")
 		end
-		if slide then
-			local contact, slippedHere = Slide.observe(slide, moments, offsets, #moments, at, from)
-			if contact then
-				table.insert(contacts, start)
-			end
-			if slippedHere then
-				table.insert(slipped, start)
-			end
-		end
-		local minimum = math.huge
+		local minimum, lowest, offset = math.huge, "", 0
 		for i, feet in moments do
 			local foot = if feet.LeftFoot <= feet.RightFoot then "LeftFoot" else "RightFoot"
 			local clearance = rounded(math.min(feet.LeftFoot, feet.RightFoot) - floor)
-			minimum = math.min(minimum, clearance)
-			if clearance < 0 and (not worst or -clearance > worst.depth) then
-				worst = { frame = start, from = from, offset_frame = i - 1, foot = foot, depth = -clearance }
+			if clearance < minimum then
+				minimum, lowest, offset = clearance, foot, i - 1
 			end
 		end
-		table.insert(minima, minimum)
-		if minimum < -tolerance then
+		return {
+			minimum = minimum,
+			foot = lowest,
+			offset_frame = offset,
+			plant = if slide then Slide.measure(slide, moments, offsets, #moments, at, from) else nil,
+		}
+	end
+	local below, minima = {}, {}
+	local contacts, slipped = {}, {}
+	local worst = nil
+	local unresolved, recommendations = {}, {}
+	for start = first, finish do
+		local at = start / RATE
+		local from = if match then at / source.duration * incoming.duration else fixed
+		local alternatives = if radius then Entry.frames(from, incoming.duration, radius) else nil
+		-- Each alternative uses a fresh Studio blend. Never split one search
+		-- across pages or count a partly checked start as unresolved.
+		if remaining < 1 + (if alternatives then #alternatives else 0) then
+			break
+		end
+		local result = measure(at, from)
+		if slide and result.plant then
+			Slide.record(slide, result.plant)
+			table.insert(contacts, start)
+			if result.plant.studs > limits.slide_studs then
+				table.insert(slipped, start)
+			end
+		end
+		table.insert(minima, result.minimum)
+		if result.minimum < 0 and (not worst or -result.minimum > worst.depth) then
+			worst = {
+				frame = start,
+				from = from,
+				offset_frame = result.offset_frame,
+				foot = result.foot,
+				depth = -result.minimum,
+			}
+		end
+		if result.minimum < -tolerance then
 			table.insert(below, start)
 		end
+		if alternatives and not Entry.passes(result, limits) then
+			local recommendation = Entry.find(start, from, result, alternatives, limits, measure)
+			if recommendation then
+				table.insert(recommendations, recommendation)
+			else
+				table.insert(unresolved, start)
+			end
+		end
 	end
+	local stop = first + #minima - 1
 	if slide then
 		if compact then
 			slide.result.contact_ranges = ranges(contacts)
@@ -335,6 +388,17 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		minimum_clearance = if compact then nil else minima,
 		worst = worst,
 		slide = if slide then slide.result else nil,
+		entry_search = if radius
+			then {
+				radius_frames = radius,
+				starts_passing_at_phase = #minima - #recommendations - #unresolved,
+				starts_with_alternative = #recommendations,
+				starts_unresolved = #unresolved,
+				unresolved_frames = if compact then nil else unresolved,
+				unresolved_ranges = if compact then ranges(unresolved) else nil,
+				recommendations = recommendations,
+			}
+			else nil,
 	}
 end
 
