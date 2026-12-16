@@ -4,7 +4,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
-- Use `entry_search_frames` in `scan_transition` to find a nearby point in the incoming stride where a foot stays planted and both feet stay within the floor limit.
+- Use `entry_search_frames` and `fade_search_frames` in `scan_transition` to find small changes to the incoming stride or fade length that keep a foot planted and both feet within the floor limit.
 - Set the playback speed of each clip when you preview or scan a transition. Give `scan_transition` the character’s speed to check for sliding feet as it walks, accelerates or slows down.
 - Give `nudge` an `offset_to` to change the offset evenly over a step. You can shorten a stride while keeping the roll from heel to toe.
 - When you plant a hand on the floor, `pin` now looks for an elbow path that keeps the arm clear of the floor and spreads the shoulder turn across the blend.

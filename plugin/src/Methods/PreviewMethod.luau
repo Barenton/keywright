@@ -51,10 +51,10 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		local feet = if scan.joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
 		local hips = if scan.joints.Torso then "Torso" else "LowerTorso"
 		local tracks = if params.handoff then { feet[1], feet[2], hips } else feet
-		local function sample(at: number, from: number, offsets: { number })
+		local function sample(at: number, from: number, offsets: { number }, fade: number)
 			checkpoint()
 			local before = nil
-			if params.handoff and params.fade == 0 then
+			if params.handoff and fade == 0 then
 				-- A hard cut can replace the source before the first sample.
 				local pose = Preview.run({
 					model = model,
@@ -75,7 +75,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					sequence = other,
 					at = at,
 					from = from,
-					fade = params.fade,
+					fade = fade,
 					offsets = offsets,
 					outgoing_speed = params.outgoing_speed,
 					incoming_speed = params.incoming_speed,

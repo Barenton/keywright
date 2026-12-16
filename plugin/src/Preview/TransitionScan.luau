@@ -71,7 +71,7 @@ export type Heights = {
 	outgoing: number?,
 	soles: { [string]: Sole.Points }?,
 }
-type Sample = (at: number, from: number, offsets: { number }) -> { Heights }
+type Sample = (at: number, from: number, offsets: { number }, fade: number) -> { Heights }
 
 type Timing = { duration: number, loops: boolean }
 
@@ -131,7 +131,7 @@ local function handoff(
 		end
 		table.insert(offsets, fade + i / RATE)
 	end
-	local moments = sample(at, from, offsets)
+	local moments = sample(at, from, offsets, fade)
 	if #moments ~= #offsets or (fade == 0 and not moments[1].before) then
 		Errors.throw("PREVIEW_UNAVAILABLE", "The handoff returned an incomplete set of poses.")
 	end
@@ -149,7 +149,7 @@ local function handoff(
 	local last = released or #moments
 	local stop = math.min(#moments, last + 1)
 	if slide then
-		local plant = Slide.measure(slide, moments, offsets, stop, at, from)
+		local plant = Slide.measure(slide, moments, offsets, stop, at, from, fade)
 		if plant then
 			Slide.record(slide, plant)
 		end
@@ -240,6 +240,24 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		Errors.throw("INVALID_ARGUMENT", "match_phase must be true or false.")
 	end
 	local radius = params.entry_search_frames
+	local fadeRadius = params.fade_search_frames
+	if fadeRadius ~= nil then
+		if type(fadeRadius) ~= "number" or fadeRadius % 1 ~= 0 or fadeRadius < 1 or fadeRadius > 5 then
+			Errors.throw("INVALID_ARGUMENT", "fade_search_frames must be a whole number from 1 to 5.")
+		end
+		if
+			params.handoff
+			or not source.loops
+			or not incoming.loops
+			or source.duration <= 0
+			or incoming.duration <= 0
+		then
+			Errors.throw(
+				"INVALID_ARGUMENT",
+				"Fade search needs two looping clips with positive durations. Omit handoff."
+			)
+		end
+	end
 	if radius ~= nil then
 		if type(radius) ~= "number" or radius % 1 ~= 0 or radius < 1 or radius > MAX_RADIUS then
 			Errors.throw("INVALID_ARGUMENT", `entry_search_frames must be a whole number from 1 to {MAX_RADIUS}.`)
@@ -247,10 +265,11 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		if match == false or params.from ~= nil or params.handoff then
 			Errors.throw("INVALID_ARGUMENT", "Entry search needs phase matching on two loops. Omit from and handoff.")
 		end
-		if params.movement_speed == nil then
-			Errors.throw("INVALID_ARGUMENT", "Set movement_speed for entry search. Use 0 for a stationary character.")
-		end
 		match = true
+	end
+	local searching = radius ~= nil or fadeRadius ~= nil
+	if searching and params.movement_speed == nil then
+		Errors.throw("INVALID_ARGUMENT", "Set movement_speed to search for timing. Use 0 for a stationary character.")
 	end
 	if match and params.from ~= nil then
 		Errors.throw("INVALID_ARGUMENT", "Choose match_phase or a fixed start time with from.")
@@ -278,17 +297,20 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	local fade = params.fade
 	local after = if type(fade) == "number" then math.ceil(fade * RATE - 1e-8) + 1 else 0
 	local fixed = TransitionScan.checkCut(params, incoming.duration, incoming.loops, after / RATE, "")
-	if radius and after < 2 then
-		Errors.throw("INVALID_ARGUMENT", "Entry search needs a positive fade to measure three samples of foot contact.")
+	if searching and after < 2 then
+		Errors.throw(
+			"INVALID_ARGUMENT",
+			"Timing search needs a positive fade to measure three samples of foot contact."
+		)
 	end
-	local offsets = {}
-	for i = 0, after do
-		table.insert(offsets, i / RATE)
-	end
-	local remaining = math.min(MAX_BLENDS, math.floor(MAX_MOMENTS / #offsets))
-	local function measure(at: number, from: number): Entry.Measurement
-		remaining -= 1
-		local moments = sample(at, from, offsets)
+	local windows = Entry.windows(fade, fadeRadius)
+	local baseline = windows[1]
+	local blendsLeft, momentsLeft = MAX_BLENDS, MAX_MOMENTS
+	local function measure(at: number, from: number, window: Entry.Window): Entry.Measurement
+		local offsets = window.offsets
+		blendsLeft -= 1
+		momentsLeft -= #offsets
+		local moments = sample(at, from, offsets, window.fade)
 		if #moments ~= #offsets then
 			Errors.throw("PREVIEW_UNAVAILABLE", "The interruption returned an incomplete set of poses.")
 		end
@@ -304,7 +326,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 			minimum = minimum,
 			foot = lowest,
 			offset_frame = offset,
-			plant = if slide then Slide.measure(slide, moments, offsets, #moments, at, from) else nil,
+			plant = if slide then Slide.measure(slide, moments, offsets, #moments, at, from, window.fade) else nil,
 		}
 	end
 	local below, minima = {}, {}
@@ -314,13 +336,28 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	for start = first, finish do
 		local at = start / RATE
 		local from = if match then at / source.duration * incoming.duration else fixed
-		local alternatives = if radius then Entry.frames(from, incoming.duration, radius) else nil
+		local alternatives = if searching
+			then Entry.choices(windows, from, incoming.duration, radius, params.incoming_speed or 1)
+			else nil
 		-- Each alternative uses a fresh Studio blend. Never split one search
 		-- across pages or count a partly checked start as unresolved.
-		if remaining < 1 + (if alternatives then #alternatives else 0) then
+		local blends, moments = 1, #baseline.offsets
+		if alternatives then
+			for _, choice in alternatives do
+				blends += 1
+				moments += #choice.window.offsets
+			end
+		end
+		if blends > MAX_BLENDS or moments > MAX_MOMENTS then
+			Errors.throw(
+				"INVALID_ARGUMENT",
+				"One start would exceed the scan limit. Reduce fade_search_frames or entry_search_frames."
+			)
+		end
+		if blends > blendsLeft or moments > momentsLeft then
 			break
 		end
-		local result = measure(at, from)
+		local result = measure(at, from, baseline)
 		if slide and result.plant then
 			Slide.record(slide, result.plant)
 			table.insert(contacts, start)
@@ -378,7 +415,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		fade = fade,
 		match_phase = match == true,
 		from = if match then nil else fixed,
-		samples_per_start = #offsets,
+		samples_per_start = #baseline.offsets,
 		floor_height = floor,
 		floor_studs = tolerance,
 		starts_checked = #minima,
@@ -388,9 +425,10 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		minimum_clearance = if compact then nil else minima,
 		worst = worst,
 		slide = if slide then slide.result else nil,
-		entry_search = if radius
+		entry_search = if searching
 			then {
-				radius_frames = radius,
+				radius_frames = radius or 0,
+				fade_radius_frames = fadeRadius,
 				starts_passing_at_phase = #minima - #recommendations - #unresolved,
 				starts_with_alternative = #recommendations,
 				starts_unresolved = #unresolved,

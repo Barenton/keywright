@@ -169,7 +169,7 @@ Compare `slide.starts_with_slide` with `slide.starts_with_contact`. A foot needs
 
 For a steady forward loop, `slide.outgoing` or `slide.incoming` can give the speed in studs per second at 1× and a `recommended_speed` for the movement you specified. Each estimate uses the clip on its own. Try the suggested multipliers in another scan. Even when each stride matches the ground, the two poses can put the supporting foot in different places.
 
-### Finding an entry frame
+### Finding an entry frame and fade length
 
 If the game can choose where to start the incoming loop, try `entry_search_frames: 2` on a scan with two loops, a positive fade and `movement_speed`. The search matches the stride phase first. Leave out `from` and `handoff`.
 
@@ -180,15 +180,20 @@ If the game can choose where to start the incoming loop, try `entry_search_frame
   "fade": 0.166666667,
   "movement_speed": 2.666,
   "movement_speed_to": 8.7,
-  "entry_search_frames": 2
+  "entry_search_frames": 2,
+  "fade_search_frames": 1
 }
 ```
 
-The floor and slide reports still describe the phase match. If a foot stays near the floor for at least three samples and neither foot exceeds the floor or slide limit, the scan keeps that timing. Otherwise it tries the nearest whole incoming frames within the requested distance (1–7 frames at 30 fps). It wraps across the loop boundary and tries the lower frame number first on a tie.
+The floor and slide reports still describe the requested timing. If a foot stays near the floor for at least three samples and neither foot exceeds the floor or slide limit, the scan keeps that timing. Otherwise it tries nearby whole incoming frames within the requested distance (1–7 frames at 30 fps), wrapping across the loop boundary.
 
-Each item in `entry_search.recommendations` pairs an outgoing `frame` with a suggested `entry_frame`. For example, on a 30-frame walk blending into a 21-frame run, walk frame 20 matches run frame 14. If the scan suggests frame 12, start the run at 0.4 seconds. Replay the suggestion with its `at` and `from` in `interrupt` and its `times` in `preview_animation`. Keep the same fade and playback speeds. Compare `drift_studs` with `matched_drift_studs`, which is absent when the phase match had no sustained contact.
+The example also tries four- and six-frame fades around the requested five frames. Set `fade_search_frames` to a distance of 1–5 frames. Alternative fades last 1–60 whole frames. With `movement_speed_to`, the change in ground speed lasts as long as each fade. To keep a fixed incoming time, use `fade_search_frames` with `from` and omit `entry_search_frames`. Both searches need two loops, a positive fade and `movement_speed`.
 
-The counts in `entry_search` separate starts that passed at the matched phase, starts with an alternative and starts still unresolved. Check `unresolved_frames` or, in compact mode, `unresolved_ranges`. Each trial uses a Studio blend, so a search can cover fewer starts per page. Continue with `frame_from` set to `next_frame` until the scan returns no next frame.
+The scan adds the change in fade length to the time it takes the incoming clip to cover the shift in entry position at its playback speed. It tries the smallest total change first. Ties favour a smaller entry shift, then a longer fade, then the lower incoming frame number.
+
+Each item in `entry_search.recommendations` identifies the outgoing `frame`. When the entry changes, `entry_frame` gives the new incoming frame. For example, on a 30-frame walk blending into a 21-frame run, walk frame 20 matches run frame 14. If the scan suggests frame 12, start the run at 0.4 seconds. To replay a suggestion, use its `at`, `from` and `fade` in `interrupt` and its `times` in `preview_animation`. Keep the playback speeds. Compare `drift_studs` with `matched_drift_studs`, which is absent if there was no sustained contact at the requested timing.
+
+The counts in `entry_search` separate starts that passed at the original timing, starts with an alternative and starts still unresolved. Check `unresolved_frames` or, in compact mode, `unresolved_ranges`. Each page allows 60 Studio blends and 1,024 samples. Continue with `frame_from` set to `next_frame` until the scan returns no next frame. If one start alone exceeds either limit, reduce a search distance. Watch the arms and hips as well as the feet before adopting a wider change.
 
 If the game always starts the incoming loop at frame zero, try several fixed values of `from` in the scan. Look for a point in the stride where the supporting foot is close to the hips. To make that pose the start of a curve clip, use `shift_time` over the whole loop with `wrap: true` and the negative of the chosen time as `offset`. Scan both directions again with `from: 0` at the fade lengths the game uses.
 

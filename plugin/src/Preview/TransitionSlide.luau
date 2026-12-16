@@ -16,7 +16,6 @@ local function rounded(value: number): number
 end
 
 export type Check = {
-	fade: number,
 	floor: number,
 	tolerance: number,
 	result: any,
@@ -36,7 +35,6 @@ function Slide.new(params: any, floor: number, limits: { [string]: number }): Ch
 		end
 	end
 	return {
-		fade = params.fade,
 		floor = floor,
 		tolerance = limits.floor_studs,
 		result = {
@@ -51,14 +49,14 @@ end
 
 -- Integrate a linear change in speed through the fade. The frame after
 -- it, and any extra time needed for a one-shot to release, use the final speed.
-local function travel(check: Check, time: number): number
+local function travel(check: Check, fade: number, time: number): number
 	local start = check.result.movement_speed
 	local finish = check.result.movement_speed_to or start
-	if check.fade == 0 then
+	if fade == 0 then
 		return finish * time
 	end
-	local ramp = math.min(time, check.fade)
-	return ramp * (start + (finish - start) * ramp / (2 * check.fade)) + (time - ramp) * finish
+	local ramp = math.min(time, fade)
+	return ramp * (start + (finish - start) * ramp / (2 * fade)) + (time - ramp) * finish
 end
 
 export type Plant = {
@@ -78,11 +76,12 @@ function Slide.measure(
 	offsets: { number },
 	stop: number,
 	at: number,
-	from: number
+	from: number,
+	fade: number
 ): Plant?
 	local distances = {}
 	for i = 1, stop do
-		distances[i] = travel(check, offsets[i])
+		distances[i] = travel(check, fade, offsets[i])
 	end
 	local worst: Plant? = nil
 	for _, foot in { "LeftFoot", "RightFoot" } do
