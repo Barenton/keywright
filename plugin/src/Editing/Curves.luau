@@ -140,6 +140,7 @@ function Curves.check(operations_: any, joints: { [string]: any })
 	if #operations_ > Store.MAX_OPERATIONS then
 		Errors.throw("LIMIT_EXCEEDED", `A batch holds at most {Store.MAX_OPERATIONS} operations.`)
 	end
+	local keyCount = 0
 	for index, operation in operations_ do
 		local where = `operations[{index - 1}]`
 		if type(operation) ~= "table" then
@@ -154,6 +155,17 @@ function Curves.check(operations_: any, joints: { [string]: any })
 			)
 		end
 		(found :: Operation).check(where, operation, joints)
+		if operation.type == "set_keys" then
+			keyCount += #operation.keys
+		elseif operation.type == "set_key" then
+			keyCount += 1
+		end
+		if keyCount > Store.MAX_KEYS then
+			Errors.throw(
+				"LIMIT_EXCEEDED",
+				`{where}: a batch holds at most {Store.MAX_KEYS} entries across set_key and set_keys.`
+			)
+		end
 	end
 end
 

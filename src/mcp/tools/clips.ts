@@ -4,7 +4,7 @@ import { BridgeError } from "../../broker/protocol.js";
 import { guideEssentials } from "../../guide.js";
 import { fail, ok } from "../results.js";
 import { studioSession, clipId } from "../schemas/common.js";
-import { operations } from "../schemas/operations.js";
+import { editBatch } from "../schemas/operations.js";
 import type { StudioConnection } from "../studio.js";
 
 // How much text one read may return, in bytes of JSON.
@@ -179,7 +179,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 				studio_session: studioSession,
 				clip_id: clipId,
 				expected_revision: expectedRevision,
-				operations: z.array(z.discriminatedUnion("type", operations)).min(1).max(256).describe("The operations, applied in order. Each is one kind of edit, named by its type."),
+				operations: editBatch,
 				validate: z
 					.boolean()
 					.optional()

@@ -152,10 +152,8 @@ end
 Ops.pose_beat = {
 	check = function(where: string, operation: any, joints: { [string]: any })
 		Need.needText(where, operation.name, "name", Store.MAX_NAME)
-		local frame = operation.frame
-		local last = Store.MAX_TIME * Store.FRAME_RATE
-		if frame ~= nil and (not Need.isFinite(frame) or frame % 1 ~= 0 or frame < 0 or frame > last) then
-			Need.refuse(where, `frame must be a whole number from 0 to {last}.`)
+		if operation.frame ~= nil then
+			Need.needFrame(where, operation.frame)
 		end
 		if operation.support_foot ~= nil then
 			Need.needOneOf(where, operation.support_foot, "support_foot", { "LeftFoot", "RightFoot" })

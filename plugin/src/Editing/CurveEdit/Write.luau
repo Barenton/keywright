@@ -17,36 +17,11 @@ type Span = Frames.Span
 
 local Write = {}
 
--- Puts a value into a channel at a time: the key there is changed, or one is made.
-local function putKey(curve: Instance, time: number, value: number, interpolation: string?, changed: Changed)
-	local keys = Store.keys(curve)
-	for _, key in keys do
-		if near(key.time, time) then
-			key.value = value
-			if interpolation then
-				key.interpolation = interpolation
-				if interpolation ~= "Cubic" then
-					key.right = nil
-				end
-			end
-			Store.setKeys(curve, keys)
-			count(changed, "keys_changed")
-			return
-		end
-	end
+export type Update = { time: number, value: number, interpolation: string? }
+
+local function appendKey(keys: { Key }, time: number, value: number, mode: string, changed: Changed)
 	if #keys >= Store.MAX_KEYS then
 		Errors.throw("LIMIT_EXCEEDED", `A curve holds at most {Store.MAX_KEYS} keys.`)
-	end
-	local mode = interpolation or "Cubic"
-	if #keys == 0 and time > Store.TIME_TOLERANCE then
-		-- A channel with no keys is at rest the whole clip. A curve holds its first key's
-		-- value back to the start, so a first key later on would change everything before
-		-- it too. A key at rest at the start keeps the time before as it was.
-		table.insert(
-			keys,
-			{ time = 0, value = 0, interpolation = mode, left = 0, right = if mode == "Cubic" then 0 else nil }
-		)
-		count(changed, "keys_created")
 	end
 	table.insert(keys, {
 		time = time,
@@ -55,8 +30,45 @@ local function putKey(curve: Instance, time: number, value: number, interpolatio
 		left = 0,
 		right = if mode == "Cubic" then 0 else nil,
 	})
-	Store.setKeys(curve, keys)
 	count(changed, "keys_created")
+end
+
+-- Updates come in frame order, at least a frame apart. Walk the original keys once.
+-- Newly appended keys cannot match a later update. Store sorts them before writing.
+local function putKeys(curve: Instance, updates: { Update }, changed: Changed)
+	local keys = Store.keys(curve)
+	local original = #keys
+	local index = 1
+	for _, update in updates do
+		local time = update.time
+		while index <= original and keys[index].time < time and not near(keys[index].time, time) do
+			index += 1
+		end
+		local mode = update.interpolation
+		if index <= original and near(keys[index].time, time) then
+			local key = keys[index]
+			key.value = update.value
+			if mode then
+				key.interpolation = mode
+				if mode ~= "Cubic" then
+					key.right = nil
+				end
+			end
+			count(changed, "keys_changed")
+			index += 1
+		else
+			-- A curve holds its first value back to the start. Keep an empty channel at rest until then.
+			if #keys == 0 and time > Store.TIME_TOLERANCE then
+				appendKey(keys, 0, 0, mode or "Cubic", changed)
+			end
+			appendKey(keys, time, update.value, mode or "Cubic", changed)
+		end
+	end
+	Store.setKeys(curve, keys)
+end
+
+local function putKey(curve: Instance, time: number, value: number, interpolation: string?, changed: Changed)
+	putKeys(curve, { { time = time, value = value, interpolation = interpolation } }, changed)
 end
 
 -- Writes tangents for every key of a channel that lies in a range: those a smooth curve
@@ -451,6 +463,7 @@ local function addToChannel(
 end
 
 Write.putKey = putKey
+Write.putKeys = putKeys
 Write.smoothChannel = smoothChannel
 Write.nearestAngles = nearestAngles
 Write.writeFrames = writeFrames

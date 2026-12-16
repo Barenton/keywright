@@ -279,7 +279,7 @@ describe("MCP adapter over stdio", () => {
 		// Each operation is a module field, `Ops.name = {`, in the folder for its kind of clip.
 		const curves = opsIn("CurveEdit");
 		assert.equal(keyframes.length, 15);
-		assert.equal(curves.length, 27);
+		assert.equal(curves.length, 28);
 		const applied = [...new Set([...keyframes, ...curves])].sort();
 		assert.deepEqual(published, applied);
 		// Which way each easing direction goes is spelt out where a client will read it.
@@ -347,6 +347,36 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(response.isError, true);
 		assert.match((response.content as Content)[0]?.text ?? "", /rotation or position/);
 		assert.equal(plugin.received.length, before);
+	});
+
+	test("set_keys sends whole frames together and refuses malformed tracks before Studio", async () => {
+		const edit = (operations: unknown[]) => mcp.callTool({
+			name: "edit_animation",
+			arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations },
+		});
+		const series = (keys: unknown[]) => ({ type: "set_keys", joint: "LowerTorso", keys });
+		const first = { frame: 0, rotation: [0, 0, 0] };
+		const last = { frame: 9000, position: [0, 1, 0], rotation: [10, 0, 0], interpolation: "Linear" };
+		const before = plugin.received.length;
+		for (const keys of [
+			[], [first, first], [last, first], [{ frame: 2 }],
+			[{ ...first, frame: 2.5 }], [{ ...first, frame: -1 }], [{ ...last, frame: 9001 }],
+			[{ ...first, position: [0] }], [{ ...first, time: 0 }],
+			[{ ...first, interpolation: "Ease" }], [{ ...first, joint: "Head" }],
+		]) {
+			assert.equal((await edit([series(keys)])).isError, true);
+		}
+		const track = Array.from({ length: 1000 }, (_, frame) => ({ ...first, frame }));
+		const key = { type: "set_key", joint: "Head", time: 0, rotation: [0, 0, 0] };
+		assert.equal((await edit([series(track), series(track), key])).isError, true);
+		const tooMany = await edit(Array(257).fill(key));
+		assert.equal(tooMany.isError, true);
+		assert.match((tooMany.content as Content)[0]?.text ?? "", /set_keys/);
+		assert.equal(plugin.received.length, before);
+		const operations = [series([first, last]), { type: "auto_tangents" }];
+		assert.ok(!(await edit(operations)).isError);
+		assert.deepEqual((plugin.received[before]?.params as { operations: unknown[] }).operations, operations);
+		assert.ok(!(await edit([series(track), { ...series(track), joint: "Head" }])).isError);
 	});
 
 	test("an edit checked in the same call gives its counts as an object", async () => {

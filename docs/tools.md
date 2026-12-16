@@ -118,14 +118,14 @@ Apply a batch of operations to a working copy atomically. A keyframe clip takes 
 | `studio_session` | text | yes | Which Studio window to act in: a session id from get_workspace. |
 | `clip_id` | text | yes | Working copy id from open_animation or get_workspace. |
 | `expected_revision` | text | yes | Use the revision returned by open_animation, then the latest revision from edit_animation or read_animation. |
-| `operations` | list of objects (1 to 256 items) | yes | The operations, applied in order. Each is one kind of edit, named by its type. |
+| `operations` | list of objects (1 to 256 items) | yes | The operations, applied in order. On curve clips, use set_keys to group frames by joint. A batch holds up to 2,000 entries across set_key and set_keys. |
 | `validate` | true or false |  | Also run validate_animation's checks, with its default limits, on the clip as the edit leaves it. The result then has validation: valid, the counts of each finding, and the first 10 findings. Saves a call after each edit. |
 
 ### Operations
 
 Each item of `operations` is one of these, chosen by its `type`.
 
-[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`restore_revision`](#restore_revision) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pose_beat`](#pose_beat) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
+[`set_pose`](#set_pose) · [`remove_pose`](#remove_pose) · [`offset_pose`](#offset_pose) · [`set_easing`](#set_easing) · [`add_keyframe`](#add_keyframe) · [`remove_keyframe`](#remove_keyframe) · [`move_keyframe`](#move_keyframe) · [`duplicate_keyframe`](#duplicate_keyframe) · [`smooth_motion`](#smooth_motion) · [`shift_time`](#shift_time) · [`scale_time`](#scale_time) · [`set_properties`](#set_properties) · [`set_marker`](#set_marker) · [`remove_marker`](#remove_marker) · [`restore_source`](#restore_source) · [`set_key`](#set_key) · [`set_keys`](#set_keys) · [`remove_key`](#remove_key) · [`set_tangent`](#set_tangent) · [`auto_tangents`](#auto_tangents) · [`clear_keys`](#clear_keys) · [`copy_pose`](#copy_pose) · [`restore_revision`](#restore_revision) · [`add_offset`](#add_offset) · [`add_noise`](#add_noise) · [`reduce_keys`](#reduce_keys) · [`reverse_time`](#reverse_time) · [`mirror`](#mirror) · [`pose_beat`](#pose_beat) · [`pin`](#pin) · [`repin`](#repin) · [`forget_contacts`](#forget_contacts) · [`nudge`](#nudge) · [`aim`](#aim) · [`overlap`](#overlap) · [`place_on_floor`](#place_on_floor) · [`clear_floor`](#clear_floor)
 
 #### set_pose
 
@@ -293,6 +293,19 @@ Curve clips only. Give rotation, position or both as [x, y, z] vectors. For exam
 | `rotation` | 3 numbers |  | Joint-local rotation as Euler angles in degrees, X, Y, Z order, each its own curve. |
 | `position` | 3 numbers |  | Joint-local offset from rest, in studs. |
 | `interpolation` | one of `Cubic`, `Linear`, `Constant` |  | How the stretch from this key to the next is played: Cubic follows the tangents, Linear is straight, Constant holds. Default Cubic for a new key. |
+
+#### set_keys
+
+Curve clips only. Key several frames of one joint in one operation. For example, {type: "set_keys", joint: "Head", keys: [{frame: 0, rotation: [0, 0, 0]}, {frame: 12, rotation: [0, 20, 0]}]}. Each entry works like set_key at frame / 30 seconds. Other keys stay in place. Follow with auto_tangents to smooth the motion.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `joint` | text | yes | Name of the driven part, for example RightUpperArm. |
+| `keys` | list of objects (1 to 2000 items) | yes | Give each frame once, in increasing order. Each entry needs rotation, position or both. |
+| `keys[].frame` | whole number, 0 to 9000 | yes | Whole frame, starting at 0 at 30 frames per second. |
+| `keys[].rotation` | 3 numbers |  | Joint-local rotation as Euler angles in degrees, applied in X, Y, Z order. |
+| `keys[].position` | 3 numbers |  | Joint-local offset from the rest pose, in studs. |
+| `keys[].interpolation` | one of `Cubic`, `Linear`, `Constant` |  | How the stretch from this key to the next is played: Cubic follows the tangents, Linear is straight, Constant holds. Default Cubic for a new key. |
 
 #### remove_key
 

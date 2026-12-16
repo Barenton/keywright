@@ -33,18 +33,22 @@ type Key = Store.Key
 
 local Ops = {}
 
+local function checkKey(where: string, key: any)
+	needVector(where, key.rotation, "rotation")
+	needVector(where, key.position, "position", Store.MAX_POSITION)
+	if key.rotation == nil and key.position == nil then
+		refuse(where, "give rotation, position or both.")
+	end
+	if key.interpolation ~= nil then
+		needOneOf(where, key.interpolation, "interpolation", Store.INTERPOLATIONS)
+	end
+end
+
 Ops.set_key = {
 	check = function(where: string, operation: any, joints: { [string]: any })
 		needJoint(where, operation.joint, joints)
 		needTime(where, operation.time, "time")
-		needVector(where, operation.rotation, "rotation")
-		needVector(where, operation.position, "position", Store.MAX_POSITION)
-		if operation.rotation == nil and operation.position == nil then
-			refuse(where, "give rotation, position or both.")
-		end
-		if operation.interpolation ~= nil then
-			needOneOf(where, operation.interpolation, "interpolation", Store.INTERPOLATIONS)
-		end
+		checkKey(where, operation)
 	end,
 
 	apply = function(_where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
@@ -57,6 +61,59 @@ Ops.set_key = {
 			if operation.position then
 				local curve = Store.channel(clip, operation.joint, `position.{letter}`, true) :: Instance
 				putKey(curve, operation.time, operation.position[axis], mode, changed)
+			end
+		end
+	end,
+}
+
+Ops.set_keys = {
+	check = function(where: string, operation: any, joints: { [string]: any })
+		needJoint(where, operation.joint, joints)
+		local keys = operation.keys
+		if type(keys) ~= "table" or #keys == 0 or #keys > Store.MAX_KEYS then
+			refuse(where, `keys must list from 1 to {Store.MAX_KEYS} frames.`)
+		end
+		local previous = -1
+		local expected = 1
+		for index, key in keys do
+			if index ~= expected then
+				refuse(where, "keys must be a list.")
+			end
+			expected += 1
+			local at = `{where}.keys[{index - 1}]`
+			if type(key) ~= "table" then
+				refuse(at, "give a frame and its rotation, position or both.")
+			end
+			if key.time ~= nil then
+				refuse(at, "use frame for set_keys or time in seconds for set_key.")
+			end
+			Need.needFrame(at, key.frame)
+			if key.frame <= previous then
+				refuse(at, "frames must be in increasing order. Put rotation and position for one frame together.")
+			end
+			checkKey(at, key)
+			previous = key.frame
+		end
+	end,
+
+	apply = function(_where: string, clip: Instance, operation: any, _context: Context, changed: Changed)
+		for _, kind in { "rotation", "position" } do
+			for axis, letter in { "x", "y", "z" } do
+				local updates: { Write.Update } = {}
+				for _, key in operation.keys do
+					if key[kind] then
+						local value = key[kind][axis]
+						table.insert(updates, {
+							time = key.frame / Store.FRAME_RATE,
+							value = if kind == "rotation" then math.rad(value) else value,
+							interpolation = key.interpolation,
+						})
+					end
+				end
+				if #updates > 0 then
+					local curve = Store.channel(clip, operation.joint, `{kind}.{letter}`, true) :: Instance
+					Write.putKeys(curve, updates, changed)
+				end
 			end
 		end
 	end,

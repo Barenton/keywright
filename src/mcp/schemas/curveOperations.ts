@@ -2,6 +2,19 @@
 import { z } from "zod";
 import { vec3, time, joint, position, rotation, rangeFrom, rangeTo, spanFrom, spanTo } from "./common.js";
 
+export const MAX_KEY_ENTRIES = 2000;
+const interpolation = z
+	.enum(["Cubic", "Linear", "Constant"])
+	.optional()
+	.describe("How the stretch from this key to the next is played: Cubic follows the tangents, Linear is straight, Constant holds. Default Cubic for a new key.");
+
+const frameKey = z.strictObject({
+	frame: z.number().int().min(0).max(9000).describe("Whole frame, starting at 0 at 30 frames per second."),
+	rotation,
+	position,
+	interpolation,
+}).refine((key) => key.rotation !== undefined || key.position !== undefined, "Give rotation, position or both for this frame.");
+
 export const curveOperations = [
 	z.object({
 		type: z
@@ -11,11 +24,20 @@ export const curveOperations = [
 		time: time("Key time in seconds."),
 		rotation: vec3.optional().describe("Joint-local rotation as Euler angles in degrees, X, Y, Z order, each its own curve."),
 		position: vec3.optional().describe("Joint-local offset from rest, in studs."),
-		interpolation: z
-			.enum(["Cubic", "Linear", "Constant"])
-			.optional()
-			.describe("How the stretch from this key to the next is played: Cubic follows the tangents, Linear is straight, Constant holds. Default Cubic for a new key."),
+		interpolation,
 	}).refine((op) => op.rotation !== undefined || op.position !== undefined, "set_key needs rotation or position as [x, y, z]. Give all three components together."),
+	z.strictObject({
+		type: z.literal("set_keys").describe('Curve clips only. Key several frames of one joint in one operation. For example, {type: "set_keys", joint: "Head", keys: [{frame: 0, rotation: [0, 0, 0]}, {frame: 12, rotation: [0, 20, 0]}]}. Each entry works like set_key at frame / 30 seconds. Other keys stay in place. Follow with auto_tangents to smooth the motion.'),
+		joint,
+		keys: z.array(frameKey).min(1).max(MAX_KEY_ENTRIES).superRefine((keys, context) => {
+			for (let i = 1; i < keys.length; i++) {
+				if (keys[i]!.frame <= keys[i - 1]!.frame) {
+					context.addIssue({ code: "custom", path: [i, "frame"], message: "Frames must increase. Put rotation and position for the same frame in one entry." });
+					return;
+				}
+			}
+		}).describe("Give each frame once, in increasing order. Each entry needs rotation, position or both."),
+	}),
 	z.object({
 		type: z.literal("remove_key").describe("Curve clips only. Remove a joint's keys at a time."),
 		joint,

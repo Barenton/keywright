@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Use `set_keys` to key several frames of one joint in a single edit operation. Give whole frame numbers at 30 fps, with rotation, position or both at each frame.
+
 ## [0.18.0] - 2026-12-15
 
 - Live View keeps feedback with the clip you were watching. Reading or editing a different clip leaves those notes waiting.

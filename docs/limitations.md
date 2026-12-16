@@ -20,7 +20,9 @@ What Keywright doesn't do, or doesn't do yet, and what has not been tried.
 - **Keyframe clips and curve clips** (`KeyframeSequence` and `CurveAnimation`). A keyframe clip can be converted to curves, but a curve clip can't be turned back into keyframes.
 - **Curve clips play at 30 frames a second.** Studio goes straight from frame to frame, so a key between frames is never shown at its own value. Keywright warns about such keys.
 - **Content Keywright doesn't understand is kept, not edited.** Anything else a clip holds is left as it is, and `validate_animation` counts it as `OTHER_CONTENT`.
-- **Limits per clip and per call:** clips up to 300 seconds long, up to 2,000 keyframes, or up to 2,000 keys per curve; up to 256 operations in one batch; up to 32 joints in one read or preview; up to 64 KiB of text in one read, with the rest in further reads.
+- **Clip limits.** A clip can run for 300 seconds and hold up to 2,000 keyframes or 2,000 keys per curve. A rest key added at frame zero counts toward the curve limit.
+- **Edit limits.** A batch holds up to 256 operations and up to 2,000 entries across `set_key` and `set_keys`. A frame with both rotation and position counts as one entry.
+- **Read limits.** A read or preview can name up to 32 joints. A read returns up to 64 KiB of text, with the rest available in further reads.
 - **Saved clips stay in the place.** Saving puts the clip where the Animation Editor keeps that rig's clips, inside the place. Keywright doesn't upload animations to Roblox; publish them from the Animation Editor. Save the place itself to keep them.
 - **Deleting a saved clip needs you.** An agent can ask to delete one of a rig's saved clips with `delete_saved_clip`, and you approve or reject it in the Keywright panel; nothing is deleted until you do, and one Studio undo puts it back.
 

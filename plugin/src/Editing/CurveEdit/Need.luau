@@ -29,6 +29,13 @@ local function needTime(where: string, value: any, field: string)
 	end
 end
 
+local function needFrame(where: string, frame: any)
+	local last = Store.MAX_TIME * Store.FRAME_RATE
+	if not isFinite(frame) or frame % 1 ~= 0 or frame < 0 or frame > last then
+		refuse(where, `frame must be a whole number from 0 to {last}.`)
+	end
+end
+
 local function needJoint(where: string, name: any, joints: { [string]: any })
 	if type(name) ~= "string" or not joints[name] then
 		refuse(where, `the rig has no joint "{tostring(name)}".`, "Call inspect_rig for the joint names.")
@@ -97,6 +104,7 @@ Need.milliseconds = milliseconds
 Need.rounded = rounded
 Need.refuse = refuse
 Need.needTime = needTime
+Need.needFrame = needFrame
 Need.needJoint = needJoint
 Need.needVector = needVector
 Need.needRange = needRange
