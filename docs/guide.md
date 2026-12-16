@@ -67,6 +67,12 @@ A keyframe clip can be converted to curves, but not the other way round.
 
 In a looping clip, an edit whose time range touches the end also changes the start, so the loop stays seamless. Each operation, with every argument, is in the [tool reference](tools.md#operations).
 
+### Weight and timing
+
+For a reach, start with the weight slightly back. At the next `pose_beat`, choose the front foot as `support_foot` and set `support_weight` to `0.5`. The hips move halfway from their current position toward that foot. Leave out `support_weight` for a full shift. The feet keep their positions at the beat. Use `pin` across the surrounding frames for a longer plant.
+
+Let the hand finish a few frames after the hips. Check the approach and recovery from the side. During a quick reach, try a small follow-through in the chest as the arm slows. Give the hips time to settle before returning the hand to rest.
+
 ## Checks
 
 `validate_animation` reports two kinds of finding. **Errors** mean the clip can't be saved, such as a pose for a joint the rig doesn't have. **Warnings** are measurements to look at, and never stop a save: a loop that doesn't close, a joint turning faster than a limit, a foot sliding or sinking into the floor. They are measurements, not taste: a fast punch can be meant. Every code is explained in [Errors and findings](errors.md).

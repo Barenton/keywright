@@ -97,7 +97,7 @@ local function block(
 		local placed = Pose.place({ joints = context.joints } :: any, transforms, Roblox.CFrame.new())
 		local foot = placed[operation.support_foot].Position
 		local offset = foot - placed.LowerTorso.Position
-		local shift = Roblox.Vector3.new(offset.X, 0, offset.Z)
+		local shift = Roblox.Vector3.new(offset.X, 0, offset.Z) * (operation.support_weight or 1)
 		local parent = placed.LowerTorso + shift
 		local drop = 0
 		for _, name in FEET do
@@ -159,6 +159,15 @@ Ops.pose_beat = {
 		end
 		if operation.support_foot ~= nil then
 			Need.needOneOf(where, operation.support_foot, "support_foot", { "LeftFoot", "RightFoot" })
+		end
+		local weight = operation.support_weight
+		if weight ~= nil then
+			if not operation.support_foot then
+				Need.refuse(where, "support_weight needs a support_foot.")
+			end
+			if not Need.isFinite(weight) or weight < 0 or weight > 1 then
+				Need.refuse(where, "support_weight must be from 0 to 1.")
+			end
 		end
 		if operation.reach ~= nil then
 			local reach = operation.reach

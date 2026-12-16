@@ -433,7 +433,8 @@ Curve clips only. Block a named pose as ordinary editable keys. Give at least on
 |---|---|---|---|
 | `name` | text, 1 to 100 characters | yes | Name of the animation marker for this beat. An existing marker at the frame keeps its value. |
 | `frame` | whole number, 0 to 9000 |  | Frame to pose, counting from 0 at 30 frames a second. Adds the marker there if needed. Omit to use an existing marker of this name that occurs once on a whole frame. |
-| `support_foot` | one of `LeftFoot`, `RightFoot` |  | Move the hips above this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach. |
+| `support_foot` | one of `LeftFoot`, `RightFoot` |  | Move the hips toward this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach. |
+| `support_weight` | number, 0 to 1 |  | Fraction of the horizontal distance from the current hips to support_foot. Use 0.25 for a slight lean before a reach, 0.5 for halfway, or 1 (default) for full support. Zero keeps the hips in place horizontally. |
 | `reach` | object |  | Hand and target for the reach. The position is in studs from the rig root, with X to its right, Y up and negative Z forward. |
 | `reach.hand` | one of `LeftHand`, `RightHand` | yes | Hand to place. |
 | `reach.position` | 3 numbers | yes | Target for the middle of the hand in studs from the rig root, along its axes. |

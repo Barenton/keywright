@@ -388,6 +388,7 @@ describe("MCP adapter over stdio", () => {
 			type: "pose_beat",
 			name: "Step",
 			support_foot: "LeftFoot",
+			support_weight: 0.4,
 			reach: { hand: "RightHand", position: [0.8, 0.6, -0.95] },
 			look_at: [0, 2, -8],
 		};
@@ -407,6 +408,14 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(plugin.received.length, before + 1);
 		const sent = plugin.received[before]?.params as { operations: unknown[] };
 		assert.deepEqual(sent.operations[2], beat);
+		for (const bad of [{ support_weight: -0.1 }, { support_weight: 1.1 }, { support_foot: undefined }]) {
+			const invalid = await mcp.callTool({
+				name: "edit_animation",
+				arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations: [{ ...beat, ...bad }] },
+			});
+			assert.equal(invalid.isError, true);
+		}
+		assert.equal(plugin.received.length, before + 1);
 	});
 
 	test("get_workspace says when a newer release is out", async () => {

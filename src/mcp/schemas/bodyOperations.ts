@@ -9,13 +9,14 @@ export const bodyOperations = [
 		type: z.literal("pose_beat").describe("Curve clips only. Block a named pose as ordinary editable keys. Give at least one of support_foot, reach or look_at. The hips move first, then the hand reaches and the head turns. The result lists each name and frame in posed_beats. An unreachable target gives the part, frame time and largest_miss_studs in out_of_reach_by_operation. To keep the supporting foot planted through the approach, follow the beat with a pin over those frames in the same batch."),
 		name: markerName.describe("Name of the animation marker for this beat. An existing marker at the frame keeps its value."),
 		frame: z.number().int().min(0).max(9000).optional().describe("Frame to pose, counting from 0 at 30 frames a second. Adds the marker there if needed. Omit to use an existing marker of this name that occurs once on a whole frame."),
-		support_foot: z.enum(["LeftFoot", "RightFoot"]).optional().describe("Move the hips above this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach."),
+		support_foot: z.enum(["LeftFoot", "RightFoot"]).optional().describe("Move the hips toward this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach."),
+		support_weight: z.number().finite().min(0).max(1).optional().describe("Fraction of the horizontal distance from the current hips to support_foot. Use 0.25 for a slight lean before a reach, 0.5 for halfway, or 1 (default) for full support. Zero keeps the hips in place horizontally."),
 		reach: z.object({
 			hand: z.enum(["LeftHand", "RightHand"]).describe("Hand to place."),
 			position: beatTarget.describe("Target for the middle of the hand in studs from the rig root, along its axes."),
 		}).optional().describe("Hand and target for the reach. The position is in studs from the rig root, with X to its right, Y up and negative Z forward."),
 		look_at: beatTarget.optional().describe("Turn the head toward this point in the same rig-root coordinates as the hand target."),
-	}),
+	}).refine((op) => op.support_weight === undefined || op.support_foot !== undefined, "support_weight needs a support_foot."),
 	z.object({
 		type: z
 			.literal("pin")

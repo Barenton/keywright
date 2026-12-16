@@ -56,6 +56,44 @@ case("block a reach and plant the supporting foot through the approach", functio
 	check("named in the saved clip format", #markers == 1 and Kit.near(markers[1].time, at))
 end)
 
+case("a partial weight shift travels from the current hips and keeps both feet", function()
+	for _, weight in { 0, 0.25, 0.5, 1 } do
+		local clip = Kit.squat(0.5, 0.15)
+		Kit.realRun(clip, {
+			{ type = "set_key", joint = "RightUpperLeg", time = 0.5, rotation = { 20, 0, 0 } },
+		})
+		local before = Kit.placedAt(clip, 0.5)
+		local result = Kit.realRun(clip, {
+			{ type = "pose_beat", name = "Load", frame = 15, support_foot = "RightFoot", support_weight = weight },
+		})
+		local pose = Kit.placedAt(clip, 0.5)
+		local wanted = before.LowerTorso.Position:Lerp(before.RightFoot.Position, weight)
+		check("sideways", math.abs(pose.LowerTorso.X - wanted.X) < 0.002)
+		check("forward", math.abs(pose.LowerTorso.Z - wanted.Z) < 0.002)
+		for _, foot in { "LeftFoot", "RightFoot" } do
+			check("foot held", (pose[foot].Position - before[foot].Position).Magnitude < 0.002)
+			check("foot facing", Kit.turnBetween(pose[foot], before[foot]) < 0.01)
+		end
+		check("feet reachable", result.frames_out_of_reach == 0)
+	end
+end)
+
+case("support weight requires a foot and a fraction", function()
+	for _, weight in { -0.1, 1.1, "half" :: any, 0 / 0, 0.5 } do
+		local ok = pcall(Kit.realRun, Kit.blank(), {
+			{
+				type = "pose_beat",
+				name = "Lean",
+				frame = 2,
+				support_foot = if weight == 0.5 then nil else "RightFoot",
+				support_weight = weight,
+				look_at = look,
+			},
+		})
+		check("invalid shift refused", not ok)
+	end
+end)
+
 case("a weight shift keeps an already raised foot in its pose", function()
 	local clip = Kit.blank()
 	Kit.realRun(clip, {
