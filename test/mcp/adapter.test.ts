@@ -172,8 +172,10 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(scan.isError, false);
 		assert.equal(scan.json.method, "scan_transition");
 		assert.deepEqual(scan.json.params, params);
+		const handoff = { clip_id: "clip_1", into: "saved:Idle", fade: 0, handoff: true };
+		assert.deepEqual((await callTool("scan_transition", { studio_session: SESSION, ...handoff })).json.params, handoff);
 		const before = plugin.received.length;
-		for (const bad of [{ compact: 1 }, { fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {
+		for (const bad of [{ handoff: 1 }, { compact: 1 }, { fade: -1 }, { fade: 3 }, { frame_from: 1.5 }, { frame_to: -1 }, { floor_studs: 0 }, { into: "" }]) {
 			assert.equal((await mcp.callTool({ name: "scan_transition", arguments: { ...args, ...bad } })).isError, true);
 		}
 		assert.equal(plugin.received.length, before);
@@ -609,10 +611,14 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(result.isError, false);
 		assert.deepEqual(result.json.counts, {});
 		assert.deepEqual(result.json.thresholds, { loop_rotation_degrees: 5 });
+		const check = { clip_id: "clip_1", continuity: true };
+		await callTool("validate_animation", { studio_session: SESSION, ...check });
+		assert.deepEqual(plugin.received.at(-1)?.params, check);
 		// A limit that does not exist is refused before Studio hears of it.
 		const before = plugin.received.length;
 		const refused = await mcp.callTool({ name: "validate_animation", arguments: { studio_session: SESSION, clip_id: "clip_1", thresholds: { speed: 1 } } });
 		assert.equal(refused.isError, true);
+		assert.equal((await mcp.callTool({ name: "validate_animation", arguments: { studio_session: SESSION, clip_id: "clip_1", continuity: 1 } })).isError, true);
 		assert.equal(plugin.received.length, before);
 	});
 
@@ -671,6 +677,22 @@ describe("MCP adapter over stdio", () => {
 		assert.equal(sent.capture, undefined);
 		assert.equal(sent.render, undefined);
 		assert.equal((await mcp.callTool({ name: "preview_animation", arguments: { ...args, studio_view: "scene" } })).isError, true);
+	});
+
+	test("Studio playback forwards both ranges without requesting a screenshot", async () => {
+		const args = {
+			studio_session: SESSION, clip_id: "clip_1", studio_view: "front", studio_playback: true,
+			times: [0, 1], compare_with: "previous", compare_times: [0.1, 0.8],
+		};
+		const { content, json } = await callTool("preview_animation", args);
+		assert.equal(content.length, 1);
+		assert.equal(json.pose, undefined);
+		const sent = plugin.received.at(-1)?.params as Record<string, unknown>;
+		assert.equal(sent.studio_playback, true);
+		assert.deepEqual(sent.times, args.times);
+		assert.deepEqual(sent.compare_times, args.compare_times);
+		assert.equal(sent.capture, undefined);
+		assert.equal((await mcp.callTool({ name: "preview_animation", arguments: { ...args, studio_playback: "yes" } })).isError, true);
 	});
 
 	test("a picture of the pose is drawn by the relay and returned as an image block", async () => {

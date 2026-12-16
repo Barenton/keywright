@@ -1,17 +1,19 @@
 --!strict
--- Still poses in a separate Studio window. Only the driven parts are drawn.
+-- Poses and synchronized playback in a separate Studio window. Only the driven parts are drawn.
 -- The window has no access to the scene camera and sends no pixels to the relay.
 
 local Rig = require("../Rigs/Rig")
 local Pose = require("../Rigs/Pose")
+local StudioPlayer = require("./StudioPlayer")
 
 local StudioView = {}
+local stopPlayer: (() -> ())? = nil
 local owner: Plugin? = nil
 local window: DockWidgetPluginGui? = nil
 local generation = 0
 local title = "Keywright Poses"
 
-local directions: { [string]: Vector3 } = {
+local directions: { [string]: Vector3? } = {
 	front = Vector3.new(0, 0, -1),
 	back = Vector3.zAxis,
 	right = Vector3.xAxis,
@@ -30,6 +32,10 @@ end
 
 function StudioView.clear()
 	generation += 1
+	if stopPlayer then
+		stopPlayer()
+		stopPlayer = nil
+	end
 	if window then
 		window.Enabled = false
 		window:ClearAllChildren()
@@ -51,7 +57,8 @@ end
 
 -- Keep meshes and surface details. Never parent a rig's scripts, sounds, constraints
 -- or UI into the widget, even for a single frame.
-local function still(world: WorldModel, scan: Rig.Scan, parts: { Pose.Part })
+local function populate(world: WorldModel, scan: Rig.Scan, parts: { Pose.Part })
+	local copies: { [string]: BasePart } = {}
 	for _, part in parts do
 		local copy = scan.joints[part.name].part1:Clone()
 		for _, child in copy:GetDescendants() do
@@ -70,7 +77,9 @@ local function still(world: WorldModel, scan: Rig.Scan, parts: { Pose.Part })
 		copy.Anchored = true
 		copy.CFrame = CFrame.new(table.unpack(part.cframe))
 		copy.Parent = world
+		copies[part.name] = copy
 	end
+	return copies
 end
 
 local function tile(
@@ -79,8 +88,8 @@ local function tile(
 	rows: number,
 	column: number,
 	row: number,
-	label: string
-): ViewportFrame
+	primary: boolean
+): (ViewportFrame, TextLabel)
 	local cell = Instance.new("Frame")
 	cell.BorderSizePixel = 0
 	cell.BackgroundColor3 = Color3.fromRGB(29, 32, 39)
@@ -99,15 +108,15 @@ local function tile(
 	text.Size = UDim2.new(1, 0, 0, 24)
 	text.Position = UDim2.new(0, 0, 1, -24)
 	text.Font = Enum.Font.BuilderSansMedium
-	text.TextColor3 = if row == 1 then Color3.fromRGB(155, 210, 255) else Color3.fromRGB(255, 198, 134)
+	text.TextColor3 = if primary then Color3.fromRGB(155, 210, 255) else Color3.fromRGB(255, 198, 134)
 	text.TextTruncate = Enum.TextTruncate.AtEnd
-	text.Text = label
+	text.Text = ""
 	text.TextSize = 14
 	text.Parent = cell
-	return viewport
+	return viewport, text
 end
 
-local function draw(scan: Rig.Scan, response: any, view: string, current: () -> boolean)
+local function draw(scan: Rig.Scan, response: any, view: string, playback: any, current: () -> boolean)
 	local at = generation
 	local gui = panel()
 	if at ~= generation or not current() then
@@ -115,27 +124,50 @@ local function draw(scan: Rig.Scan, response: any, view: string, current: () -> 
 	end
 	local board = Instance.new("Frame")
 	board.BackgroundColor3 = Color3.fromRGB(56, 61, 71)
-	board.Size = UDim2.fromScale(1, 1)
+	board.Size = UDim2.new(1, 0, 1, if playback then -StudioPlayer.HEIGHT else 0)
 	board.Parent = gui
-	local pose = response.pose
+	local pose = playback or response.pose
 	local frames = pose.frames or { pose.parts }
 	local rows = if pose.compare then 2 else 1
-	local direction = directions[view]
+	local direction = directions[view] :: Vector3
 	local basis = CFrame.lookAt(Vector3.zero, -direction, if view == "top" then -Vector3.zAxis else Vector3.yAxis)
 	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
 	local cells = {}
+	local updates: { (number) -> () } = {}
 	for row = 1, rows do
-		for i, parts in (if row == 1 then frames else pose.compare) do
-			local time = if response.frames then response.frames[i].time else response.time
-			if row == 2 then
-				time = response.compared.differences[i].other_time or time
+		local primary = row == 1
+		local strip = if primary then frames else pose.compare
+		local name = if primary
+			then response.clip_id .. " · " .. response.revision
+			else (pose.comparisonLabel or response.compared.name)
+		for i, parts in strip do
+			if not playback or i == 1 then
+				local viewport, label
+				if playback then
+					viewport, label = tile(board, rows, 1, row, 1, primary)
+				else
+					viewport, label = tile(board, #frames, rows, i, row, primary)
+				end
+				table.insert(cells, viewport)
+				local world = Instance.new("WorldModel")
+				world.Parent = viewport
+				local copies = populate(world, scan, parts)
+				if playback then
+					local times = if primary then playback.times else playback.otherTimes
+					table.insert(updates, function(index)
+						for _, part in strip[index] do
+							copies[part.name].CFrame = CFrame.new(table.unpack(part.cframe))
+						end
+						label.Text = string.format("%.3f s   %s", times[index], name)
+					end)
+				else
+					local time = if response.frames then response.frames[i].time else response.time
+					if not primary then
+						time = response.compared.differences[i].other_time or time
+					end
+					label.Text = string.format("%.3f s   %s", time, name)
+				end
 			end
-			local name = if row == 1 then response.clip_id .. " · " .. response.revision else response.compared.name
-			local viewport = tile(board, #frames, rows, i, row, string.format("%.3f s   %s", time, name))
-			table.insert(cells, viewport)
-			local world = Instance.new("WorldModel")
-			world.Parent = viewport
-			still(world, scan, parts)
 			for _, part in parts do
 				local cf = basis:ToObjectSpace(CFrame.new(table.unpack(part.cframe)))
 				local half = Vector3.new(table.unpack(part.size)) * 0.5
@@ -160,12 +192,31 @@ local function draw(scan: Rig.Scan, response: any, view: string, current: () -> 
 		viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 		fit()
 	end
+	if playback then
+		stopPlayer = StudioPlayer.mount(gui, playback.duration, #playback.times, function(index)
+			for _, update in updates do
+				update(index)
+			end
+		end)
+	end
 	gui.Enabled = true
 end
 
-function StudioView.show(scan: Rig.Scan, response: any, view: string, current: () -> boolean)
+function StudioView.show(
+	scan: Rig.Scan,
+	response: any,
+	view: string,
+	playback: any,
+	current: () -> boolean
+): {
+	status: string,
+	reason: string?,
+	window: string?,
+	view: string?,
+	playback_frames: number?,
+}
 	StudioView.clear()
-	local ok = pcall(draw, scan, response, view, current)
+	local ok = pcall(draw, scan, response, view, playback, current)
 	if not ok then
 		StudioView.clear()
 		return {
@@ -173,7 +224,7 @@ function StudioView.show(scan: Rig.Scan, response: any, view: string, current: (
 			reason = "Studio could not show these poses. Use render for a schematic preview.",
 		}
 	end
-	return { status = "shown", window = title, view = view }
+	return { status = "shown", window = title, view = view, playback_frames = if playback then #playback.times else nil }
 end
 
 return StudioView

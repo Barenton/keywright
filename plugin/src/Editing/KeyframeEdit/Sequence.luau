@@ -138,4 +138,10 @@ function Sequence.animated(sequence: Instance): { string }
 	return names
 end
 
+-- The Animation Editor writes this metadata alongside the keyframes on
+-- R15. Only the standalone data object is part of the native layout.
+function Sequence.isRigData(sequence: Instance, child: Instance): boolean
+	return child.ClassName == "AnimationRigData" and child.Parent == sequence and #child:GetChildren() == 0
+end
+
 return Sequence

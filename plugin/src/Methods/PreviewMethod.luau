@@ -9,6 +9,7 @@ local Codec = require("../Core/Codec")
 local Digest = require("../Inspection/Digest")
 local Edit = require("../Editing/Edit")
 local Errors = require("../Core/Errors")
+local PlaybackRange = require("../Preview/PlaybackRange")
 local Pose = require("../Rigs/Pose")
 local Preview = require("../Preview/Preview")
 local StudioView = require("../Preview/StudioView")
@@ -46,8 +47,23 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		local fingerprint = Digest.of(other)
 		local checkpoint = Preview.scanCheckpoint()
 		local feet = if scan.joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
+		local hips = if scan.joints.Torso then "Torso" else "LowerTorso"
+		local tracks = if params.handoff then { feet[1], feet[2], hips } else feet
 		local function sample(at: number, from: number, offsets: { number })
 			checkpoint()
+			local before = nil
+			if params.handoff and params.fade == 0 then
+				-- A hard cut can replace the source before the first sample.
+				local pose = Preview.run({
+					model = model,
+					sequence = working.instance,
+					time = at,
+					parent = workspace,
+					joints = Rig.order(scan.joints),
+				})
+				before = Pose.track(scan, pose.transforms, CFrame.new(), { hips })[hips].position
+				checkpoint()
+			end
 			local result = Preview.run({
 				model = model,
 				sequence = working.instance,
@@ -56,9 +72,18 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				interrupt = { sequence = other, at = at, from = from, fade = params.fade, offsets = offsets },
 			})
 			local heights = {}
-			for _, moment in result.moments or {} do
-				local parts = Pose.track(scan, moment.transforms, CFrame.new(), feet)
-				table.insert(heights, { LeftFoot = parts[feet[1]].lowest, RightFoot = parts[feet[2]].lowest })
+			if not result.moments then
+				return heights
+			end
+			for _, moment in result.moments do
+				local parts = Pose.track(scan, moment.transforms, CFrame.new(), tracks)
+				table.insert(heights, {
+					LeftFoot = parts[feet[1]].lowest,
+					RightFoot = parts[feet[2]].lowest,
+					hips = if params.handoff then parts[hips].position else nil,
+					outgoing = if params.handoff then moment.weights[1] else nil,
+					before = before,
+				})
 			end
 			return heights
 		end
@@ -87,7 +112,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		return report
 	end
 
-	local function samplePreview(params: any, working: Clips.Working, model: Model, scan: Rig.Scan): any
+	local function samplePreview(params: any, working: Clips.Working, model: Model, scan: Rig.Scan, playback: any): any
 		local function usableTime(value: any): boolean
 			return type(value) == "number" and value == value and value >= 0 and value <= Edit.MAX_TIME
 		end
@@ -239,7 +264,7 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			end
 			-- The parts to follow: the ones asked for, or the ends of the limbs, the head
 			-- and the hips.
-			local followed = if #track == 0 or params.include_defaults == true
+			local followed: { string } = if #track == 0 or params.include_defaults == true
 				then Rig.followed(scan.joints, track, MAX_TRACKS)
 				else track
 			if #followed > MAX_TRACKS then
@@ -420,6 +445,43 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				otherName = (other :: Instance).Name
 				otherDuration = Clips.duration(other :: Instance)
 			end
+			-- Keep the intermediate poses entirely in Studio. Only the requested
+			-- endpoints contribute to the usual comparison and schematic.
+			local function sampleRange(sequence: Instance, range: { number })
+				local sampled = Preview.run({
+					model = model,
+					sequence = sequence,
+					time = range[1],
+					frameTimes = range,
+					joints = sampledJoints,
+					parent = workspace,
+				}).frames :: { { [string]: CFrame } }
+				local strip = {}
+				for _, transforms in sampled do
+					table.insert(strip, Pose.parts(scan, transforms, CFrame.new()))
+				end
+				return strip, { { transforms = sampled[1] }, { transforms = sampled[#sampled] } }
+			end
+			local endpoints, comparedEndpoints = nil, nil
+			if playback then
+				local primary, secondary, span =
+					PlaybackRange.times(times, duration, otherTimes, if other then otherDuration else nil)
+				local fingerprint = if other then Digest.of(other) else nil
+				playback.duration = span
+				playback.times = primary
+				playback.frames, endpoints = sampleRange(working.instance, primary)
+				if other and secondary then
+					playback.otherTimes = secondary
+					local ref = params.compare_with
+					if ref == "previous" or string.match(ref, "^r%d+$") then
+						playback.comparisonLabel = working.id .. " · " .. ref
+					end
+					playback.compare, comparedEndpoints = sampleRange(other, secondary)
+					if fingerprint ~= Digest.of(other) then
+						Errors.throw("PREVIEW_UNAVAILABLE", "The comparison clip changed during playback sampling.")
+					end
+				end
+			end
 			local frames, poses, moments = {}, {}, {}
 			local shownTimes: { number } = {}
 			local otherPoses, differences = {}, {}
@@ -431,13 +493,15 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 						"Preview it again."
 					)
 				end
-				local sample = Preview.run({
-					model = model,
-					sequence = working.instance,
-					time = at,
-					joints = sampledJoints,
-					parent = workspace,
-				})
+				local sample = if endpoints
+					then endpoints[index]
+					else Preview.run({
+						model = model,
+						sequence = working.instance,
+						time = at,
+						joints = sampledJoints,
+						parent = workspace,
+					})
 				local shown = math.min(at, duration)
 				local tracked = if #track > 0 then Pose.track(scan, sample.transforms, CFrame.new(), track) else nil
 				if tracked then
@@ -455,13 +519,15 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				end
 				if other then
 					local otherAt = if otherTimes then otherTimes[index] else at
-					local second = Preview.run({
-						model = model,
-						sequence = other,
-						time = otherAt,
-						joints = sampledJoints,
-						parent = workspace,
-					})
+					local second = if comparedEndpoints
+						then comparedEndpoints[index]
+						else Preview.run({
+							model = model,
+							sequence = other,
+							time = otherAt,
+							joints = sampledJoints,
+							parent = workspace,
+						})
 					-- How far apart the two clips put the rig's parts at this moment.
 					local apart = Pose.compare(
 						Pose.place(scan, sample.transforms, CFrame.new()),
@@ -575,9 +641,16 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				Errors.throw("INVALID_ARGUMENT", "studio_view needs a camera direction and one to four times.")
 			end
 		end
-		local response = samplePreview(params, working, model, scan)
+		local playback = nil
+		if params.studio_playback == true then
+			if not view or type(params.times) ~= "table" or #params.times ~= 2 or params.interrupt ~= nil then
+				Errors.throw("INVALID_ARGUMENT", "studio_playback needs studio_view and two times. Omit interrupt.")
+			end
+			playback = {}
+		end
+		local response = samplePreview(params, working, model, scan, playback)
 		if view then
-			response.studio_view = StudioView.show(scan, response, view, function()
+			response.studio_view = StudioView.show(scan, response, view, playback, function()
 				return working.instance.Parent ~= nil
 					and Clips.revisionOf(working) == response.revision
 					and model.Parent ~= nil

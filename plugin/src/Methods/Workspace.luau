@@ -8,7 +8,9 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Capture = require("../Preview/Capture")
 local Clips = require("../Storage/Clips")
+local Curves = require("../Editing/Curves")
 local Notes = require("../Storage/Notes")
+local Operations = require("../Editing/Operations")
 local Pose = require("../Rigs/Pose")
 local Proposals = require("../Storage/Proposals")
 local Rig = require("../Rigs/Rig")
@@ -92,6 +94,8 @@ function Workspace.install(methods: { [string]: (params: any) -> any }, kit: Sha
 		local result = description :: any
 		result.rig_id = rigId
 		if description.supported then
+			result.capabilities = Curves.capabilities(scan.joints)
+			result.capabilities.keyframes = Operations.types()
 			-- Which way each joint turns, so that a pose need not be found by trial.
 			result.turns = Pose.turns(scan, CFrame.new())
 			result.turns_note = Pose.TURNS_NOTE

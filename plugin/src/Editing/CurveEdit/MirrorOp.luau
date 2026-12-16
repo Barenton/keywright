@@ -8,10 +8,8 @@ local Rig = require("../../Rigs/Rig")
 local Store = require("./Store")
 local Write = require("./Write")
 
-local asymmetry = Body.asymmetry
 local count = Frames.count
 local counterpart = Body.counterpart
-local hasGeometry = Body.hasGeometry
 local isFinite = Need.isFinite
 local MIRROR_SIGN = Body.MIRROR_SIGN
 local needJoints = Need.needJoints
@@ -42,13 +40,6 @@ Ops.mirror = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.baseOrder(joints)) then
-			refuse(where, "this rig's joints could not be measured, so it cannot be mirrored.")
-		end
-		local problem = asymmetry(joints)
-		if problem then
-			refuse(where, `this rig's sides are not mirror images, so a mirror would not be exact: {problem}`)
-		end
 		local offset = operation.offset or 0
 		local duration = Store.duration(clip)
 		if offset ~= 0 and not (clip :: any).Loop then

@@ -62,19 +62,26 @@ function Rig.baseOrder(joints: { [string]: any }): { string }
 	return if joints.Torso then Rig.R6_ORDER else Rig.R15_ORDER
 end
 
--- Extra joints are leaves, so they follow the body in a stable order.
-function Rig.order(joints: { [string]: any }): { string }
-	local base = Rig.baseOrder(joints)
+function Rig.additionalNames(joints: { [string]: any }): { string }
 	local extras = {}
 	for name, joint in joints do
 		if type(joint) == "table" and joint.additional then
 			table.insert(extras, name)
 		end
 	end
+	if #extras > 1 then
+		table.sort(extras)
+	end
+	return extras
+end
+
+-- Extra joints are leaves, so they follow the body in a stable order.
+function Rig.order(joints: { [string]: any }): { string }
+	local base = Rig.baseOrder(joints)
+	local extras = Rig.additionalNames(joints)
 	if #extras == 0 then
 		return base
 	end
-	table.sort(extras)
 	local names = table.clone(base)
 	for _, name in extras do
 		table.insert(names, name)
@@ -86,7 +93,7 @@ end
 -- for this body up to the sample limit.
 function Rig.followed(joints: { [string]: any }, track: { string }, limit: number): { string }
 	local names = table.clone(track)
-	local defaults = if joints.Torso
+	local defaults: { string } = if joints.Torso
 		then Rig.R6_ORDER
 		else { "Head", "LeftFoot", "LeftHand", "LowerTorso", "RightFoot", "RightHand" }
 	for _, name in defaults do
@@ -362,7 +369,7 @@ function Rig.describe(model: Model, detail: boolean?): (Description, Scan)
 	local nonKinematic: { string } = {}
 	local names: { string } = {}
 	local count = 0
-	local order = if rigType == "R6" and not scan.joints.Torso then Rig.R6_ORDER else Rig.order(scan.joints)
+	local order: { string } = if rigType == "R6" and not scan.joints.Torso then Rig.R6_ORDER else Rig.order(scan.joints)
 	for _, name in order do
 		local joint = scan.joints[name]
 		if not joint then

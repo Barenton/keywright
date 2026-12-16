@@ -40,7 +40,7 @@ function Pose.place(scan: Rig.Scan, transforms: { [string]: CFrame }, identity: 
 		local parent = placed[Rig.parent(name, scan.joints) :: string]
 		local transform = transforms[name] or (if joint.additional then identity else nil)
 		if not parent or not transform then
-			Errors.throw("PREVIEW_UNAVAILABLE", `The pose of "{name}" could not be worked out.`)
+			return Errors.throw("PREVIEW_UNAVAILABLE", `The pose of "{name}" could not be worked out.`)
 		end
 		local c0, c1 = Rig.rest(joint)
 		placed[name] = parent * c0 * transform * c1:Inverse()

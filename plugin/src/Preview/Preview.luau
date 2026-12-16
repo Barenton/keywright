@@ -55,6 +55,8 @@ export type Request = {
 	model: Model,
 	sequence: Instance,
 	time: number,
+	-- Local playback can sample a whole range on the same disposable rig.
+	frameTimes: { number }?,
 	joints: { string }?,
 	-- Where the clone is placed while it exists.
 	parent: Instance,
@@ -78,6 +80,7 @@ export type Request = {
 }
 
 export type Result = {
+	frames: { { [string]: CFrame } }?,
 	transforms: { [string]: CFrame },
 	-- Where each driven part of the clone is, relative to its root part, as Studio has
 	-- placed it after the seek. Only when asked for.
@@ -161,7 +164,8 @@ end
 
 -- A scan makes a fresh clone at each start. Cancellation also applies between
 -- those runs, when the last clone is gone and there is no active preview.
-function Preview.scanCheckpoint(): () -> ()
+function Preview.scanCheckpoint(label: string?): () -> ()
+	local name = label or "transition"
 	local engine = Sampler.engine()
 	local before = cancellations
 	local lastYield = engine.clock()
@@ -172,9 +176,11 @@ function Preview.scanCheckpoint(): () -> ()
 			lastYield = engine.clock()
 		end
 		if cancellations ~= before then
-			unavailable("The transition scan was cancelled.")
+			unavailable("The " .. name .. " scan was cancelled.")
 		elseif engine.clock() > deadline then
-			unavailable("The transition scan timed out. Try a shorter frame range.")
+			unavailable(
+				"The " .. name .. " scan timed out. Try a shorter " .. (if label then "clip." else "frame range.")
+			)
 		end
 	end
 end
@@ -469,6 +475,18 @@ function Preview.run(request: Request): Result
 				moments = moments,
 				priorities = priorities,
 			}
+		end
+		if request.frameTimes then
+			local frames = {}
+			for _, time in request.frameTimes do
+				if run.cancelled then
+					unavailable(run.cancelled)
+				end
+				Sampler.seek(sampler, time)
+				checkBudget()
+				table.insert(frames, Sampler.transforms(sampler, request.joints))
+			end
+			return { transforms = frames[1], frames = frames }
 		end
 		Sampler.seek(sampler, request.time)
 		checkBudget()

@@ -154,7 +154,7 @@ export function registerWorkspaceTools(server: McpServer, { broker, call }: Stud
 		"inspect_rig",
 		{
 			description:
-				"Describe a rig: joint names, hierarchy, joint class (Motor6D or AnimationConstraint) and rest transforms. Returns a summary unless detail is true.",
+				"List the rig's joints, how they turn and which edits are available. capabilities.curves and capabilities.keyframes list operations by clip format. Check can_mirror before using mirror or copy_pose with mirror. Operations in body_only exclude additional_joints. Request detail for the hierarchy and rest transforms.",
 			inputSchema: {
 				studio_session: studioSession,
 				rig_id: z.string().describe("Which rig: a rig_id from get_workspace."),

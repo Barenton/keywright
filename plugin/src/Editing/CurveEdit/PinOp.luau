@@ -1,6 +1,7 @@
 --!strict
 -- Holding a hand or foot in place, on a moving floor, against another part, or rolling.
 
+local ArmSupport = require("./ArmSupport")
 local Frames = require("./Frames")
 local Body = require("./Body")
 local Limb = require("../../Rigs/Limb")
@@ -238,7 +239,8 @@ Ops.pin = {
 			local p = operation.position
 			tipLocal = Roblox.CFrame.new(p[1], p[2], p[3]) * (tipLocal - tipLocal.Position)
 		end
-		if operation.on_floor then
+		local floor = if operation.on_floor then floorOf(joints) else nil
+		if floor then
 			-- Where it is, but set flat, turned only about the vertical, with its underside
 			-- on the floor.
 			local here = tipLocal.Position
@@ -248,7 +250,7 @@ Ops.pin = {
 				heading = Roblox.Vector3.new(0, 0, -1)
 			end
 			local size = joints[chain[3]].part1.Size
-			local standing = Roblox.Vector3.new(here.X, floorOf(joints) + size.Y / 2, here.Z)
+			local standing = Roblox.Vector3.new(here.X, floor + size.Y / 2, here.Z)
 			tipLocal = Roblox.CFrame.lookAt(standing, standing + heading.Unit)
 		end
 		-- With a toe or heel pivot, that point of the foot is what stays put, and the foot
@@ -269,8 +271,8 @@ Ops.pin = {
 				local p = operation.position
 				pointLocal = Roblox.Vector3.new(p[1], p[2], p[3])
 			end
-			if operation.on_floor then
-				pointLocal = Roblox.Vector3.new(pointLocal.X, floorOf(joints), pointLocal.Z)
+			if floor then
+				pointLocal = Roblox.Vector3.new(pointLocal.X, floor, pointLocal.Z)
 				-- Flat on the floor before it rolls: turned only about the vertical.
 				local look = heldTurn.LookVector
 				local heading = Roblox.Vector3.new(look.X, 0, look.Z)
@@ -380,6 +382,8 @@ Ops.pin = {
 		end
 
 		local frames: { { time: number, transforms: { CFrame } } } = {}
+		local hand = operation.part == "LeftHand" or operation.part == "RightHand"
+		local support: { ArmSupport.Frame }? = if hand and full and floor then {} else nil
 		local missed, worst, softened = 0, 0, 0
 		local missedFrom, missedTo = math.huge, -math.huge
 		local far, near = 0, 0
@@ -491,6 +495,12 @@ Ops.pin = {
 					soft = if operation.soft then operation.soft * weight else nil,
 				})
 			local result = solution.transforms
+			if support then
+				-- Keep the free pose at the outer edges and the exact pole
+				-- direction throughout a hold that specifies one.
+				local fixed = weight <= 0 or (weight >= 1 and poleLocal ~= nil)
+				table.insert(support, ArmSupport.frame(placed[Rig.R15_PARENTS[chain[1]]], limb, result, fixed))
+			end
 			if weight >= 1 and not solution.beyond and solution.miss > 0.001 then
 				-- Short of the point only because the reach was softened.
 				softened = math.max(softened, solution.miss)
@@ -506,6 +516,10 @@ Ops.pin = {
 				end
 			end
 			table.insert(frames, { time = time, transforms = result })
+		end
+
+		if support and floor then
+			ArmSupport.apply(support, limb, floor, poleLocal ~= nil)
 		end
 
 		-- The three joints' rotation keys in the range are replaced by one key a frame.

@@ -41,7 +41,8 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 					.describe("With samples: where to start following, in seconds. Default 0. Over a short stretch the samples come close together: 48 over 1.6 seconds is one every frame, which finds a one-frame jump where a pin or place_on_floor begins or ends."),
 				sample_to: z.number().finite().min(0).max(300).optional().describe("With samples: where to stop following, in seconds. Default the clip's end."),
 				render: z.boolean().optional().describe("Include a schematic picture of the pose, drawn from the sampled joint positions."),
-				studio_view: z.enum(VIEWS).optional().describe("Open Keywright Poses in Studio with the rig's driven parts at time or up to four times. With compare_with, the second clip appears below at the same scale. The window stays in Studio. Use render for a separate schematic image in the result. Omit samples."),
+				studio_view: z.enum(VIEWS).optional().describe("Open Keywright Poses in Studio with the rig's driven parts at time or up to four times. With compare_with, both clips share a scale. The second appears below for stills and alongside for playback. The window stays in Studio. Use render for a separate schematic image in the result. Omit samples."),
+				studio_playback: z.boolean().optional().describe("With studio_view and exactly two increasing times, play and scrub up to 10 seconds in Studio. With compare_with both clips share a playhead. Use compare_times to align different ranges. Omit interrupt. Only the endpoints are returned."),
 				views: z
 					.array(z.enum(VIEWS))
 					.min(1)
@@ -146,6 +147,7 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 				into: z.string().min(1).max(120).describe('Incoming clip on the same rig. Give a working copy id, "saved:" followed by a name, "source", "previous" or a revision such as "r7".'),
 				fade: z.number().finite().min(0).max(2).describe("Fade duration in seconds. A three-frame fade takes 0.1 seconds."),
 				from: time("Fixed start time in the incoming clip, in seconds. Default 0.").optional(),
+				handoff: z.boolean().optional().describe("For a one-shot returning to idle, start one fade before the final key. Measure horizontal hip displacement, the largest hip step and foot clearance. Follow the outgoing weight for up to half a second past the key. If handoff.released is false, the measurement ends mid-blend. Replay with handoff.at and handoff.times. Omit match_phase and the frame range."),
 				match_phase: z.boolean().optional().describe("For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase."),
 				compact: z.boolean().optional().describe("Replace per-frame lists with below_floor_ranges, inclusive [first, last] frame pairs. For preview_animation use worst.at and worst.from in interrupt and pass worst.times as times."),
 				frame_from: z.number().int().min(0).optional().describe("First source frame to check, counting from 0."),

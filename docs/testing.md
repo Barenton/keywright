@@ -31,11 +31,16 @@ On Windows, with the adapter in WSL, on rigs with `Motor6D` joints and rigs with
 
 ## Pose and rig checks in Studio
 
+- Replayed a fall with the hand held on the floor for four frames. With and without a specified elbow direction, the shoulder turned more evenly, the hand kept its position and facing, and both arm segments stayed above the floor after key reduction. Two successive `repin` operations produced identical samples.
+- Checked six loops whose first and last poses matched but whose velocity reversed at the join. Both the linear and angular changes showed up on keyframe and curve clips on R6, R15 and an R15 rig with an extra joint. Turning off looping removed the seam findings.
+- Replayed 16 clips with the optional continuity scan. Their content hashes and ordinary validation results stayed the same. Checked ten one-shots against two idles with fades of zero, five and ten frames. At the final key, the outgoing track took nine frames to reach zero weight even with a zero fade.
+- Compared the last and first poses of those 16 clips with the restart measurements. Two falls moved the hips horizontally by 1.29 and 2.95 studs. Revised copies returned to their starting poses after saving and reopening. Checked endings between frames on R6, R15 and an extra joint with both curve and keyframe clips.
 - Compared up to four poses with another clip in the Poses window. Turning access off removed the rendered parts and closed the window.
 - Saved and reopened curve clips on an R6 block rig and an R15 rig with an extra `Tail` motor. The sampled joint angles matched after reopening. The R6 check also covered mirroring, a refused pin and conversion of a keyframe clip with a delayed head turn.
-- Compared full and compact transition scans for a walk and a run in both directions. Replaying the worst run-to-walk start reproduced the measured depth of 0.102 studs.
-
-These checks used Studio playback and Keywright’s saved clips. Loading the R6 and extra-joint examples by hand in the Animation Editor remains unverified.
+- Compared full and compact transition scans for a walk and a run in both directions. Replaying the worst run-to-walk start with a three-frame fade reproduced the measured depth of 0.102 studs. Across fades of two, three, five and eight frames, seven of 204 starts exceeded 0.1 studs when the incoming clip started at zero. Matching stride phase kept all 204 within that limit on this pair.
+- Played and edited both keyframe and curve clips in Studio’s Animation Editor on R6 and on R15 with a tail. Moved the middle pose from frame 12 to frame 15, then opened each **Automatic Save** in Keywright. The three sampled poses matched the originals at the corresponding times. The event marker stayed at frame 12. Each round trip stayed in one Studio session.
+- Checked the operations reported for R6 and R15, including an asymmetric R6 rig. Unsupported batches failed before loading the referenced clip and left the revision and content unchanged.
+- Played a one-second walk alongside a 0.7-second run. At the midpoint the two clocks read 0.500 and 0.350 seconds. Checked scrubbing, looping, half speed, stopping at the end and comparison with the previous revision. With the shorter clip first and no retiming, the run held at 0.700 seconds while the walk reached 1.000. Turning access off during playback emptied the window.
 
 ## Checked in Studio by hand
 

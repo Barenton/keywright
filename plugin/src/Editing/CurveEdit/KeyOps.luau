@@ -8,10 +8,8 @@ local Rig = require("../../Rigs/Rig")
 local Store = require("./Store")
 local Write = require("./Write")
 
-local asymmetry = Body.asymmetry
 local count = Frames.count
 local counterpart = Body.counterpart
-local hasGeometry = Body.hasGeometry
 local isFinite = Need.isFinite
 local MIRROR_SIGN = Body.MIRROR_SIGN
 local near = Frames.near
@@ -333,18 +331,6 @@ Ops.copy_pose = {
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
 		local mirrored = operation.mirror == true
-		if mirrored then
-			if not hasGeometry(joints, Rig.baseOrder(joints)) then
-				refuse(where, "this rig's joints could not be measured, so a pose cannot be mirrored on it.")
-			end
-			local problem = asymmetry(joints)
-			if problem then
-				refuse(
-					where,
-					`this rig's sides are not mirror images, so a mirrored pose would not be exact: {problem}`
-				)
-			end
-		end
 		local kinds = {}
 		for _, kind in operation.channels or { "rotation", "position" } do
 			kinds[kind] = true

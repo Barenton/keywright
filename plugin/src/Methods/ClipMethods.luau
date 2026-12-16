@@ -5,6 +5,7 @@ local Selection = game:GetService("Selection")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Clips = require("../Storage/Clips")
+local Continuity = require("../Inspection/Continuity")
 local Curves = require("../Editing/Curves")
 local Digest = require("../Inspection/Digest")
 local Edit = require("../Editing/Edit")
@@ -300,6 +301,9 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 
 	-- Runs the checks on a working copy. Changes nothing.
 	methods.validate_animation = function(params: any): any
+		if params.continuity ~= nil and type(params.continuity) ~= "boolean" then
+			Errors.throw("INVALID_ARGUMENT", "continuity must be true or false.")
+		end
 		local working = Clips.get(requireString(params, "clip_id"))
 		local model = registry.models[working.rigId]
 		if not model or model.Parent == nil then
@@ -312,6 +316,33 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 		local result = Validate.run(working.instance, validationContext(model), thresholds :: { [string]: number })
 		result.clip_id = working.id
 		result.revision = Clips.revisionOf(working)
+		if params.continuity then
+			if not result.valid then
+				result.continuity = { status = "skipped", reason = "Fix structural errors before sampling." }
+				return result
+			end
+			requireEdit()
+			local scan = Rig.require(model)
+			local order = Rig.order(scan.joints)
+			local checkpoint = Preview.scanCheckpoint("continuity")
+			local function sample(times: { number })
+				checkpoint()
+				return Preview.run({
+					model = model,
+					sequence = working.instance,
+					parent = workspace,
+					time = times[1],
+					frameTimes = times,
+					joints = order,
+				}).frames :: { { [string]: CFrame } }
+			end
+			result.continuity =
+				Continuity.run(scan, Clips.duration(working.instance), (working.instance :: any).Loop == true, sample)
+			checkpoint()
+			if Clips.get(working.id) ~= working or Clips.revisionOf(working) ~= result.revision then
+				Errors.throw("PREVIEW_UNAVAILABLE", "The clip changed during the continuity scan. Run the scan again.")
+			end
+		end
 		return result
 	end
 

@@ -100,8 +100,8 @@ local function contacts(
 	report: (issue: any) -> ()
 )
 	local order = Rig.order(joints)
-	local soles = if joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
-	local trackedParts = if joints.Torso then Rig.R6_ORDER else POPPING
+	local soles: { string } = if joints.Torso then { "Left Leg", "Right Leg" } else { "LeftFoot", "RightFoot" }
+	local trackedParts: { string } = if joints.Torso then Rig.R6_ORDER else POPPING
 	if not hasGeometry(joints, order) then
 		return
 	end

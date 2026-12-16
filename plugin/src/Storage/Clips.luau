@@ -425,6 +425,7 @@ function Clips.list(): { any }
 			table.insert(list, {
 				clip_id = working.id,
 				name = working.instance.Name,
+				format = if Curves.isCurves(working.instance) then "curves" else "keyframes",
 				rig_id = working.rigId,
 				revision = Clips.revisionOf(working),
 				has_source = working.source ~= nil,

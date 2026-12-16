@@ -48,12 +48,141 @@ local function frame(value: any, default: number, field: string, last: number): 
 	return value
 end
 
-type Heights = { LeftFoot: number, RightFoot: number }
+type Heights = { LeftFoot: number, RightFoot: number, hips: { number }?, before: { number }?, outgoing: number? }
 type Sample = (at: number, from: number, offsets: { number }) -> { Heights }
 
 type Timing = { duration: number, loops: boolean }
 
+-- A return to idle has one exact cut time, which may fall between frames.
+-- At the last key Studio can keep blending even when Stop(0) was requested.
+-- Allow another half second, then report whether the outgoing track let go.
+local function handoff(
+	params: any,
+	source: Timing,
+	incoming: Timing,
+	floor: number,
+	tolerance: number,
+	sample: Sample
+): any
+	if
+		source.loops
+		or source.duration <= 0
+		or params.match_phase
+		or params.frame_from ~= nil
+		or params.frame_to ~= nil
+	then
+		Errors.throw(
+			"INVALID_ARGUMENT",
+			"handoff needs a non-looping clip with a duration. Omit the frame range and match_phase."
+		)
+	end
+	local fade = params.fade
+	local from = TransitionScan.checkIncoming(
+		params,
+		incoming.duration,
+		incoming.loops,
+		if type(fade) == "number" then fade + 1 / RATE else 0,
+		""
+	)
+	if fade > source.duration + Store.TIME_TOLERANCE then
+		Errors.throw("INVALID_ARGUMENT", "The fade is longer than the outgoing clip.")
+	end
+	local at = math.max(0, source.duration - fade)
+	local offsets = { 0 }
+	for i = 1, math.ceil(fade * RATE - 1e-8) - 1 do
+		table.insert(offsets, i / RATE)
+	end
+	if fade > 0 then
+		table.insert(offsets, fade)
+	end
+	local endOfFade = #offsets
+	local available = if incoming.duration > 0 then incoming.duration - from else Sampler.PAD_SECONDS
+	for i = 1, RATE / 2 do
+		if not incoming.loops and fade + i / RATE > available + Store.TIME_TOLERANCE then
+			break
+		end
+		table.insert(offsets, fade + i / RATE)
+	end
+	local moments = sample(at, from, offsets)
+	if #moments ~= #offsets or (fade == 0 and not moments[1].before) then
+		Errors.throw("PREVIEW_UNAVAILABLE", "The handoff returned an incomplete set of poses.")
+	end
+	local released = nil
+	for i = endOfFade, #moments do
+		local weight = moments[i].outgoing
+		if weight == nil then
+			return Errors.throw("PREVIEW_UNAVAILABLE", "The handoff is missing the outgoing track weight.")
+		end
+		if weight <= 0.001 then
+			released = i
+			break
+		end
+	end
+	local last = released or #moments
+	local stop = math.min(#moments, last + 1)
+	local function hips(moment: Heights): { number }
+		if not moment.hips then
+			return Errors.throw("PREVIEW_UNAVAILABLE", "The handoff is missing the hip position.")
+		end
+		return moment.hips
+	end
+	local origin = moments[1].before or hips(moments[1])
+	local previous = origin
+	local minimum, peak, index = math.huge, 0, 1
+	local worst = nil
+	for i = 1, stop do
+		local moment = moments[i]
+		local point = hips(moment)
+		local step =
+			math.sqrt((point[1] - previous[1]) ^ 2 + (point[2] - previous[2]) ^ 2 + (point[3] - previous[3]) ^ 2)
+		if step > peak then
+			peak, index = step, i
+		end
+		previous = point
+		local clearance = rounded(math.min(moment.LeftFoot, moment.RightFoot) - floor)
+		if clearance < minimum and clearance < 0 then
+			worst = {
+				at = at,
+				from = from,
+				offset = offsets[i],
+				depth = -clearance,
+				foot = if moment.LeftFoot <= moment.RightFoot then "LeftFoot" else "RightFoot",
+			}
+		end
+		minimum = math.min(minimum, clearance)
+	end
+	local finish = hips(moments[last])
+	local times = {}
+	for i = math.max(1, index - 2), math.min(stop, index + 1) do
+		table.insert(times, offsets[i])
+	end
+	return {
+		frame_rate = RATE,
+		fade = fade,
+		from = from,
+		starts_checked = 1,
+		samples_per_start = stop,
+		floor_height = floor,
+		floor_studs = tolerance,
+		starts_below_floor = if minimum < -tolerance then 1 else 0,
+		worst = worst,
+		handoff = {
+			at = at,
+			times = times,
+			released = released ~= nil,
+			measured_until = offsets[last],
+			minimum_clearance = minimum,
+			hip_displacement_xz = rounded(math.sqrt((finish[1] - origin[1]) ^ 2 + (finish[3] - origin[3]) ^ 2)),
+			max_hip_step = rounded(peak),
+			step_offset = offsets[index],
+		},
+	}
+end
+
 function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor: number, sample: Sample): any
+	if params.handoff ~= nil and type(params.handoff) ~= "boolean" then
+		Errors.throw("INVALID_ARGUMENT", "handoff must be true or false.")
+	end
 	local compact = params.compact
 	if compact ~= nil and type(compact) ~= "boolean" then
 		Errors.throw("INVALID_ARGUMENT", "compact must be true or false.")
@@ -73,6 +202,9 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		Errors.throw("INVALID_ARGUMENT", reason :: string)
 	end
 	local tolerance = (limits :: { [string]: number }).floor_studs
+	if params.handoff then
+		return handoff(params, source, incoming, floor, tolerance, sample)
+	end
 	-- Omit the end pose, which repeats the start on a loop. Allow for the
 	-- precision of Studio's key times at a frame boundary.
 	local last = math.max(0, math.ceil((source.duration - Store.TIME_TOLERANCE) * RATE) - 1)

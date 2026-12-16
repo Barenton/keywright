@@ -87,7 +87,12 @@ local function asymmetry(joints: { [string]: any }): string?
 			local a, b = pair[1], pair[2]
 			local studs = (a.Position - b.Position).Magnitude
 			local turn = (a.RightVector - b.RightVector).Magnitude + (a.UpVector - b.UpVector).Magnitude
-			if studs > 0.01 or turn > 0.02 then
+			if studs <= 0.01 and turn > 0.02 then
+				return if other == name
+					then `The orientation of "{name}" is asymmetric.`
+					else `The orientations of "{name}" and "{other}" are not mirror images of each other.`
+			end
+			if studs > 0.01 then
 				return if other == name
 					then `"{name}" is not centred between the rig's sides ({rounded(studs, 3)} studs off).`
 					else `"{name}" and "{other}" are not mirror images of each other ({rounded(studs, 3)} studs apart).`
@@ -104,6 +109,16 @@ Body.floorOf = floorOf
 Body.counterpart = counterpart
 Body.MIRROR_SIGN = MIRROR_SIGN
 Body.reflected = reflected
-Body.asymmetry = asymmetry
+-- The same restriction applies to a full mirror and to a mirrored copy_pose.
+function Body.mirrorProblem(joints: { [string]: any }): string?
+	if not hasGeometry(joints, Rig.baseOrder(joints)) then
+		return "This rig's joints could not be measured, so it cannot be mirrored."
+	end
+	local reason = asymmetry(joints)
+	if reason then
+		return `This rig's sides are not mirror images, so a mirror would not be exact. {reason}`
+	end
+	return nil
+end
 
 return Body

@@ -32,6 +32,7 @@ local ContactPlan = require("./CurveEdit/ContactPlan")
 local ContactReplay = require("./CurveEdit/ContactReplay")
 local AimOp = require("./CurveEdit/AimOp")
 local BeatOp = require("./CurveEdit/BeatOp")
+local Body = require("./CurveEdit/Body")
 local Contacts = require("./CurveEdit/Contacts")
 local Convert = require("./CurveEdit/Convert")
 local Errors = require("../Core/Errors")
@@ -45,6 +46,7 @@ local PinOp = require("./CurveEdit/PinOp")
 local RepinOp = require("./CurveEdit/RepinOp")
 local NudgeOp = require("./CurveEdit/NudgeOp")
 local Read = require("./CurveEdit/Read")
+local Rig = require("../Rigs/Rig")
 local Seam = require("./CurveEdit/Seam")
 local Store = require("./CurveEdit/Store")
 local TimeOps = require("./CurveEdit/TimeOps")
@@ -124,18 +126,10 @@ do
 	end
 end
 
-function Curves.types(): { string }
-	local names = {}
-	for name in operations do
-		table.insert(names, name)
-	end
-	table.sort(names)
-	return names
-end
-
 local R15_ONLY: { [string]: boolean } = {
 	pin = true,
 	repin = true,
+	forget_contacts = true,
 	nudge = true,
 	place_on_floor = true,
 	clear_floor = true,
@@ -143,6 +137,68 @@ local R15_ONLY: { [string]: boolean } = {
 	aim = true,
 	overlap = true,
 }
+
+-- These are rig restrictions. Whether a given clip has keys, contacts or
+-- a source is checked by the operation itself.
+local function restriction(name: string, joints: { [string]: any }): string?
+	if joints.Torso and R15_ONLY[name] then
+		return `{name} requires an R15 body. Use set_keys on the R6 torso and limbs instead.`
+	end
+	if name == "mirror" then
+		return Body.mirrorProblem(joints)
+	end
+	return nil
+end
+
+local function available(joints: { [string]: any }?): ({ string }, string?)
+	local names = {}
+	local mirrorReason: string? = nil
+	for name in operations do
+		local reason = if joints then restriction(name, joints) else nil
+		if not reason then
+			table.insert(names, name)
+		elseif name == "mirror" then
+			mirrorReason = reason
+		end
+	end
+	table.sort(names)
+	return names, mirrorReason
+end
+
+function Curves.types(joints: { [string]: any }?): { string }
+	local names = available(joints)
+	return names
+end
+
+local function standardOnly(name: string): boolean
+	return R15_ONLY[name] == true or name == "mirror"
+end
+
+local function requiredOperation(operation: any): string
+	if operation.type == "copy_pose" and operation.mirror == true then
+		return "mirror"
+	end
+	return operation.type
+end
+
+function Curves.capabilities(joints: { [string]: any }): any
+	local names, mirrorReason = available(joints)
+	local result: any = { curves = names, can_mirror = mirrorReason == nil, mirror_reason = mirrorReason }
+	local extras = Rig.additionalNames(joints)
+	if #extras > 0 then
+		result.additional_joints = extras
+		local bodyOnly = {}
+		for _, name in names do
+			if standardOnly(name) then
+				table.insert(bodyOnly, name)
+			end
+		end
+		if #bodyOnly > 0 then
+			result.body_only = bodyOnly
+		end
+	end
+	return result
+end
 
 function Curves.check(operations_: any, joints: { [string]: any })
 	if type(operations_) ~= "table" or #operations_ == 0 then
@@ -162,13 +218,15 @@ function Curves.check(operations_: any, joints: { [string]: any })
 			Need.refuse(
 				where,
 				`"{tostring(operation.type)}" cannot be used on a clip made of curves.`,
-				`The types for curve clips are: {table.concat(Curves.types(), ", ")}.`
+				`The types for curve clips are: {table.concat(Curves.types(joints), ", ")}.`
 			)
 		end
-		if joints.Torso and R15_ONLY[operation.type] then
-			Need.refuse(where, `{operation.type} requires an R15 body. Use set_keys on the R6 torso and limbs instead.`)
+		local required = requiredOperation(operation)
+		local problem = restriction(required, joints)
+		if problem then
+			Need.refuse(where, problem, "Call inspect_rig for the operations this rig supports.")
 		end
-		if R15_ONLY[operation.type] or operation.type == "mirror" or operation.mirror then
+		if standardOnly(required) then
 			local function checkBody(name: any)
 				local joint = if type(name) == "string" then joints[name] else nil
 				if type(joint) == "table" and joint.additional then
@@ -176,6 +234,7 @@ function Curves.check(operations_: any, joints: { [string]: any })
 				end
 			end
 			checkBody(operation.joint)
+			checkBody(operation.part)
 			if type(operation.joints) == "table" then
 				for _, name in operation.joints do
 					checkBody(name)
@@ -231,6 +290,13 @@ function Curves.run(clip: Instance, list: { any }, context: Context, before: ((i
 		end
 		local found = operations[operation.type]
 		local where = `operations[{index - 1}]`
+		-- A referenced pose may have taken time to load since the batch check.
+		if requiredOperation(operation) == "mirror" then
+			local problem = Body.mirrorProblem(context.joints)
+			if problem then
+				Need.refuse(where, problem)
+			end
+		end
 		local function apply()
 			if found.wraps then
 				Seam.apply(where, clip, operation, context, changed, found.apply)

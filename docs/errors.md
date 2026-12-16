@@ -68,3 +68,16 @@ Each finding has a `code`, a `severity`, a message, the joints and times it is a
 | `OTHER_CONTENT` | The clip holds instances Keywright keeps as they are but does not edit or check. | |
 
 These are measurements, not a judgement of how the motion looks. A speed warning on a punch's snap may be exactly what was wanted; a foot slide in a walk usually is not.
+
+## Motion continuity
+
+With `continuity` enabled, [`validate_animation`](tools.md#validate_animation) returns a separate list of moments to review. Each check keeps its strongest example per part, with linear and angular seam changes kept separately. The list shows up to 16 examples in time order. `omitted` counts any remaining examples. A skipped scan gives a reason.
+
+| Code | What to look for |
+|---|---|
+| `SHARP_REVERSAL` | A part changes direction by more than 150° with over 0.075 studs of travel on each side of the turn. |
+| `SPEED_STEP` | A part moving in much the same direction changes speed by more than 5.4 studs per second in one frame. The change is more than three times either neighbouring change. |
+| `POSSIBLE_FLIP` | A joint turns at least 150° relative to its parent within five frames, including a step of at least 40°. Check for a sudden twist as the limb changes pose. |
+| `LOOP_VELOCITY` | The velocity vector changes across the join by more than 3 studs per second or 360 degrees per second, and by more than 2.5 times either adjacent change. |
+
+The scan follows the head, hips, hands and feet on R15, all six moving parts on R6 and any marked extra parts. It measures local rotations at every joint. The thresholds for these observations are fixed. A change of direction at a planned contact may be exactly what the move needs.

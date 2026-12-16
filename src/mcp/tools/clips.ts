@@ -176,7 +176,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 		"edit_animation",
 		{
 			description:
-				"Apply a batch of operations to a working copy atomically. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, forget_contacts, mirror, nudge, overlap, pin, place_on_floor, pose_beat, reduce_keys, repin, restore_revision and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.",
+				"Apply a batch of operations to a working copy atomically. Choose operations from inspect_rig's capabilities for the clip's format. A keyframe clip takes poses, easing, keyframes and smoothing; a curve clip takes keys, tangents, auto_tangents, add_offset, add_noise, aim, clear_floor, clear_keys, copy_pose, forget_contacts, mirror, nudge, overlap, pin, place_on_floor, pose_beat, reduce_keys, repin, restore_revision and reverse_time. Both take shift_time and scale_time (retiming), markers, the clip's settings and restore_source; each operation's description says which clips it is for. The operations apply in the order given, each to the clip as the ones before it leave it. The whole batch is tried first; if any operation cannot be done, nothing changes and the error names it by its place in the list, counting from 0: operations[2] is the third. Requires the current revision. One Studio undo reverts the whole batch. Only what an operation names is changed.",
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
@@ -199,6 +199,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 			inputSchema: {
 				studio_session: studioSession,
 				clip_id: clipId,
+				continuity: z.boolean().optional().describe("In Edit mode, sample playback at 30 fps for sharp reversals, isolated speed changes, possible joint flips and changes in velocity across a loop. continuity.restart compares the last pose with the first, even on a one-shot. It gives horizontal hip travel, the largest part displacement and the largest joint turn. Use restart.times or findings[].times with preview_animation. These observations leave errors and warnings unchanged."),
 				thresholds: z
 					.object({
 						loop_rotation_degrees: z.number().positive().optional().describe("How far a looping clip's last keyframe may be from its first, per joint. Default 2."),
@@ -214,7 +215,7 @@ export function registerClipTools(server: McpServer, { broker, call, updateNeede
 			},
 			annotations: { readOnlyHint: true },
 		},
-		async ({ studio_session, ...params }, extra) => call("validate_animation", studio_session, params, extra.signal),
+		async ({ studio_session, ...params }, extra) => call("validate_animation", studio_session, params, extra.signal, params.continuity ? 60_000 : undefined),
 	);
 
 	server.registerTool(

@@ -253,6 +253,12 @@ case("joints driven through forces, odd nesting and unknown content are warnings
 	check("a pose under the wrong parent", nested and nested.severity == "warning" and nested.joints[1] == "Head")
 
 	sequence = wave()
+	local metadata = Instance.new("AnimationRigData")
+	metadata.Parent = sequence
+	check("Studio rig metadata is recognized", only(validate(sequence), "OTHER_CONTENT") == nil)
+	metadata.Parent = Operations.findKeyframe(sequence, 0)
+	check("misplaced rig data is still reported", only(validate(sequence), "OTHER_CONTENT") ~= nil)
+	metadata.Parent = sequence
 	local face = Instance.new("NumberPose")
 	face.Parent = Operations.findKeyframe(sequence, 0)
 	local other = only(validate(sequence), "OTHER_CONTENT")

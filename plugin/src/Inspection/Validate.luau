@@ -121,7 +121,14 @@ function Validate.run(sequence: Instance, context: Context, thresholds: { [strin
 		end
 		local otherContent = 0
 		for _, descendant in sequence:GetDescendants() do
-			if not (descendant:IsA("Keyframe") or descendant:IsA("Pose") or descendant:IsA("KeyframeMarker")) then
+			if
+				not (
+					descendant:IsA("Keyframe")
+					or descendant:IsA("Pose")
+					or descendant:IsA("KeyframeMarker")
+					or Sequence.isRigData(sequence, descendant)
+				)
+			then
 				otherContent += 1
 			end
 		end
@@ -129,7 +136,9 @@ function Validate.run(sequence: Instance, context: Context, thresholds: { [strin
 			report({
 				code = "OTHER_CONTENT",
 				severity = "warning",
-				message = `The clip holds {otherContent} instances that are kept but cannot be edited or checked here.`,
+				message = if otherContent == 1
+					then "The clip holds one instance that is kept but cannot be edited or checked here."
+					else `The clip holds {otherContent} instances that are kept but cannot be edited or checked here.`,
 				measured = otherContent,
 				unit = "instances",
 			})

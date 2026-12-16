@@ -4,11 +4,15 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- When you plant a hand on the floor, `pin` now looks for an elbow path that keeps the arm clear of the floor and spreads the shoulder turn across the blend.
+- Use `continuity` in `validate_animation` to find sudden changes of direction or speed, possible joint flips and hitches where a loop repeats. You can also see how far a one-shot jumps when you replay it.
+- Check how a one-shot returns to idle with `handoff` in `scan_transition`. See how far the hips move, how low the feet go and when the outgoing track lets go.
 - Compare up to four moments in **Keywright Poses** with `studio_view`. The window shows the rig’s parts in Studio and can put a second clip underneath.
+- Play or scrub a pair of clips or revisions side by side with `studio_playback`. Use `compare_times` to line up moves of different lengths.
 - Set `compact` on a transition scan to group affected frames and get the times to replay the deepest dip.
 - Animate R6 characters and key extra parts attached to standard body parts with a marked `Motor6D`.
-- Converting a keyframe clip to curves keeps a joint at rest until its first pose.
-
+- See which edits a rig supports with `inspect_rig`, including why a rig cannot be mirrored. Working copies now show their clip format.
+- Converting a keyframe clip to curves keeps a joint at rest until its first pose and preserves the Animation Editor’s rig data.
 - Use `set_keys` to key several frames of one joint in a single edit operation. Give whole frame numbers at 30 fps, with rotation, position or both at each frame.
 
 ## [0.18.0] - 2026-12-15

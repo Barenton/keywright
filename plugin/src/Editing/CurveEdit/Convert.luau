@@ -4,6 +4,7 @@
 local Errors = require("../../Core/Errors")
 local Rig = require("../../Rigs/Rig")
 local Roblox = require("../../Core/Roblox")
+local Sequence = require("../KeyframeEdit/Sequence")
 local Store = require("./Store")
 local Write = require("./Write")
 
@@ -30,7 +31,8 @@ function Convert.fromKeyframes(
 	clip.Name = sequence.Name;
 	(clip :: any).Loop = (sequence :: any).Loop;
 	(clip :: any).Priority = (sequence :: any).Priority
-	for _, joint in (if joints then Rig.order(joints) else Rig.R15_ORDER) do
+	local order: { string } = if joints then Rig.order(joints) else Rig.R15_ORDER
+	for _, joint in order do
 		local samples: { { time: number, values: { number } } } = {}
 		for _, keyframe in keyframes do
 			local pose = findPose(keyframe, joint)
@@ -77,6 +79,11 @@ function Convert.fromKeyframes(
 					Store.setKeys(curve, held)
 				end
 			end
+		end
+	end
+	for _, child in sequence:GetChildren() do
+		if Sequence.isRigData(sequence, child) and child.Archivable then
+			child:Clone().Parent = clip
 		end
 	end
 	local markers: { [string]: { Marker } } = {}

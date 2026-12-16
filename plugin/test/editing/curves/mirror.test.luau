@@ -110,6 +110,33 @@ case("mirror with an offset has one side trail the other in a loop", function()
 	check("the clip is as long as it was", math.abs(Curves.duration(clip) - 1.2) < 1e-9, Curves.duration(clip))
 end)
 
+case("inspection and batch checks agree before a mirrored source is resolved", function()
+	local model = BlockRig.build()
+	local joints = Rig.scan(model).joints
+	local info = Curves.capabilities(joints)
+	check("symmetric by default", info.can_mirror and table.find(info.curves, "mirror") and info.body_only == nil)
+	local mirror = { type = "mirror", mode = "flip" }
+	Curves.check({ mirror }, joints)
+	local shoulder = model.LeftUpperArm.LeftShoulder
+	shoulder.C0 = shoulder.C0 * roblox.CFrame.Angles(0, 0.2, 0)
+	local twisted = Curves.capabilities(joints)
+	check(
+		"a rotated joint is identified even with matching positions",
+		not twisted.can_mirror and string.find(twisted.mirror_reason, "orientation")
+	)
+	model.LeftUpperArm.LeftShoulder.C0 = roblox.CFrame.new(-1.2, 0.5, 0)
+	local uneven = Curves.capabilities(joints)
+	check("no stale capabilities", not uneven.can_mirror and not table.find(uneven.curves, "mirror"))
+	local copy = { type = "copy_pose", from_clip = "saved:Missing", from = 0, to = 1 }
+	Curves.check({ copy }, joints)
+	for _, op in { mirror, { type = "copy_pose", mirror = true, from_clip = "saved:Missing", from = 0, to = 1 } } do
+		local ok, reason = pcall(Curves.check, { op }, joints)
+		check(op.type, not ok and string.find(reason.message, uneven.mirror_reason, 1, true))
+	end
+	local ran, reason = pcall(Curves.run, lopsided(), { mirror }, { joints = joints })
+	check("changed while loading", not ran and string.find(reason.message, uneven.mirror_reason, 1, true))
+end)
+
 case("mirrors that cannot be done are refused", function()
 	local clip = lopsided()
 	local function refused(operation: any, joints: any?): any

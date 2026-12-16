@@ -80,7 +80,10 @@ local function build(keyframes: number): any
 end
 
 case("the summary says what the clip is", function()
-	local summary = Reading.summary(build(5), {})
+	local clip = build(5)
+	Instance.new("AnimationRigData").Parent = clip
+	local summary = Reading.summary(clip, {})
+	check("keyframe format", summary.format == "keyframes")
 	check("its settings", summary.name == "Walk" and summary.loop == true and summary.priority == "Movement")
 	check("its length", summary.keyframe_count == 5 and math.abs(summary.duration - 0.4) < 1e-6)
 	check("its keyframe times, in order", table.concat(summary.keyframe_times, " ") == "0 0.1 0.2 0.3 0.4")

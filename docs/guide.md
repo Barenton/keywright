@@ -8,6 +8,8 @@ Use an **R6** or **R15** character under Workspace with a `Humanoid` and the sta
 
 To animate an extra part, connect it to a standard body part with a `Motor6D`. For a tail on R15, set `Part0` to `LowerTorso` and `Part1` to a part named `Tail`. Add a boolean attribute called `KeywrightJoint` to the motor and set it to true. The joint list should now include `Tail`. Use that name to key the tail in a curve or keyframe clip. See [rig limits](limitations.md#rigs).
 
+Check `inspect_rig` before choosing an edit. Its `capabilities` list the operations for curve and keyframe clips separately. For example, on R6 you can key a leg directly. Pinning a foot requires R15. If a mirror would be inaccurate, `mirror_reason` identifies the mismatch. On a rig with extra parts, `additional_joints` lists their names and `body_only` lists the operations limited to standard joints.
+
 ## Making an animation
 
 Ask your AI app for what you want, for example:
@@ -45,6 +47,10 @@ Nothing of the live view is saved with the place.
 ### Comparing poses in Studio
 
 Use `studio_view` in `preview_animation` to open **Keywright Poses**. Pick a direction such as `front`, `right` or `three_quarter` and give one time or up to four times in seconds. For example, `times: [0, 0.2, 0.4]` with `compare_with: "previous"` puts the last revision underneath the current one. The two rows share a camera angle and scale. Close the window to remove its copies of the parts.
+
+To see the motion between two poses, set `studio_playback: true` and give a start and end time up to ten seconds apart. The window opens paused. Press **Play** or drag the bar to move both clips together. **Loop** repeats the range. Press the speed button to step through half speed, quarter speed and normal speed.
+
+For example, compare a one-second walk with a shorter run using `times: [0, 1]`, `compare_with: "saved:Run"` and `compare_times: [0, 0.7]`. Halfway through, the walk is at 0.5 seconds and the run is at 0.35. Leave out `compare_times` to use the same clock for both clips. Whichever clip finishes first holds its final pose. The window shows a snapshot of each clip. Preview again after editing to see the changes.
 
 ## What the agent sees
 
@@ -98,11 +104,35 @@ For a reach, start with the weight slightly back. At the next `pose_beat`, choos
 
 Let the hand finish a few frames after the hips. Check the approach and recovery from the side. During a quick reach, try a small follow-through in the chest as the arm slows. Give the hips time to settle before returning the hand to rest.
 
+### Bracing on a hand
+
+For a hand that takes the weight as a character gets up, use `pin` with `on_floor` set to `true` and the default full hold. Start without a `pole`. Keywright can swing the elbow around the line from shoulder to wrist while keeping the palm in place. It checks the upper arm and forearm against the floor and looks for a smooth path into and out of the brace.
+
+If the elbow needs to point a particular way, give a `pole`. That direction takes priority during the hold. Allow time in `blend_in` and `blend_out` to reach it and release it. Preview the arm from the side and check `validate_animation` with `continuity` after reducing keys. If the arm still dips, try moving the hand closer to the body or changing the shoulder pose.
+
 ## Checks
 
 `validate_animation` reports two kinds of finding. **Errors** mean the clip can't be saved, such as a pose for a joint the rig doesn't have. **Warnings** are measurements to look at, and never stop a save: a loop that doesn't close, a joint turning faster than a limit, a foot sliding or sinking into the floor. They are measurements, not taste: a fast punch can be meant. Every code is explained in [Errors and findings](errors.md).
 
+### Motion continuity
+
+A loop can end in exactly the right pose and still hitch on the next step. In Edit mode, set `continuity` to `true` on [`validate_animation`](tools.md#validate_animation) to sample either kind of clip in Studio at 30 fps. For loops, `continuity.seam` gives the largest changes in linear and angular velocity across the join. An abrupt change stands out when the neighbouring frames move more evenly.
+
+If a clip jumps when you press repeat, check `continuity.restart`. It compares the last pose with the first even for a one-shot. Use `restart.times` with `preview_animation` to see those poses side by side. The result gives the horizontal distance between the two hip positions in `hip_displacement_xz`, the part that moves furthest in `position` (studs) and the joint that turns most in `rotation` (degrees).
+
+For a fall that should finish where it started, plan the hip travel before pinning the hands and feet. Bring the feet back to their starting points and facings as they plant for the rise. Check the impact separately. A `snap_at` on the hips stops horizontal motion as well as the drop. Try ordinary `auto_tangents` first if the body should slide into the landing.
+
+Each entry in `continuity.findings` gives the part, frame and `times` to replay with `preview_animation`. Watch the hand before and after a swing changes direction, for example. A sharp reversal can look right at the point of impact. These [observations](errors.md#motion-continuity) leave the error and warning counts unchanged.
+
 ### Transitions
+
+To check the return from a fall to idle, set `handoff` to `true` on [`scan_transition`](tools.md#scan_transition). Give the fall as `clip_id`, the idle as `into` and the fade in seconds. A five-frame fade starts five frames before the fall ends. Leave out the frame range and `match_phase`.
+
+Look at `handoff.hip_displacement_xz` for horizontal travel and `max_hip_step` for the largest single step in any direction, both in studs. A longer fade can reduce the size of each step while still pulling the character back just as far. To replay the largest step, use `handoff.at` as `interrupt.at`, keep the incoming clip, fade and `from` unchanged, and pass `handoff.times` as `times`.
+
+Studio can keep blending past the last key even with a zero fade. `measured_until` gives the offset in seconds from the cut to the first sample at or after the requested fade with at most 0.001 outgoing weight. If `released` is false, the track still had weight at the last sample and the displacement covers only the observed interval. The scan checks foot clearance and hip steps for one more frame when available.
+
+### Interruptions
 
 Two clips can pass their own checks and still put a foot through the floor as they blend. Use [`scan_transition`](tools.md#scan_transition) with the outgoing working copy as `clip_id`, the incoming clip as `into` and the fade in seconds. A three-frame fade at 30 fps takes 0.1 seconds. The scan tries each starting frame before the end pose and samples both feet through the fade and one frame beyond it. For longer clips, continue with `frame_from` set to `next_frame` until that field disappears.
 
@@ -110,7 +140,7 @@ For a shorter report use `compact: true`. Each pair in `below_floor_ranges` cove
 
 In the full report, `below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
 
-For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend.
+For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend. Before raising the hips to fix a dip, check the run on its own. Lifting the whole body can pull a planted foot off the floor.
 
 If a planted foot moves during the blend, check where the two poses put it. In a curve clip, `pin` can take its target from the other clip. For a kick that returns to a saved idle, this keeps the support toe over the same point as the idle while the leg turns.
 

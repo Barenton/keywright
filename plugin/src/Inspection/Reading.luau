@@ -8,6 +8,7 @@
 local Curves = require("../Editing/Curves")
 local Operations = require("../Editing/Operations")
 local Rig = require("../Rigs/Rig")
+local Sequence = require("../Editing/KeyframeEdit/Sequence")
 
 local Reading = {}
 
@@ -54,7 +55,7 @@ function Reading.summary(sequence: Instance, options: Options): { [string]: any 
 		other[instance.ClassName] = (other[instance.ClassName] or 0) + 1
 	end
 	for _, child in sequence:GetChildren() do
-		if not child:IsA("Keyframe") then
+		if not child:IsA("Keyframe") and not Sequence.isRigData(sequence, child) then
 			note(child)
 			for _, descendant in child:GetDescendants() do
 				note(descendant)
@@ -97,6 +98,7 @@ function Reading.summary(sequence: Instance, options: Options): { [string]: any 
 	table.sort(animatedList)
 
 	local summary: { [string]: any } = {
+		format = "keyframes",
 		name = clip.Name,
 		loop = clip.Loop,
 		priority = clip.Priority.Name,

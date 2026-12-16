@@ -18,6 +18,21 @@ local Sampler = Kit.Sampler
 local snapshot = Kit.snapshot
 
 local check, case, finish = Kit.suite("preview loading")
+case("a playback range captures independent poses on one disposable rig", function()
+	local world = newWorld()
+	local rig = buildRig(world)
+	local before = snapshot(rig.model)
+	local ask = request(rig)
+	ask.frameTimes = { 0, 0.25, 0.5 }
+	local frames = Preview.run(ask).frames
+	check(
+		"each seek keeps its own joint transforms",
+		frames and #frames == 3 and frames[1].Head.X == 0 and frames[2].Head.X == 0.25 and frames[3].Head.X == 0.5,
+		frames
+	)
+	checkUntouched(world, rig, before)
+end)
+
 case("a clip that is still loading is sampled only once it has loaded", function()
 	local world = newWorld()
 	local rig = buildRig(world)
