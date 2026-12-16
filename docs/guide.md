@@ -36,7 +36,7 @@ In the Keywright panel, the **Live view**'s eye button shows the clip the agent 
 - **What each edit changed:** the line under the dot names the last edit, how long ago it was, its operations and the parts it changed, and those parts light up orange for a moment on the rig.
 - **Looking closely:** a clip plays once and stops on its last frame; play it again, or turn on the repeat button to loop it, as for a walk or a run. The speed button steps through 1×, 0.5× and 0.25×, and pressing or dragging on the bar under the view stops at a moment; the bar marks the clip's keys when there aren't too many.
 - **The camera:** drag on the view to turn it, scroll to zoom, or pick Side, Front or Three-quarter. It follows a clip that travels, over a floor with a grid and a mark where the clip starts. The box button plays it on a copy of the rig in the place instead. The view fills the room the panel has, from a narrow column to a large window.
-- **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press the send button. The agent gets the note, with the moment, alongside its next result; if it has finished its turn, ask it to check for your notes.
+- **Notes to the agent:** stop at a moment, write what you see ("the arm is too stiff here") and press the send button. The note travels with the next successful action on that working copy. It keeps the time and revision you saw. If work has stopped, ask for the notes on that clip. The workspace lists a pending count, and reading the clip collects its notes.
 
 Nothing of the live view is saved with the place.
 

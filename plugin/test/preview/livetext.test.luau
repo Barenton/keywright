@@ -102,10 +102,15 @@ check("the clock", LiveText.clock(1.234, 5.7333, 1, false) == "1.23 / 5.73 s", L
 check("paused", LiveText.clock(1, 2, 1, true) == "1.00 / 2.00 s, paused")
 check("slowed", LiveText.clock(1, 2, 0.25, false) == "1.00 / 2.00 s at 0.25×", LiveText.clock(1, 2, 0.25, false))
 
+check("no pending message", LiveText.pendingNotes(0) == "")
+check("time of the note just sent", string.find(LiveText.pendingNotes(1, 0), "0.00 s", 1, true) ~= nil)
+check("pending count on tab switch", string.find(LiveText.pendingNotes(2), "2 notes", 1, true) ~= nil)
+
 -- Notes to the agent.
 Notes.clear()
 local taken = 0
-Notes.onTaken(function(given: number)
+Notes.onTaken(function(clipId: string, given: number)
+	check("only the clip receiving notes is announced", clipId == "clip_1" or clipId == "clip_2")
 	taken += given
 end)
 check(
@@ -133,18 +138,28 @@ check(
 	long and utf8.len(long.text) == Notes.MAX_TEXT,
 	long and utf8.len(long.text)
 )
+Notes.add({ clip_id = "clip_2", clip = "Wave", revision = "r1", time = 2, text = "other copy" })
 for index = 1, Notes.MAX_PENDING + 5 do
 	Notes.add({ clip_id = "clip_1", clip = "Wave", revision = "r2", time = index, text = `note {index}` })
 end
-check("at most so many wait", Notes.count() == Notes.MAX_PENDING, Notes.count())
-local handed = Notes.take()
+check("at most so many wait", Notes.count("clip_1") == Notes.MAX_PENDING, Notes.count("clip_1"))
+local listing = Notes.attach({ working_copies = { { clip_id = "clip_1" }, { clip_id = "clip_2" } } })
+check("workspace leaves both queues alone", listing.notes_from_person == nil and taken == 0)
+check("another clip gets nothing", Notes.attach({ clip_id = "clip_3" }).notes_from_person == nil and taken == 0)
+local handed = Notes.attach({ clip_id = "clip_1", revision = "r7", into = "clip_2" }).notes_from_person
+check("the original revision survives later edits", handed[1].revision == "r2")
 check(
 	"the oldest went first",
 	handed[#handed].text == `note {Notes.MAX_PENDING + 5}` and handed[1].text == "note 6",
 	handed[1].text
 )
-check("none wait once taken", Notes.count() == 0)
+check("none wait once taken", Notes.count("clip_1") == 0)
 check("the panel is told how many were handed over", taken == Notes.MAX_PENDING, taken)
+check("no second delivery", Notes.attach({ clip_id = "clip_1" }).notes_from_person == nil)
+check("one busy tab cannot evict another tab's notes", Notes.count("clip_2") == 1)
+local closed = Notes.attach({ discarded = { clip_id = "clip_2", name = "Wave" } })
+check("discard delivers that copy's last note", closed.notes_from_person[1].text == "other copy")
+check("discard cleared the queue", Notes.count("clip_2") == 0 and taken == Notes.MAX_PENDING + 1)
 Notes.clear()
 
 print(`livetext: {count - failures}/{count} checks passed`)

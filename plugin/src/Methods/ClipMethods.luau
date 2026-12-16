@@ -276,6 +276,7 @@ function ClipMethods.install(methods: { [string]: (params: any) -> any }, kit: S
 		if not applied then
 			error(result, 0)
 		end
+		result.clip_id = working.id
 		if params.validate == true then
 			-- The checks on the clip as the edit leaves it, cut short: the full list is
 			-- validate_animation's.

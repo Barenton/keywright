@@ -126,7 +126,7 @@ function start()
 		credential = credential,
 		pairingCode = code,
 		onRequest = Handlers.dispatcher(methods),
-		beforeReply = Handlers.withNotes,
+		beforeReply = Notes.attach,
 		onCancel = function(reason: string)
 			Preview.cancel(reason)
 		end,
@@ -375,7 +375,7 @@ local function startLive()
 			local draft = selection.show(state.clipId, view.liveNoteBox.Text)
 			if draft ~= nil then
 				view.liveNoteBox.Text = draft
-				view.setLiveNoteOutcome("")
+				view.setLiveNoteOutcome(LiveText.pendingNotes(if state.clipId then Notes.count(state.clipId) else 0))
 			end
 			liveClipId = state.clipId
 			view.setLive(true, describeLive(state))
@@ -430,7 +430,7 @@ view.onLiveScrub(function(share: number)
 		view.setLivePaused(true)
 	end
 end)
--- A note to the agent about the moment showing: it goes with the agent's next result.
+-- The note follows the clip that was playing when Send was pressed.
 view.liveSend.MouseButton1Click:Connect(function()
 	local shownId, shownRevision = Live.showing()
 	local working = if shownId then Clips.find(shownId) else nil
@@ -451,12 +451,12 @@ view.liveSend.MouseButton1Click:Connect(function()
 		return
 	end
 	view.liveNoteBox.Text = ""
-	view.setLiveNoteOutcome(
-		`Sent, about {string.format("%.2f", kept.time)} s of "{kept.clip}". The agent gets it with its next action; if it has finished, ask it to check for your notes.`
-	)
+	view.setLiveNoteOutcome(LiveText.pendingNotes(Notes.count(kept.clip_id), kept.time))
 end)
-local stopNoting = Notes.onTaken(function(count: number)
-	view.setLiveNoteOutcome(if count == 1 then "Delivered to the agent." else `{count} notes delivered to the agent.`)
+local stopNoting = Notes.onTaken(function(clipId: string, count: number)
+	if clipId == liveClipId then
+		view.setLiveNoteOutcome(if count == 1 then "Note delivered." else `{count} notes delivered.`)
+	end
 end)
 view.live.MouseButton1Click:Connect(function()
 	if Live.running() then

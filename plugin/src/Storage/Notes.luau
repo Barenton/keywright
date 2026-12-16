@@ -1,12 +1,10 @@
 --!strict
--- Notes a person writes to the agent in the live view, about a moment of the clip playing:
--- "the arm is too stiff here". They wait here until the agent's next call to the plugin,
--- whose result carries them (notes_from_person), and are then gone. An agent that has
--- finished its turn gets them when it next calls anything, such as get_workspace.
+-- A note belongs to the working copy shown when it was written. Keep the
+-- revision and time even when a newer edit is the first reply to pick it up.
 
 local Notes = {}
 
--- The longest note, in characters, and the most that wait at once: the oldest goes first.
+-- The longest note, in characters, and the most that wait per clip: the oldest goes first.
 Notes.MAX_TEXT = 500
 Notes.MAX_PENDING = 20
 
@@ -19,8 +17,9 @@ export type Note = {
 	text: string,
 }
 
-local pending: { Note } = {}
-local listeners: { (count: number) -> () } = {}
+local pending: { [string]: { Note } } = {}
+type Listener = (clipId: string, count: number) -> ()
+local listeners: { Listener } = {}
 
 -- Trims a note to what is kept, or nil if nothing is left of it.
 function Notes.clean(text: string): string?
@@ -47,30 +46,43 @@ function Notes.add(note: Note): Note?
 		time = math.round(note.time * 1000) / 1000,
 		text = text,
 	}
-	table.insert(pending, kept)
-	while #pending > Notes.MAX_PENDING do
-		table.remove(pending, 1)
+	local queue = pending[kept.clip_id] or {}
+	pending[kept.clip_id] = queue
+	table.insert(queue, kept)
+	if #queue > Notes.MAX_PENDING then
+		table.remove(queue, 1)
 	end
 	return kept
 end
 
-function Notes.count(): number
-	return #pending
+function Notes.count(clipId: string): number
+	local queue = pending[clipId]
+	return if queue then #queue else 0
 end
 
--- Every waiting note, oldest first, now handed over: none wait afterwards.
-function Notes.take(): { Note }
-	local taken = pending
-	pending = {}
-	for _, listener in listeners do
-		-- A listener that fails must not keep the notes from the agent.
-		pcall(listener, #taken)
+-- Called just before sending a successful reply. A cancelled request or a
+-- replaced connection never reaches this point. Workspace listings and rig
+-- inspections have no primary clip, even when they mention several copies.
+function Notes.attach(result: any): any
+	if type(result) ~= "table" then
+		return result
 	end
-	return taken
+	local clipId = if type(result.discarded) == "table" then result.discarded.clip_id else result.clip_id
+	if type(clipId) ~= "string" then
+		return result
+	end
+	local queue = pending[clipId]
+	if queue then
+		pending[clipId] = nil
+		result.notes_from_person = queue
+		for _, listener in listeners do
+			pcall(listener, clipId, #queue)
+		end
+	end
+	return result
 end
 
--- Told how many notes were handed over, each time some are.
-function Notes.onTaken(listener: (count: number) -> ()): () -> ()
+function Notes.onTaken(listener: Listener): () -> ()
 	table.insert(listeners, listener)
 	return function()
 		local index = table.find(listeners, listener)

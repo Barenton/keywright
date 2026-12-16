@@ -8,6 +8,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Capture = require("../Preview/Capture")
 local Clips = require("../Storage/Clips")
+local Notes = require("../Storage/Notes")
 local Pose = require("../Rigs/Pose")
 local Proposals = require("../Storage/Proposals")
 local Rig = require("../Rigs/Rig")
@@ -65,6 +66,10 @@ function Workspace.install(methods: { [string]: (params: any) -> any }, kit: Sha
 				local proposal = Proposals.get(copy.clip_id)
 				if proposal then
 					copy.replacement = { status = proposal.status, revision = proposal.revision }
+				end
+				local count = Notes.count(copy.clip_id)
+				if count > 0 then
+					copy.pending_notes = count
 				end
 				table.insert(copies, copy)
 			end

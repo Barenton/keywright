@@ -128,4 +128,13 @@ function LiveText.clock(time: number, duration: number, speed: number, paused: b
 	return line
 end
 
+function LiveText.pendingNotes(count: number, sentAt: number?): string
+	if count == 0 then
+		return ""
+	end
+	local moment = if sentAt then ` at {string.format("%.2f", sentAt)} s` else ""
+	local queued = if count == 1 then `One note{moment}` else `{count} notes`
+	return `{queued} waiting for the next action on this clip.`
+end
+
 return LiveText

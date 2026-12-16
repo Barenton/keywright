@@ -4,6 +4,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Live View keeps feedback with the clip you were watching. Reading or editing a different clip leaves those notes waiting.
 - Pick a tab in Live View to keep watching one animation while other clips change. Choose **Latest** to follow edits again.
 - Check a blend with `scan_transition` to find the starting frames where either foot sinks through the floor. For two loops, `match_phase` starts the second clip at the same point in its cycle.
 - Omit both times in `auto_tangents` to smooth the whole clip, including keys added in the same edit. Give both times to smooth a shorter range.

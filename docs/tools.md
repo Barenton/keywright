@@ -38,7 +38,7 @@ Besides the tools, an AI app is sent these instructions when it connects:
 
 *Reads only: changes nothing in Studio.*
 
-List connected Roblox Studio sessions with their rigs, working copies and revisions, the current selection, and whether screenshots are available. A session whose plugin is a different version from this adapter carries update_needed, saying what to ask the person to update; every other tool's result for that session carries it too. Tell the person when you see it.
+List connected Roblox Studio sessions with their rigs, working copies, revisions and pending note counts, the current selection, and whether screenshots are available. When a working copy has pending_notes, use read_animation on that copy to collect its feedback. A session whose plugin is a different version from this adapter carries update_needed, saying what to ask the person to update; every other tool's result for that session carries it too. Tell the person when you see it.
 
 No arguments.
 

@@ -14,6 +14,7 @@ local task = require("@lune/task")
 local Auth = require("../../src/Network/Auth")
 local Codec = require("../../src/Core/Codec")
 local Connection = require("../../src/Network/Connection")
+local Notes = require("../../src/Storage/Notes")
 
 local failures = 0
 local count = 0
@@ -334,6 +335,49 @@ case("requests are answered one at a time, in order", function()
 	check("each answered under its own id", a.id == "a" and b.id == "b" and c.id == "c")
 	check("a result is passed on", a.ok == true and a.result.got == 1 and c.result.got == 3)
 	check("and so is an error, with its code", b.ok == false and b.error.code == "INVALID_ARGUMENT")
+end)
+
+case("only a successful reply on the right copy delivers its notes", function()
+	Notes.clear()
+	local world = start({
+		credential = CREDENTIAL,
+		handler = function(method: string, params: any)
+			if method == "slow" then
+				task.wait()
+			elseif method == "fail" then
+				error({ code = "INVALID_ARGUMENT", message = "no" })
+			elseif method == "get_workspace" then
+				return { working_copies = { { clip_id = "a", pending_notes = Notes.count("a") } } }
+			end
+			return { clip_id = params.clip_id }
+		end,
+	})
+	world.config.beforeReply = Notes.attach
+	handshake(world, Codec.fromHex(KEY_HEX))
+	local base = #world.sent
+	for _, id in { "a", "b" } do
+		Notes.add({ clip_id = id, clip = "Walk", time = 0.5, revision = "r1", text = "For " .. id })
+	end
+	world.receive({ t = "req", id = "1", method = "slow", params = { clip_id = "a" } })
+	world.receive({ t = "cancel", id = "1" })
+	world.receive({ t = "req", id = "2", method = "fail", params = { clip_id = "a" } })
+	world.receive({ t = "req", id = "3", method = "get_workspace" })
+	world.receive({ t = "req", id = "4", method = "edit_animation", params = { clip_id = "b" } })
+	world.receive({ t = "req", id = "5", method = "read_animation", params = { clip_id = "a" } })
+	for _ = 1, 12 do
+		task.wait()
+	end
+	check("cancelled reply skipped", #world.sent == base + 4 and world.sent[base + 1].ok == false)
+	local listing = world.sent[base + 2].result
+	check(
+		"listing reports the count only",
+		listing.working_copies[1].pending_notes == 1 and not listing.notes_from_person
+	)
+	for index, id in { "b", "a" } do
+		local notes = world.sent[base + 2 + index].result.notes_from_person
+		check("only its own note", #notes == 1 and notes[1].text == "For " .. id)
+	end
+	Notes.clear()
 end)
 
 case("a request nobody waits for is dropped or told to stop", function()
