@@ -87,6 +87,42 @@ local twist = frames(6 / 30, true, function(i)
 end)
 assert(twist.seam.angular.part == "RightHand" and twist.seam.linear.change == 0)
 assert(twist.findings[1].code == "LOOP_VELOCITY" and twist.findings[1].unit == "degrees/s")
+
+-- Starting a cycle on a turn must give the same observation as starting
+-- a frame earlier. Neighbouring acceleration can rule out a seam hitch.
+local function finding(result, code)
+	for _, item in result.findings do
+		if item.code == code then
+			return item
+		end
+	end
+	return nil
+end
+local first = hand({ 0, 0.15, 0.15, 0.15, 0.1, 0 }, true)
+local turn = finding(first, "SHARP_REVERSAL")
+assert(turn and turn.frame == 0 and turn.time == 0 and turn.degrees == 180)
+assert(turn.times[1] == 4 / 30 and turn.times[2] == 0 and turn.times[3] == 1 / 30)
+assert(not finding(first, "LOOP_VELOCITY"))
+assert(#hand({ 0, 0.15, 0.15, 0.15, 0.1, 0 }).findings == 0)
+assert(#hand({ 0, 0.15, 0.15, 0.15, 0.1, 0.1 }, true).findings == 0)
+
+-- Move the join through each step in the speed and rotation windows.
+local speeds = { 0, 0.1, 0.2, 0.6, 1, 1, 0.6, 0 }
+local angles = { 0, 25, 60, 115, 145, 164, 135, 100, 70, 35 }
+for offset = 0, 5 do
+	local stride = frames(#speeds / 30, true, function(i)
+		return { RightHand = CFrame.new(speeds[(i + offset) % #speeds + 1], 0, 0) }
+	end)
+	local step = finding(stride, "SPEED_STEP")
+	assert(step and step.frame == (2 - offset) % #speeds and step.after_studs_per_second == 12)
+	local swing = frames(#angles / 30, true, function(i)
+		return { RightHand = CFrame.Angles(0, math.rad(angles[(i + offset) % #angles + 1]), 0) }
+	end)
+	local spin = finding(swing, "POSSIBLE_FLIP")
+	assert(spin and spin.frame == (3 - offset) % #angles and math.abs(spin.degrees - 164) < 0.01)
+	assert(#spin.times == 6)
+end
+
 -- Regular acceleration at a rounded turn isn't a seam hitch.
 local bend = frames(1, true, function(_, time)
 	return { RightHand = CFrame.new(3 * math.cos(time * 2 * math.pi), 0, 0) }
@@ -97,6 +133,12 @@ local offGrid = frames(0.718, true, function(_, time)
 end)
 assert(offGrid.seam.times[3] == 0.718 and offGrid.seam.linear.change == 0)
 assert(offGrid.restart.position.studs == 0.718)
+local offGridTurn = frames(0.718, true, function(_, time)
+	return { RightHand = CFrame.new(math.min(time, 0.718 - time, 1 / 30) * 4, 0, 0) }
+end)
+local corner = finding(offGridTurn, "SHARP_REVERSAL")
+assert(corner and corner.frame == 0 and corner.before_studs_per_second == 4)
+assert(corner.times[1] == 0.718 - 1 / 30 and corner.times[2] == 0 and corner.times[3] == 1 / 30)
 for _, duration in { 0.078, 0.7008, 0.718, 8.017 } do
 	local shot = frames(duration, false, function(_, time)
 		return { RightHand = CFrame.new(time, 0, 0) }

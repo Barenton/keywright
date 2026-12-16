@@ -7,11 +7,13 @@ local Frames = require("../Editing/CurveEdit/Frames")
 local Store = require("../Editing/CurveEdit/Store")
 local Pose = require("../Rigs/Pose")
 local Rig = require("../Rigs/Rig")
+local Validate = require("./Validate")
 
 local Continuity = {}
 local RATE = Store.FRAME_RATE
 local BATCH = 240
 local MAX_FINDINGS = 16
+local WINDOW = 6 -- A flip can span five steps.
 type Transforms = { [string]: CFrame }
 type Frame = { joints: Transforms, parts: Transforms, time: number, angles: { [string]: number } }
 type Record = (code: string, part: string, strength: number, detail: any) -> ()
@@ -69,7 +71,7 @@ local function translation(window: { Frame }, part: string, record: Record)
 	end
 end
 
-local function rotation(window: { Frame }, part: string, record: Record)
+local function rotation(window: { Frame }, part: string, record: Record?)
 	local n = #window
 	if n < 2 then
 		return
@@ -77,6 +79,9 @@ local function rotation(window: { Frame }, part: string, record: Record)
 	-- Adjacent windows share four steps. Only the newest one needs
 	-- another axis-angle conversion.
 	window[n].angles[part] = turn(window[n - 1], window[n], part).Magnitude
+	if not record then
+		return
+	end
 	local peak, at = 0, 0
 	for i = n - 1, 1, -1 do
 		local step = window[i + 1].angles[part]
@@ -187,6 +192,21 @@ function Continuity.run(scan: Rig.Scan, duration: number, loops: boolean, sample
 	end
 	local identity = Roblox.CFrame.new()
 	local window: { Frame }, opening: { Frame } = {}, {}
+	local capacity = math.min(WINDOW, last + 1)
+	local function advance(frame: Frame, report: Record?)
+		if #window == capacity then
+			table.remove(window, 1)
+		end
+		table.insert(window, frame)
+		if report and #window >= 3 then
+			for _, part in tracks do
+				translation(window, part, report)
+			end
+		end
+		for _, part in order do
+			rotation(window, part, report)
+		end
+	end
 	local function batch(times: { number }, tail: boolean)
 		local frames = sample(times)
 		if #frames ~= #times then
@@ -195,24 +215,10 @@ function Continuity.run(scan: Rig.Scan, duration: number, loops: boolean, sample
 		for i, joints in frames do
 			local frame: Frame =
 				{ joints = joints, parts = Pose.place(scan, joints, identity), time = times[i], angles = {} }
-			if #window == 6 then
-				table.remove(window, 1)
-			end
-			table.insert(window, frame)
-			if tail then
-				continue
-			end
-			if #opening < 3 then
+			if not tail and #opening < capacity - 1 then
 				table.insert(opening, frame)
 			end
-			if #window >= 3 then
-				for _, part in tracks do
-					translation(window, part, record)
-				end
-			end
-			for _, part in order do
-				rotation(window, part, record)
-			end
+			advance(frame, if tail then nil else record)
 		end
 	end
 	for first = 0, last, BATCH do
@@ -225,11 +231,30 @@ function Continuity.run(scan: Rig.Scan, duration: number, loops: boolean, sample
 	end
 	local checkSeam = loops and last >= 4
 	if window[#window].time < duration then
-		-- A restart needs the exact end. Velocity also needs two full
-		-- steps leading up to it, even when it falls between frames.
-		batch(if checkSeam then { duration - 2 / RATE, duration - 1 / RATE, duration } else { duration }, true)
+		-- Count back from the exact end to keep every incoming step
+		-- a full frame long, even when the clip ends between frames.
+		local times = {}
+		for i = if loops then capacity - 2 else 0, 0, -1 do
+			table.insert(times, duration - i / RATE)
+		end
+		table.clear(window)
+		batch(times, true)
 	end
 	local boundary = if checkSeam then seam(opening, window, tracks, order, record) else nil
+	local replay = restart(opening[1], window[#window], order)
+	if
+		loops
+		and replay.position.studs <= Validate.DEFAULTS.loop_position_studs
+		and replay.rotation.degrees <= Validate.DEFAULTS.loop_rotation_degrees
+	then
+		-- The last pose and frame zero represent one instant. Replace
+		-- the endpoint, then finish the windows that straddle the join.
+		table.remove(window)
+		advance(opening[1], nil)
+		for i = 2, #opening do
+			advance(opening[i], record)
+		end
+	end
 	local findings: { any } = {}
 	for _, item in best do
 		table.insert(findings, item.detail)
@@ -255,7 +280,7 @@ function Continuity.run(scan: Rig.Scan, duration: number, loops: boolean, sample
 		frame_rate = RATE,
 		frames = last + 1,
 		loop = loops,
-		restart = restart(opening[1], window[#window], order),
+		restart = replay,
 		seam = boundary,
 		findings = findings,
 		omitted = omitted,

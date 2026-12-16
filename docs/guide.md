@@ -118,6 +118,8 @@ If the elbow needs to point a particular way, give a `pole`. That direction take
 
 A loop can end in exactly the right pose and still hitch on the next step. In Edit mode, set `continuity` to `true` on [`validate_animation`](tools.md#validate_animation) to sample either kind of clip in Studio at 30 fps. For loops, `continuity.seam` gives the largest changes in linear and angular velocity across the join. An abrupt change stands out when the neighbouring frames move more evenly.
 
+When the end pose matches the start, the scan also looks across the join for reversals, speed changes and joint flips. If a hand reverses on frame zero, its replay starts just before the end of the clip. Pass the finding’s `times` to `preview_animation` in the order shown to see the hand swing into and out of the turn.
+
 If a clip jumps when you press repeat, check `continuity.restart`. It compares the last pose with the first even for a one-shot. Use `restart.times` with `preview_animation` to see those poses side by side. The result gives the horizontal distance between the two hip positions in `hip_displacement_xz`, the part that moves furthest in `position` (studs) and the joint that turns most in `rotation` (degrees).
 
 For a fall that should finish where it started, plan the hip travel before pinning the hands and feet. Bring the feet back to their starting points and facings as they plant for the rise. Check the impact separately. A `snap_at` on the hips stops horizontal motion as well as the drop. Try ordinary `auto_tangents` first if the body should slide into the landing.
