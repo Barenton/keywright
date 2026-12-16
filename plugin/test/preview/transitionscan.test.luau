@@ -75,6 +75,14 @@ local matched = Scan.run(
 )
 assert(matched.match_phase and matched.from == nil and matched.worst.from == 0.35)
 assert(not report.match_phase and report.from == 0.2 and report.worst.from == 0.2)
+local slow = Scan.run({ fade = 0.1, from = 0.92, incoming_speed = 0.5 }, timing(1), timing(1), -2.35, level)
+assert(slow.samples_per_start == 5 and slow.from == 0.92)
+assert(not pcall(Scan.run, { fade = 0.1, from = 0.8, incoming_speed = 2 }, timing(1), timing(1), -2.35, level))
+for _, field in { "incoming_speed", "outgoing_speed" } do
+	for _, speed in { 0, -1, "2", 0 / 0, math.huge } do
+		assert(not pcall(Scan.run, { fade = 0.1, [field] = speed }, timing(1), timing(1, true), -2.35, level))
+	end
+end
 for _, params in { { fade = 0.1, match_phase = "yes" }, { fade = 0.1, match_phase = true, from = 0 } } do
 	assert(not pcall(Scan.run, params, timing(1, true), timing(1, true), -2.35, level))
 end

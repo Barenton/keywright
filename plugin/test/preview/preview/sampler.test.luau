@@ -90,7 +90,13 @@ case("another clip interrupts this one, both advancing as the engine fades them 
 	last.Time = 2
 	last.Parent = block
 	local handle = Sampler.open(rig.model, joints :: any, rig.sequence)
-	local moments = Sampler.interrupt(handle, block, 0.5, 0, 0.1, { 0, 0.05, 0.1, 0.2 })
+	local moments = Sampler.interrupt(handle, {
+		sequence = block,
+		at = 0.5,
+		from = 0,
+		fade = 0.1,
+		offsets = { 0, 0.05, 0.1, 0.2 },
+	})
 	local function near(a: number, b: number): boolean
 		return math.abs(a - b) < 1e-9
 	end
@@ -148,8 +154,18 @@ case("an interruption keeps each clip's own looping", function()
 	last.Time = 0.5
 	last.Parent = guard
 	local handle = Sampler.open(rig.model, joints :: any, rig.sequence)
-	local moments = Sampler.interrupt(handle, guard, 0.5, 0.45, 0.1, { 0, 0.1 })
-	check("the looping clip comes round past its end", math.abs(moments[2].times[2] - 0.05) < 1e-9, moments[2].times[2])
+	local moments = Sampler.interrupt(handle, {
+		sequence = guard,
+		at = 0.5,
+		from = 0.45,
+		fade = 0.1,
+		offsets = { 0, 0.05, 0.1 },
+		outgoing_speed = 0.5,
+		incoming_speed = 2,
+	})
+	check("each track advances at its own speed", math.abs(moments[2].times[1] - 0.525) < 1e-9)
+	check("the fade runs in real time", moments[2].weights[1] == 0.5 and moments[2].weights[2] == 0.5)
+	check("the looping clip comes round past its end", math.abs(moments[3].times[2] - 0.15) < 1e-9, moments[3].times[2])
 	check("closing reports no problem", #Sampler.close(handle) == 0)
 end)
 
@@ -167,7 +183,8 @@ case("an interruption given up on partway stops, and leaves nothing behind", fun
 	last.Parent = block
 	local handle = Sampler.open(rig.model, joints :: any, rig.sequence)
 	local asked = 0
-	local ok = pcall(Sampler.interrupt, handle, block, 0.2, 0, 0.1, { 0, 0.05, 0.1 }, nil, function()
+	local cut = { sequence = block, at = 0.2, from = 0, fade = 0.1, offsets = { 0, 0.05, 0.1 } }
+	local ok = pcall(Sampler.interrupt, handle, cut, nil, function()
 		asked += 1
 		if asked == 2 then
 			error("given up")

@@ -70,13 +70,7 @@ export type Request = {
 	-- Another clip interrupting this one: from `at` in this clip, the other starts at
 	-- `from` and the two cross-fade over `fade` seconds. The pose is read at each of
 	-- `offsets`, seconds after the interruption, in place of `time`.
-	interrupt: {
-		sequence: Instance,
-		at: number,
-		from: number,
-		fade: number,
-		offsets: { number },
-	}?,
+	interrupt: Sampler.Interrupt?,
 }
 
 export type Result = {
@@ -446,22 +440,12 @@ function Preview.run(request: Request): Result
 			unavailable("The sampler did not use the preview clone's own Animator.")
 		end
 		if request.interrupt then
-			local cut = request.interrupt
-			local moments = Sampler.interrupt(
-				sampler,
-				cut.sequence,
-				cut.at,
-				cut.from,
-				cut.fade,
-				cut.offsets,
-				nil,
-				function()
-					checkBudget()
-					if run.cancelled then
-						unavailable(run.cancelled)
-					end
+			local moments = Sampler.interrupt(sampler, request.interrupt, nil, function()
+				checkBudget()
+				if run.cancelled then
+					unavailable(run.cancelled)
 				end
-			)
+			end)
 			checkBudget()
 			local priorities = {}
 			for _, track in { sampler.track, sampler.others[1] } :: { any } do

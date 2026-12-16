@@ -5,6 +5,8 @@ local Errors = require("../Core/Errors")
 local Store = require("../Editing/CurveEdit/Store")
 local Validate = require("../Inspection/Validate")
 local Sampler = require("./Sampler")
+local Slide = require("./TransitionSlide")
+local Sole = require("../Rigs/Sole")
 
 local TransitionScan = {}
 local RATE = Store.FRAME_RATE
@@ -17,9 +19,15 @@ end
 
 -- Shared with a single interrupt preview. The incoming clip must still be
 -- playing at the last sample. A single pose is padded by the sampler.
-function TransitionScan.checkIncoming(cut: any, duration: number, loops: boolean, last: number, prefix: string): number
+function TransitionScan.checkCut(cut: any, duration: number, loops: boolean, last: number, prefix: string): number
 	if type(cut.fade) ~= "number" or not (cut.fade >= 0 and cut.fade <= 2) then
 		Errors.throw("INVALID_ARGUMENT", `{prefix}fade must be from 0 to 2 seconds.`)
+	end
+	for _, name in { "outgoing_speed", "incoming_speed" } do
+		local speed = cut[name]
+		if speed ~= nil and (type(speed) ~= "number" or not (speed > 0 and speed < math.huge)) then
+			Errors.throw("INVALID_ARGUMENT", `{prefix}{name} must be a finite playback multiplier above 0.`)
+		end
 	end
 	local from = if cut.from == nil then 0 else cut.from
 	if type(from) ~= "number" or not (from >= 0 and from <= Store.MAX_TIME) then
@@ -29,10 +37,13 @@ function TransitionScan.checkIncoming(cut: any, duration: number, loops: boolean
 		Errors.throw("INVALID_ARGUMENT", `{prefix}from is after the other clip ends, at {rounded(duration)} seconds.`)
 	end
 	local left = if duration > 0 then duration - from else Sampler.PAD_SECONDS
-	if not loops and last > left + Store.TIME_TOLERANCE then
+	local speed = cut.incoming_speed or 1
+	if not loops and last * speed > left + Store.TIME_TOLERANCE then
 		Errors.throw(
 			"INVALID_ARGUMENT",
-			`The other clip ends {rounded(left)} seconds after the interruption. The last sample needs {rounded(last)} seconds.`
+			`The other clip ends {rounded(left / speed)} seconds after the interruption. The last sample needs {rounded(
+				last
+			)} seconds.`
 		)
 	end
 	return from
@@ -48,7 +59,14 @@ local function frame(value: any, default: number, field: string, last: number): 
 	return value
 end
 
-type Heights = { LeftFoot: number, RightFoot: number, hips: { number }?, before: { number }?, outgoing: number? }
+type Heights = {
+	LeftFoot: number,
+	RightFoot: number,
+	hips: { number }?,
+	before: { number }?,
+	outgoing: number?,
+	soles: { [string]: Sole.Points }?,
+}
 type Sample = (at: number, from: number, offsets: { number }) -> { Heights }
 
 type Timing = { duration: number, loops: boolean }
@@ -62,7 +80,8 @@ local function handoff(
 	incoming: Timing,
 	floor: number,
 	tolerance: number,
-	sample: Sample
+	sample: Sample,
+	slide: Slide.Check?
 ): any
 	if
 		source.loops
@@ -77,17 +96,19 @@ local function handoff(
 		)
 	end
 	local fade = params.fade
-	local from = TransitionScan.checkIncoming(
+	local from = TransitionScan.checkCut(
 		params,
 		incoming.duration,
 		incoming.loops,
 		if type(fade) == "number" then fade + 1 / RATE else 0,
 		""
 	)
-	if fade > source.duration + Store.TIME_TOLERANCE then
+	-- Fade and sample offsets are elapsed seconds. Track positions are clip seconds.
+	local advance = fade * (params.outgoing_speed or 1)
+	if advance > source.duration + Store.TIME_TOLERANCE then
 		Errors.throw("INVALID_ARGUMENT", "The fade is longer than the outgoing clip.")
 	end
-	local at = math.max(0, source.duration - fade)
+	local at = math.max(0, source.duration - advance)
 	local offsets = { 0 }
 	for i = 1, math.ceil(fade * RATE - 1e-8) - 1 do
 		table.insert(offsets, i / RATE)
@@ -98,7 +119,10 @@ local function handoff(
 	local endOfFade = #offsets
 	local available = if incoming.duration > 0 then incoming.duration - from else Sampler.PAD_SECONDS
 	for i = 1, RATE / 2 do
-		if not incoming.loops and fade + i / RATE > available + Store.TIME_TOLERANCE then
+		if
+			not incoming.loops
+			and (fade + i / RATE) * (params.incoming_speed or 1) > available + Store.TIME_TOLERANCE
+		then
 			break
 		end
 		table.insert(offsets, fade + i / RATE)
@@ -120,6 +144,9 @@ local function handoff(
 	end
 	local last = released or #moments
 	local stop = math.min(#moments, last + 1)
+	if slide then
+		Slide.observe(slide, moments, offsets, stop, at, from)
+	end
 	local function hips(moment: Heights): { number }
 		if not moment.hips then
 			return Errors.throw("PREVIEW_UNAVAILABLE", "The handoff is missing the hip position.")
@@ -166,6 +193,7 @@ local function handoff(
 		floor_studs = tolerance,
 		starts_below_floor = if minimum < -tolerance then 1 else 0,
 		worst = worst,
+		slide = if slide then slide.result else nil,
 		handoff = {
 			at = at,
 			times = times,
@@ -177,6 +205,19 @@ local function handoff(
 			step_offset = offsets[index],
 		},
 	}
+end
+
+local function ranges(frames: { number }): { { number } }
+	local result: { { number } } = {}
+	for _, frame in frames do
+		local range = result[#result]
+		if range and range[2] == frame - 1 then
+			range[2] = frame
+		else
+			table.insert(result, { frame, frame })
+		end
+	end
+	return result
 end
 
 function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor: number, sample: Sample): any
@@ -197,13 +238,14 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	if match and (not source.loops or not incoming.loops or source.duration <= 0 or incoming.duration <= 0) then
 		Errors.throw("INVALID_ARGUMENT", "Matching phase needs two looping clips with positive durations.")
 	end
-	local limits, reason = Validate.thresholds({ floor_studs = params.floor_studs })
+	local limits, reason = Validate.thresholds({ floor_studs = params.floor_studs, slide_studs = params.slide_studs })
 	if not limits then
 		Errors.throw("INVALID_ARGUMENT", reason :: string)
 	end
 	local tolerance = (limits :: { [string]: number }).floor_studs
+	local slide = Slide.new(params, floor, limits :: { [string]: number })
 	if params.handoff then
-		return handoff(params, source, incoming, floor, tolerance, sample)
+		return handoff(params, source, incoming, floor, tolerance, sample, slide)
 	end
 	-- Omit the end pose, which repeats the start on a loop. Allow for the
 	-- precision of Studio's key times at a frame boundary.
@@ -215,7 +257,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	end
 	local fade = params.fade
 	local after = if type(fade) == "number" then math.ceil(fade * RATE - 1e-8) + 1 else 0
-	local fixed = TransitionScan.checkIncoming(params, incoming.duration, incoming.loops, after / RATE, "")
+	local fixed = TransitionScan.checkCut(params, incoming.duration, incoming.loops, after / RATE, "")
 	local offsets = {}
 	for i = 0, after do
 		table.insert(offsets, i / RATE)
@@ -223,7 +265,7 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 	local count = math.min(MAX_STARTS, math.floor(MAX_MOMENTS / #offsets))
 	local stop = math.min(finish, first + count - 1)
 	local below, minima = {}, {}
-	local ranges: { { number } } = {}
+	local contacts, slipped = {}, {}
 	local worst = nil
 	for start = first, stop do
 		local at = start / RATE
@@ -232,6 +274,15 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		local moments = sample(at, from, offsets)
 		if #moments ~= #offsets then
 			Errors.throw("PREVIEW_UNAVAILABLE", "The interruption returned an incomplete set of poses.")
+		end
+		if slide then
+			local contact, slippedHere = Slide.observe(slide, moments, offsets, #moments, at, from)
+			if contact then
+				table.insert(contacts, start)
+			end
+			if slippedHere then
+				table.insert(slipped, start)
+			end
 		end
 		local minimum = math.huge
 		for i, feet in moments do
@@ -245,14 +296,15 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		table.insert(minima, minimum)
 		if minimum < -tolerance then
 			table.insert(below, start)
-			if compact then
-				local range = ranges[#ranges]
-				if range and range[2] == start - 1 then
-					range[2] = start
-				else
-					table.insert(ranges, { start, start })
-				end
-			end
+		end
+	end
+	if slide then
+		if compact then
+			slide.result.contact_ranges = ranges(contacts)
+			slide.result.ranges = ranges(slipped)
+		else
+			slide.result.contact_frames = contacts
+			slide.result.frames = slipped
 		end
 	end
 	-- Replay the lowest moment with its neighbours, clipped to the offsets
@@ -278,10 +330,11 @@ function TransitionScan.run(params: any, source: Timing, incoming: Timing, floor
 		floor_studs = tolerance,
 		starts_checked = #minima,
 		starts_below_floor = #below,
-		below_floor_ranges = if compact then ranges else nil,
+		below_floor_ranges = if compact then ranges(below) else nil,
 		below_floor_frames = if compact then nil else below,
 		minimum_clearance = if compact then nil else minima,
 		worst = worst,
+		slide = if slide then slide.result else nil,
 	}
 end
 

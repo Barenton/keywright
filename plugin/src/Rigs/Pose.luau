@@ -174,14 +174,7 @@ function Pose.lowestOf(cframe: CFrame, size: Vector3): (number, Vector3)
 	return corner.Y - round, corner
 end
 
--- Where the named parts are for a set of joint transforms, relative to the root part.
-function Pose.track(
-	scan: Rig.Scan,
-	transforms: { [string]: CFrame },
-	identity: CFrame,
-	names: { string }
-): { [string]: Tracked }
-	local placed = Pose.place(scan, transforms, identity)
+function Pose.trackPlaced(scan: Rig.Scan, placed: { [string]: CFrame }, names: { string }): { [string]: Tracked }
 	local tracked: { [string]: Tracked } = {}
 	for _, name in names do
 		local cframe = placed[name]
@@ -204,6 +197,16 @@ function Pose.track(
 		}
 	end
 	return tracked
+end
+
+-- Where the named parts are for a set of joint transforms, relative to the root part.
+function Pose.track(
+	scan: Rig.Scan,
+	transforms: { [string]: CFrame },
+	identity: CFrame,
+	names: { string }
+): { [string]: Tracked }
+	return Pose.trackPlaced(scan, Pose.place(scan, transforms, identity), names)
 end
 
 -- Adds to each moment after the first how fast each tracked part moved since the moment

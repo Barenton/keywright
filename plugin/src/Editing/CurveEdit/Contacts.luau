@@ -7,6 +7,7 @@ local Need = require("./Need")
 local Pose = require("../../Rigs/Pose")
 local Rig = require("../../Rigs/Rig")
 local Roblox = require("../../Core/Roblox")
+local Sole = require("../../Rigs/Sole")
 local Store = require("./Store")
 
 local floorOf = Body.floorOf
@@ -52,15 +53,9 @@ end
 -- goes below it is in the ground. A foot that rests on it for a few frames is planted,
 -- and should not slide while it is.
 
--- A foot touches the floor when its lowest point is within this share of the floor
--- limit of it; and moving faster than this across the floor while it touches, in studs a
--- second both coming into a frame and going out of it, it scuffs. A swing that skims the
--- floor moves at 5 to 10; a planted foot that creeps with the hips, under this, slides.
-local TOUCH = 0.4
+-- A foot moving this fast across the floor coming into a frame and going out of
+-- it scuffs. A planted foot that creeps with the hips under this speed slides.
 local SCUFF_SPEED = 3
--- In a looping clip, a floor whose soles step back slower than this, in studs a second,
--- is taken to stand still.
-local MOVING_FLOOR = 0.5
 
 -- A pop: a part that, over one or two frames, moves far further than in the frame just
 -- before and the one just after, as where a pin, a blend or place_on_floor begins or ends
@@ -124,8 +119,8 @@ local function contacts(
 	for frame = 0, frames do
 		local time = frame / rate
 		local transforms = transformsAt(channels, time, order)
-		local tracked = Pose.track(scan, transforms, identity, order)
 		local placed = Pose.place(scan, transforms, identity)
+		local tracked = Pose.trackPlaced(scan, placed, order)
 		for name, part in tracked do
 			local depth = floor - part.lowest
 			if depth > thresholds.floor_studs and not NOT_FLOORED[name] then
@@ -159,13 +154,7 @@ local function contacts(
 			end
 		end
 		for foot, list in feet do
-			-- Where the toe, the heel and the middle of the sole are across the floor.
-			local size = joints[foot].part1.Size
-			local sole = {}
-			for _, along in { -0.5, 0.5, 0 } do
-				local point = placed[foot]:PointToWorldSpace(Roblox.Vector3.new(0, -size.Y / 2, along * size.Z))
-				table.insert(sole, { point.X, point.Z })
-			end
+			local sole = Sole.points(placed[foot], joints[foot].part1.Size)
 			list[frame + 1] = { lowest = tracked[foot].lowest, position = tracked[foot].position, sole = sole }
 		end
 	end
@@ -342,7 +331,7 @@ local function contacts(
 	end
 
 	-- A foot touches the floor while its lowest point is within a share of the floor limit
-	-- of it (TOUCH): one passing a little above it, as a swing does, is not on it. While
+	-- of it: one passing a little above it, as a swing does, is not on it. While
 	-- it touches, it should not move across the floor: a foot that moves fast while it
 	-- touches is scuffing, as a swinging foot that drags or a planted one that skates; one
 	-- that creeps for three frames or more is sliding.
@@ -352,13 +341,9 @@ local function contacts(
 	-- the clip, as the most common step of a sole on the floor, and a foot's motion is then
 	-- judged against the floor's. Each frame is judged by itself, so a swing that skims the
 	-- floor fast just before a plant is told from the plant.
-	local touch = TOUCH * thresholds.floor_studs
 	local count = frames + 1
 	local function touching(list: { any }, step: number): boolean
-		-- No further above the floor than the touch, and no deeper into it than the floor
-		-- limit; deeper is reported as below the floor instead.
-		local height = list[step].lowest - floor
-		return height <= touch and height >= -thresholds.floor_studs
+		return Sole.touching(list[step].lowest - floor, thresholds.floor_studs)
 	end
 	-- The step a point of the sole takes from one frame to another, across the floor.
 	local function stepOf(list: { any }, from: number, to: number, point: number): (number, number)
@@ -387,7 +372,7 @@ local function contacts(
 			table.sort(zs)
 			local middle = (#xs + 1) // 2
 			floorX, floorZ = xs[middle], zs[middle]
-			if math.sqrt(floorX ^ 2 + floorZ ^ 2) * rate < MOVING_FLOOR then
+			if math.sqrt(floorX ^ 2 + floorZ ^ 2) * rate < Sole.MOVING_FLOOR then
 				floorX, floorZ = 0, 0
 			end
 		end
@@ -491,21 +476,7 @@ local function contacts(
 				step += 1
 			end
 			if not scuffed and finish - index >= 2 then
-				-- How far it slides against the floor: as far as the point of its sole that
-				-- moves least, so a foot rolling over its toe or heel is not sliding.
-				local drift = math.huge
-				for point = 1, 3 do
-					local start = list[index].sole[point]
-					local furthest = 0
-					for frame = index, finish do
-						local here = list[frame].sole[point]
-						local carried = frame - index
-						local x = here[1] - start[1] - floorX * carried
-						local z = here[2] - start[2] - floorZ * carried
-						furthest = math.max(furthest, math.sqrt(x ^ 2 + z ^ 2))
-					end
-					drift = math.min(drift, furthest)
-				end
+				local drift = Sole.drift(list, index, finish, floorX, floorZ)
 				if drift > thresholds.slide_studs then
 					local from, to = times(index, finish)
 					report({

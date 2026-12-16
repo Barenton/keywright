@@ -50,10 +50,18 @@ assert(delayed.measured_until == 0.3 and delayed.released)
 assert(delayed.hip_displacement_xz == 3 and delayed.max_hip_step == 0.333)
 local partial = Scan.run(params, source, { duration = 0.1, loops = false }, -2.35, cut(0.3)).handoff
 assert(not partial.released and partial.measured_until == 0.1 and partial.hip_displacement_xz == 1)
+local fast = { fade = 0.1, handoff = true, outgoing_speed = 2, incoming_speed = 1.5 }
+local scaled = Scan.run(fast, source, { duration = 0.2, loops = false }, -2.35, function(at, from, offsets)
+	assert(math.abs(at - 0.87) < 1e-6 and from == 0)
+	assert(#offsets == 5 and offsets[4] == 0.1)
+	return table.create(#offsets, { LeftFoot = -2.35, RightFoot = -2.35, hips = { 0, 0, 0 }, outgoing = 1 })
+end)
+assert(math.abs(scaled.handoff.measured_until - 4 / 30) < 1e-9)
 for _, bad in
 	{
 		{ handoff = 1, fade = 0 },
 		{ handoff = true, fade = 2 },
+		{ handoff = true, fade = 0.6, outgoing_speed = 2 },
 		{ handoff = true, fade = 0, frame_from = 0 },
 		{ handoff = true, fade = 0, frame_to = 0 },
 		{ handoff = true, fade = 0, match_phase = true },

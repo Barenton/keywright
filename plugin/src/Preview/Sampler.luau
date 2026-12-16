@@ -342,23 +342,25 @@ function Sampler.transforms(handle: Handle, names: { string }?): { [string]: CFr
 	return result
 end
 
+export type Interrupt = {
+	sequence: Instance,
+	at: number,
+	from: number,
+	fade: number,
+	offsets: { number },
+	outgoing_speed: number?,
+	incoming_speed: number?,
+}
+
 -- Plays another clip interrupting this one, as a game does: this clip plays on from `at`,
 -- the other starts from `from`, and over `fade` seconds this one fades out and the other
 -- in, each by the engine's own fading, its priorities and blending. Both clips advance at
 -- their own speed. The Animator is stepped to each of `offsets`, seconds after the
 -- interruption in rising order, and the pose, each clip's time and each track's weight
 -- are read there as the engine has them.
-function Sampler.interrupt(
-	handle: Handle,
-	sequence: Instance,
-	at: number,
-	from: number,
-	fade: number,
-	offsets: { number },
-	names: { string }?,
-	checkpoint: (() -> ())?
-): { Moment }
+function Sampler.interrupt(handle: Handle, cut: Interrupt, names: { string }?, checkpoint: (() -> ())?): { Moment }
 	local engine = Sampler.engine()
+	local sequence = cut.sequence
 	if handle.track == nil then
 		Errors.throw("PREVIEW_UNAVAILABLE", "The sampler is closed.")
 	end
@@ -368,18 +370,18 @@ function Sampler.interrupt(
 	-- Each clip loops or not as it was made to, as in a game; a static seek ignores it.
 	first.Looped = handle.loops
 	second.Looped = (sequence :: any).Loop == true
-	first.TimePosition = math.clamp(at, 0, handle.duration)
+	first.TimePosition = math.clamp(cut.at, 0, handle.duration)
 	-- A weight takes effect only when the Animator is stepped: without this step the clip
 	-- would still be at the weight 0 it was loaded with, and fade out from nothing.
 	engine.step(handle.animator, 0)
-	first:AdjustSpeed(1)
-	second:Play(fade, 1, 1)
-	second.TimePosition = math.max(0, from)
-	first:Stop(fade)
+	first:AdjustSpeed(cut.outgoing_speed or 1)
+	second:Play(cut.fade, 1, cut.incoming_speed or 1)
+	second.TimePosition = math.max(0, cut.from)
+	first:Stop(cut.fade)
 	engine.step(handle.animator, 0)
 	local moments: { Moment } = {}
 	local elapsed = 0
-	for _, offset in offsets do
+	for _, offset in cut.offsets do
 		-- Asked before each step: a preview given up on, or out of time, goes no further.
 		if checkpoint then
 			checkpoint()

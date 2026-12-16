@@ -14,7 +14,9 @@ local Pose = require("../Rigs/Pose")
 local Preview = require("../Preview/Preview")
 local StudioView = require("../Preview/StudioView")
 local TransitionScan = require("../Preview/TransitionScan")
+local Slide = require("../Preview/TransitionSlide")
 local Rig = require("../Rigs/Rig")
+local Sole = require("../Rigs/Sole")
 local Shared = require("./Shared")
 
 local MAX_FRAMES = Shared.MAX_FRAMES
@@ -69,17 +71,32 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 				sequence = working.instance,
 				time = 0,
 				parent = workspace,
-				interrupt = { sequence = other, at = at, from = from, fade = params.fade, offsets = offsets },
+				interrupt = {
+					sequence = other,
+					at = at,
+					from = from,
+					fade = params.fade,
+					offsets = offsets,
+					outgoing_speed = params.outgoing_speed,
+					incoming_speed = params.incoming_speed,
+				},
 			})
 			local heights = {}
 			if not result.moments then
 				return heights
 			end
 			for _, moment in result.moments do
-				local parts = Pose.track(scan, moment.transforms, CFrame.new(), tracks)
+				local placed = Pose.place(scan, moment.transforms, CFrame.new())
+				local parts = Pose.trackPlaced(scan, placed, tracks)
 				table.insert(heights, {
 					LeftFoot = parts[feet[1]].lowest,
 					RightFoot = parts[feet[2]].lowest,
+					soles = if params.movement_speed ~= nil
+						then {
+							LeftFoot = Sole.points(placed[feet[1]], scan.joints[feet[1]].part1.Size),
+							RightFoot = Sole.points(placed[feet[2]], scan.joints[feet[2]].part1.Size),
+						}
+						else nil,
 					hips = if params.handoff then parts[hips].position else nil,
 					outgoing = if params.handoff then moment.weights[1] else nil,
 					before = before,
@@ -94,6 +111,41 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			Body.floorOf(scan.joints),
 			sample
 		)
+		if report.slide then
+			local function stride(clip: Instance, speed: number): any
+				if speed == 0 or not (clip :: any).Loop then
+					return nil
+				end
+				-- One batch per loop, independent of the number of starts in this page.
+				local last = math.floor((Clips.duration(clip) + Clips.TIME_TOLERANCE) * report.frame_rate)
+				if last < 2 then
+					return nil
+				end
+				local times = {}
+				for i = 0, math.min(last, 239) do
+					table.insert(times, i / report.frame_rate)
+				end
+				checkpoint()
+				local frames = Preview.run({
+					model = model,
+					sequence = clip,
+					time = 0,
+					frameTimes = times,
+					parent = workspace,
+					joints = Rig.order(scan.joints),
+				}).frames
+				if not frames or #frames ~= #times then
+					Errors.throw("PREVIEW_UNAVAILABLE", "The stride check returned an incomplete set of poses.")
+				end
+				return Slide.stride(scan, feet, report.floor_height, report.floor_studs, speed, frames)
+			end
+			local start = report.slide.movement_speed
+			local finish = report.slide.movement_speed_to or start
+			report.slide.outgoing = stride(working.instance, start)
+			report.slide.incoming = if other == working.instance and finish == start
+				then report.slide.outgoing
+				else stride(other, finish)
+		end
 		checkpoint()
 		if
 			Clips.get(working.id) ~= working
@@ -106,9 +158,14 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 		if report.worst then
 			report.worst.foot = if report.worst.foot == "LeftFoot" then feet[1] else feet[2]
 		end
+		if report.slide and report.slide.worst then
+			report.slide.worst.foot = if report.slide.worst.foot == "LeftFoot" then feet[1] else feet[2]
+		end
 		report.clip_id = working.id
 		report.revision = revision
 		report.into = params.into
+		report.outgoing_speed = params.outgoing_speed
+		report.incoming_speed = params.incoming_speed
 		return report
 	end
 
@@ -369,19 +426,22 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 			end
 			local other = Shared.otherClip(working, cut.clip, model, "interrupt.clip")
 			local otherLength = Clips.duration(other)
-			local from = TransitionScan.checkIncoming(
-				cut,
-				otherLength,
-				(other :: any).Loop == true,
-				offsets[#offsets],
-				"interrupt."
-			)
+			local from =
+				TransitionScan.checkCut(cut, otherLength, (other :: any).Loop == true, offsets[#offsets], "interrupt.")
 			local result = Preview.run({
 				model = model,
 				sequence = working.instance,
 				time = 0,
 				parent = workspace,
-				interrupt = { sequence = other, at = cut.at, from = from, fade = cut.fade, offsets = offsets },
+				interrupt = {
+					sequence = other,
+					at = cut.at,
+					from = from,
+					fade = cut.fade,
+					offsets = offsets,
+					outgoing_speed = cut.outgoing_speed,
+					incoming_speed = cut.incoming_speed,
+				},
 			})
 			if Clips.revisionOf(working) ~= revision then
 				Errors.throw("PREVIEW_UNAVAILABLE", "The clip changed while it was being sampled.", "Preview it again.")
@@ -425,8 +485,10 @@ function PreviewMethod.install(methods: { [string]: (params: any) -> any }, kit:
 					at = cut.at,
 					from = from,
 					fade = cut.fade,
+					outgoing_speed = cut.outgoing_speed,
+					incoming_speed = cut.incoming_speed,
 					priorities = { this = priorities[1], other = priorities[2] },
-					blended_by = "Roblox's animation engine, on a disposable copy of the rig: the other clip started with Play(fade) and this one stopped with Stop(fade), both advancing in real time. The weights are the tracks' own as the engine reports them.",
+					blended_by = "Roblox blends the tracks on a disposable copy of the rig. Each advances at its own speed during the same fade. The engine reports both weights.",
 				},
 				frames = frames,
 				ranges = if #moments > 0 then Pose.ranges(moments) else nil,

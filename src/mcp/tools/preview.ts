@@ -5,6 +5,11 @@ import { MAX_TILE, MAX_VIEWS, MIN_TILE, STYLES, VIEWS } from "../../render/rende
 import { studioSession, clipId, time } from "../schemas/common.js";
 import type { StudioConnection } from "../studio.js";
 
+const playbackSpeeds = {
+	outgoing_speed: z.number().finite().positive().optional().describe("Playback multiplier for the outgoing clip after the cut. Default 1. The fade and sample offsets stay in real seconds."),
+	incoming_speed: z.number().finite().positive().optional().describe("Playback multiplier for the incoming clip. Default 1. Its starting position is still in clip seconds."),
+};
+
 export function registerPreviewTool(server: McpServer, call: StudioConnection["call"]): void {
 	server.registerTool(
 		"preview_animation",
@@ -82,10 +87,11 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 						at: z.number().finite().min(0).max(300).describe("When in this clip the other starts, in seconds: a jab's frame 6 is 0.2."),
 						fade: z.number().finite().min(0).max(2).describe("Seconds over which this clip fades out and the other fades in: 3 frames is 0.1."),
 						from: z.number().finite().min(0).max(300).optional().describe("Where in the other clip it starts, in seconds. Default 0."),
+						...playbackSpeeds,
 					})
 					.optional()
 					.describe(
-						"With times: show this clip being interrupted by another, as a game does when a player blocks partway through a jab. Both clips are played by Roblox's animation engine on a disposable copy of the rig: this one from at, the other started with a fade while this one is stopped with the same fade, both advancing in real time, blended by their weights and priorities. times are then seconds after the interruption (0, 0.033, 0.067, 0.1, 0.133 covers a 3-frame fade and a frame after). Each frame gains this_time and other_time, each clip's own time, and weights, each track's weight as the engine reports it; the result's interrupt gives both priorities. track, measure, render, style and onion work as with times alone: watch a wrist that cuts through the face or a planted foot that shifts during the blend, which each clip on its own would not show. Not with compare_with.",
+						"With times: show this clip being interrupted by another, as a game does when a player blocks partway through a jab. Both clips are played by Roblox's animation engine on a disposable copy of the rig: this one from at, the other started with a fade while this one is stopped with the same fade, each advancing at its own playback speed. The fade uses elapsed seconds. Roblox blends the tracks using their weights and priorities. times are then seconds after the interruption (0, 0.033, 0.067, 0.1, 0.133 covers a 3-frame fade and a frame after). Each frame gains this_time and other_time, each clip's own time, and weights, each track's weight as the engine reports it; the result's interrupt gives both priorities. track, measure, render, style and onion work as with times alone: watch a wrist that cuts through the face or a planted foot that shifts during the blend, which each clip on its own would not show. Not with compare_with.",
 					),
 				compare_times: z
 					.array(z.number().finite().min(0).max(300))
@@ -147,9 +153,13 @@ export function registerPreviewTool(server: McpServer, call: StudioConnection["c
 				into: z.string().min(1).max(120).describe('Incoming clip on the same rig. Give a working copy id, "saved:" followed by a name, "source", "previous" or a revision such as "r7".'),
 				fade: z.number().finite().min(0).max(2).describe("Fade duration in seconds. A three-frame fade takes 0.1 seconds."),
 				from: time("Fixed start time in the incoming clip, in seconds. Default 0.").optional(),
+				...playbackSpeeds,
+				movement_speed: z.number().finite().nonnegative().optional().describe("Check foot sliding at this forward speed in studs per second. Use 0 for a stationary character. slide.contact_frames lists starts with at least three consecutive samples on the floor. slide.frames lists starts exceeding slide_studs. For steady forward loops, slide.outgoing and slide.incoming can suggest a playback multiplier. Replay slide.worst with its at, from and times, keeping the same fade and playback speeds."),
+				movement_speed_to: z.number().finite().nonnegative().optional().describe("With movement_speed, change forward speed linearly to this many studs per second over the fade, then hold it. Omit for constant speed."),
+				slide_studs: z.number().finite().positive().optional().describe("With movement_speed, allowed travel of a planted sole relative to the floor in studs. Default 0.1."),
 				handoff: z.boolean().optional().describe("For a one-shot returning to idle, start one fade before the final key. Measure horizontal hip displacement, the largest hip step and foot clearance. Follow the outgoing weight for up to half a second past the key. If handoff.released is false, the measurement ends mid-blend. Replay with handoff.at and handoff.times. Omit match_phase and the frame range."),
 				match_phase: z.boolean().optional().describe("For two loops, start the incoming clip at the same fraction of its cycle as the outgoing clip. Useful for walks and runs with the same foot leading. Omit from when matching phase."),
-				compact: z.boolean().optional().describe("Replace per-frame lists with below_floor_ranges, inclusive [first, last] frame pairs. For preview_animation use worst.at and worst.from in interrupt and pass worst.times as times."),
+				compact: z.boolean().optional().describe("Group starts into inclusive [first, last] pairs in below_floor_ranges and, for slide checks, slide.contact_ranges and slide.ranges. For preview_animation use worst.at and worst.from in interrupt and pass worst.times as times."),
 				frame_from: z.number().int().min(0).optional().describe("First source frame to check, counting from 0."),
 				frame_to: z.number().int().min(0).optional().describe("Last source frame to check, inclusive. Defaults to the last frame before the end pose."),
 				floor_studs: z.number().finite().positive().optional().describe("Allowed depth below the floor, in studs. Default 0.1."),

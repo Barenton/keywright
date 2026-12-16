@@ -128,7 +128,9 @@ Each entry in `continuity.findings` gives the part, frame and `times` to replay 
 
 ### Transitions
 
-To check the return from a fall to idle, set `handoff` to `true` on [`scan_transition`](tools.md#scan_transition). Give the fall as `clip_id`, the idle as `into` and the fade in seconds. A five-frame fade starts five frames before the fall ends. Leave out the frame range and `match_phase`.
+To check the return from a fall to idle, set `handoff` to `true` on [`scan_transition`](tools.md#scan_transition). Give the fall as `clip_id`, the idle as `into` and the fade in seconds. At normal speed a five-frame fade starts five frames before the fall ends. At twice the speed it starts ten frames before the end. Leave out the frame range and `match_phase`.
+
+Set `outgoing_speed` and `incoming_speed` on the scan and use the same values in `preview_animation` under `interrupt`. Both are positive playback multipliers and default to 1. The starting positions `at` and `from` are in each clip’s own seconds. The fade and the times you sample after the cut are in elapsed seconds.
 
 Look at `handoff.hip_displacement_xz` for horizontal travel and `max_hip_step` for the largest single step in any direction, both in studs. A longer fade can reduce the size of each step while still pulling the character back just as far. To replay the largest step, use `handoff.at` as `interrupt.at`, keep the incoming clip, fade and `from` unchanged, and pass `handoff.times` as `times`.
 
@@ -143,6 +145,29 @@ For a shorter report use `compact: true`. Each pair in `below_floor_ranges` cove
 In the full report, `below_floor_frames` lists starts where either foot goes more than 0.1 studs below the rig’s rest floor. To see the deepest dip in `preview_animation`, set `interrupt.at` to `worst.frame / 30`, `interrupt.from` to `worst.from` and include `worst.offset_frame / 30` in `times`. Keep the same incoming clip and fade.
 
 For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend. Before raising the hips to fix a dip, check the run on its own. Lifting the whole body can pull a planted foot off the floor.
+
+### Sliding feet
+
+Give `scan_transition` the character’s forward speed in studs per second. Use `movement_speed: 0` for a stationary character. This example plays the walk at 1.25× and the run at 1× while the character accelerates from 3.33 to 8.7 studs per second over a 0.2 second fade.
+
+```json
+{
+  "clip_id": "clip_1",
+  "into": "saved:Run",
+  "fade": 0.2,
+  "match_phase": true,
+  "outgoing_speed": 1.25,
+  "incoming_speed": 1,
+  "movement_speed": 3.33,
+  "movement_speed_to": 8.7
+}
+```
+
+The scan assumes straight travel along the rig’s forward axis on a flat floor. Speed changes linearly through the fade and holds steady afterwards. Omit `movement_speed_to` for constant speed. The scan measures how far the toe, heel and centre of the sole move relative to the floor and uses the point that moves least over the whole plant. This lets the heel rise while the toe stays planted.
+
+Compare `slide.starts_with_slide` with `slide.starts_with_contact`. A foot needs at least three consecutive samples near the floor to count. A start with no such contact tells you nothing about sliding. In a frame scan, `slide.contact_frames` lists measurable starts and `slide.frames` lists those exceeding `slide_studs` (0.1 by default). With `compact`, use `slide.contact_ranges` and `slide.ranges`. Replay `slide.worst` with its `at`, `from` and `times`, keeping the same fade and playback speeds.
+
+For a steady forward loop, `slide.outgoing` or `slide.incoming` can give the speed in studs per second at 1× and a `recommended_speed` for the movement you specified. Each estimate uses the clip on its own. Try the suggested multipliers in another scan. Even when each stride matches the ground, the two poses can put the supporting foot in different places.
 
 If the game always starts the incoming loop at frame zero, try several fixed values of `from` in the scan. Look for a point in the stride where the supporting foot is close to the hips. To make that pose the start of a curve clip, use `shift_time` over the whole loop with `wrap: true` and the negative of the chosen time as `offset`. Scan both directions again with `from: 0` at the fade lengths the game uses.
 
