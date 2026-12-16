@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-15
+
 - Live View keeps feedback with the clip you were watching. Reading or editing a different clip leaves those notes waiting.
 - Set `support_weight` on a `pose_beat` to shift the hips partway toward a foot. Both feet hold their pose while the hips move.
 - Pick a tab in Live View to keep watching one animation while other clips change. Choose **Latest** to follow edits again.
@@ -282,7 +284,8 @@ The first numbered release.
 - **Setup:** `npm run install:plugin` installs the plugin into Studio. The panel and `node dist/src/cli.js version` show the version, and the agent is told when the plugin and the adapter don't match.
 - **Panel:** fits whatever size it is docked or floated at, follows Studio's theme, and shows the pairing command ready to copy.
 
-[Unreleased]: https://github.com/Barenton/keywright/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/Barenton/keywright/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/Barenton/keywright/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Barenton/keywright/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Barenton/keywright/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Barenton/keywright/compare/v0.14.0...v0.15.0
