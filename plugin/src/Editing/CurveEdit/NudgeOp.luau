@@ -48,15 +48,11 @@ Ops.nudge = {
 			needJoint(where, name, joints)
 		end
 		needRange(where, operation, true)
-		local offset = operation.offset
-		if type(offset) ~= "table" or #offset ~= 3 then
+		if operation.offset == nil then
 			refuse(where, "offset must be three numbers: studs toward the rig's right, up, and toward its back.")
 		end
-		for _, value in offset do
-			if not isFinite(value) or math.abs(value) > Store.MAX_POSITION then
-				refuse(where, `each number of offset must be finite and at most {Store.MAX_POSITION} studs.`)
-			end
-		end
+		Need.needVector(where, operation.offset, "offset", Store.MAX_POSITION)
+		Need.needVector(where, operation.offset_to, "offset_to", Store.MAX_POSITION)
 		if operation.hold ~= nil then
 			needOneOf(where, operation.hold, "hold", Store.HOLDS)
 		end
@@ -82,6 +78,15 @@ Ops.nudge = {
 			)
 		end
 		local from, to = operation.time_from, operation.time_to
+		local start = Roblox.Vector3.new(operation.offset[1], operation.offset[2], operation.offset[3])
+		local ending = operation.offset_to
+		local finish = if ending then Roblox.Vector3.new(ending[1], ending[2], ending[3]) else start
+		if ending and Frames.near(from, to) then
+			refuse(where, "offset_to needs a range with two distinct times.")
+		end
+		if (clip :: any).Loop and Frames.near(from, 0) and Frames.near(to, duration) and start ~= finish then
+			refuse(where, "The start and end of a loop share one pose. Use the same offset or shorten the range.")
+		end
 		local first = math.max(0, from - (operation.blend_in or 0))
 		local last = math.min(duration, to + (operation.blend_out or 0))
 		local rate = Store.FRAME_RATE
@@ -96,7 +101,6 @@ Ops.nudge = {
 		local scan = { joints = joints } :: any
 		local identity = Roblox.CFrame.new()
 		local limb = { joints[chain[1]], joints[chain[2]], joints[chain[3]] }
-		local shift = Roblox.Vector3.new(operation.offset[1], operation.offset[2], operation.offset[3])
 		-- full: the part is moved without turning, as a point dragged along its trail.
 		-- position: only where it is moves, and it turns with the limb.
 		local full = (operation.hold or "full") == "full"
@@ -109,8 +113,8 @@ Ops.nudge = {
 			local time = frame / rate
 			local transforms = transformsAt(channels, time)
 			local current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
-			-- How much of the offset applies here: all of it from time_from to time_to,
-			-- easing in before and out after.
+			-- Blend from rest to the first offset and from the last back to rest.
+			-- Between them a linear change adds a constant velocity to the part.
 			local weight = 1
 			if time < from - Store.TIME_TOLERANCE then
 				weight = smoothstep((time - first) / math.max(from - first, 1e-6))
@@ -123,6 +127,7 @@ Ops.nudge = {
 			end
 			local placed = Pose.place(scan, transforms, identity)
 			-- Where the part's own motion has it now, moved by its share of the offset.
+			local shift = if ending then start:Lerp(finish, math.clamp((time - from) / (to - from), 0, 1)) else start
 			local tip = Roblox.CFrame.new(shift * weight) * placed[chain[3]]
 			local solution = Limb.solve({
 				parent = placed[Rig.R15_PARENTS[chain[1]]],

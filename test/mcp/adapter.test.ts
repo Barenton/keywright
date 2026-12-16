@@ -381,6 +381,20 @@ describe("MCP adapter over stdio", () => {
 		assert.ok(!(await edit([series(track), { ...series(track), joint: "Head" }])).isError);
 	});
 
+	test("nudge sends both offsets and checks the ending vector before editing", async () => {
+		const move = { type: "nudge", part: "RightFoot", time_from: 0, time_to: 0.5, offset: [0, 0, 0.14] };
+		const edit = (offset_to: number[]) => mcp.callTool({
+			name: "edit_animation",
+			arguments: { studio_session: SESSION, clip_id: "clip_1", expected_revision: `r${revision}`, operations: [{ ...move, offset_to }] },
+		});
+		const before = plugin.received.length;
+		assert.equal((await edit([0, 0])).isError, true);
+		assert.equal(plugin.received.length, before);
+		const end = [0, 0, -0.19];
+		assert.ok(!(await edit(end)).isError);
+		assert.deepEqual((plugin.received[before]?.params as { operations: unknown[] }).operations, [{ ...move, offset_to: end }]);
+	});
+
 	test("an edit checked in the same call gives its counts as an object", async () => {
 		const result = await mcp.callTool({
 			name: "edit_animation",

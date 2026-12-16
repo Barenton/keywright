@@ -118,7 +118,8 @@ export const bodyOperations = [
 		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]).describe("The end of the limb to move."),
 		time_from: spanFrom,
 		time_to: spanTo,
-		offset: vec3.describe("How far to move it, in studs, in the rig's own directions: x toward its right, y up, z toward its back (forward is negative z). All of it from time_from to time_to, a share of it while easing in and out."),
+		offset: vec3.describe("Displacement at time_from in studs. Positive x moves right, y up and z back in the rig's own space. The offset stays constant through time_to unless you give offset_to."),
+		offset_to: vec3.optional().describe("Displacement at time_to in the same space. The offset changes linearly between the two times, so you can shorten a stride while keeping the foot's roll. The blends ease into the first offset and out of the last. Use distinct times and keep both offsets equal if the range covers an entire loop."),
 		blend_in: z.number().finite().min(0).max(2).optional().describe("Seconds before time_from over which the offset eases in from nothing; the frame where it starts is unchanged. Default 0."),
 		blend_out: z.number().finite().min(0).max(2).optional().describe("Seconds after time_to over which it eases out; the frame where it ends is unchanged. Default 0."),
 		hold: z

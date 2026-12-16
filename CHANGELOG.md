@@ -4,6 +4,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- Give `nudge` an `offset_to` to change the offset evenly over a step. You can shorten a stride while keeping the roll from heel to toe.
 - When you plant a hand on the floor, `pin` now looks for an elbow path that keeps the arm clear of the floor and spreads the shoulder turn across the blend.
 - Use `continuity` in `validate_animation` to find sudden changes of direction or speed, possible joint flips and hitches where a loop repeats. You can also see how far a one-shot jumps when you replay it.
 - Check how a one-shot returns to idle with `handoff` in `scan_transition`. See how far the hips move, how low the feet go and when the outgoing track lets go.

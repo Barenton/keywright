@@ -216,6 +216,54 @@ case("a guard key never goes past the clip's end", function()
 	check("the clip is as long as it was", math.abs(Kit.Curves.duration(clip) - 0.98) < 1e-6, Kit.Curves.duration(clip))
 end)
 
+case("changing the offset adds a constant velocity to the foot's own motion", function()
+	local original, clip = kick(), kick()
+	local changed = realRun(clip, {
+		{
+			type = "nudge",
+			part = "RightFoot",
+			time_from = 6 / 30,
+			time_to = 12 / 30,
+			offset = { 0, 0.06, 0.08 },
+			offset_to = { 0, 0.12, -0.09 },
+			blend_in = 2 / 30,
+			blend_out = 2 / 30,
+		},
+	})
+	check("the larger offset is reported", changed.largest_nudge_studs == 0.15, changed.largest_nudge_studs)
+	check("all frames reached", changed.frames_out_of_reach == 0, changed.frames_out_of_reach)
+	for frame = 4, 14 do
+		local time = frame / 30
+		local before = placedAt(original, time).RightFoot
+		local after = placedAt(clip, time).RightFoot
+		local fraction = math.clamp((frame - 6) / 6, 0, 1)
+		local weight = smoothstep(math.min(frame - 4, 14 - frame) / 2)
+		local expected = roblox.Vector3.new(0, 0.06 + 0.06 * fraction, 0.08 - 0.17 * fraction) * weight
+		local drift = (after.Position - before.Position - expected).Magnitude
+		check(`offset at frame {frame}`, drift < 1e-3, drift)
+	end
+end)
+
+case("a changing offset continues through the loop boundary", function()
+	local original, clip = kick(), kick()
+	realRun(clip, {
+		{ type = "set_properties", loop = true },
+		{
+			type = "nudge",
+			part = "RightFoot",
+			time_from = 28 / 30,
+			time_to = 2 / 30,
+			offset = { 0, 0.06, 0 },
+			offset_to = { 0, 0.14, 0 },
+		},
+	})
+	for _, frame in { 28, 29, 30, 0, 1, 2 } do
+		local time = frame / 30
+		local height = placedAt(clip, time).RightFoot.Y - placedAt(original, time).RightFoot.Y
+		check(`height at frame {frame}`, math.abs(height - (0.06 + (frame + 2) % 30 * 0.02)) < 1e-3, height)
+	end
+end)
+
 case("what nudge refuses", function()
 	local function refused(operation: any): boolean
 		return not pcall(realRun, kick(), { operation })
@@ -233,6 +281,19 @@ case("what nudge refuses", function()
 		"a range past the end",
 		refused({ type = "nudge", part = "RightFoot", time_from = 0.3, time_to = 5, offset = { 0, 0.1, 0 } })
 	)
+	local change: any = { type = "nudge", part = "RightFoot", time_from = 0.3, time_to = 0.4, offset = { 0, 0, 0 } }
+	for _, invalid in { { 0, 0 }, { 0, math.huge, 0 }, { 0, 0, 0 / 0 } } do
+		change.offset_to = invalid
+		check("an invalid ending offset", refused(change))
+	end
+	change.offset_to = { 0, 0.1, 0 }
+	change.time_to = change.time_from
+	check("two offsets at the same time", refused(change))
+	change.time_from, change.time_to = 0, 1
+	check("different offsets for the same pose on a loop", not pcall(realRun, kick(), {
+		{ type = "set_properties", loop = true },
+		change,
+	}))
 end)
 
 finish()

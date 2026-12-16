@@ -144,6 +144,23 @@ In the full report, `below_floor_frames` lists starts where either foot goes mor
 
 For a walk and run that lead with the same foot, try `match_phase` in place of `from`. Halfway through the walk, the run starts halfway through its own stride. This changes the preview only. The game has to start the run at the corresponding time to get the same blend. Before raising the hips to fix a dip, check the run on its own. Lifting the whole body can pull a planted foot off the floor.
 
+If the game always starts the incoming loop at frame zero, try several fixed values of `from` in the scan. Look for a point in the stride where the supporting foot is close to the hips. To make that pose the start of a curve clip, use `shift_time` over the whole loop with `wrap: true` and the negative of the chosen time as `offset`. Scan both directions again with `from: 0` at the fade lengths the game uses.
+
+If the feet still reach too far apart during a blend, try shortening the step with [`nudge`](tools.md#nudge). This example moves the front foot back 0.14 studs as the heel lands, then moves it forward 0.19 studs relative to its original path as the toe leaves the floor. The foot keeps its roll. The change takes 0.5 seconds, so the foot travels back 0.66 studs per second more slowly. Check that its speed while planted still matches the character’s movement.
+
+```json
+{
+  "type": "nudge",
+  "part": "LeftFoot",
+  "time_from": 0,
+  "time_to": 0.5,
+  "offset": [0, 0, 0.14],
+  "offset_to": [0, 0, -0.19],
+  "blend_in": 0.2,
+  "blend_out": 0.2
+}
+```
+
 If a planted foot moves during the blend, check where the two poses put it. In a curve clip, `pin` can take its target from the other clip. For a kick that returns to a saved idle, this keeps the support toe over the same point as the idle while the leg turns.
 
 ```json
