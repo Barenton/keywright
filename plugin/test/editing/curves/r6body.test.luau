@@ -21,12 +21,22 @@ local check, case, finish = Kit.suite("R6 body")
 local scan = { joints = REAL6 } :: any
 local identity = roblox.CFrame.new()
 
--- The lowest point of the given parts at a time, with rounded corners as the checks take it.
+-- The lowest point of the given parts at a time: the lowest corner of each part's box, as
+-- a classic R6 part is drawn, square-cornered.
 local function lowestOf(clip: any, time: number, names: { string }): number
 	local placed = placedAt6(clip, time)
 	local lowest = math.huge
 	for _, name in names do
-		lowest = math.min(lowest, (Pose.lowestOf(placed[name], REAL6[name].part1.Size)))
+		local half = REAL6[name].part1.Size / 2
+		for _, x in { -1, 1 } do
+			for _, y in { -1, 1 } do
+				for _, z in { -1, 1 } do
+					local corner =
+						placed[name]:PointToWorldSpace(roblox.Vector3.new(x * half.X, y * half.Y, z * half.Z))
+					lowest = math.min(lowest, corner.Y)
+				end
+			end
+		end
 	end
 	return lowest
 end
@@ -134,6 +144,16 @@ case("clear_floor lifts an R6 leg by turning it at the hip", function()
 		low = math.min(low, lowestOf(clip, frame / 30, { "Right Leg" }))
 	end
 	check("the leg stays clear", low > FLOOR + 0.05 - 0.005, low - FLOOR)
+
+	-- Lifted well clear, the leg tilts, and its square corner is what must clear the floor.
+	local high = sunk(0.4)
+	realRun6(high, { { type = "clear_floor", part = "Right Leg", time_from = 0, time_to = 1, clearance = 0.3 } })
+	local highest = math.huge
+	for frame = 0, 30 do
+		highest = math.min(highest, lowestOf(high, frame / 30, { "Right Leg" }))
+	end
+	check("its corner clears by the clearance", highest > FLOOR + 0.3 - 0.005, highest - FLOOR)
+	check("R6 limbs are square-cornered", REAL6["Right Leg"].sharp == true and REAL6.Torso.sharp == true)
 	check("the other leg is left in the floor", lowestOf(clip, 0.5, { "Left Leg" }) < FLOOR - 0.3)
 	check(
 		"only the hip turned",
@@ -238,6 +258,40 @@ case("pin puts an R6 hand at a point", function()
 	check("and the arm points at it", toward:Dot(pointing) > 0.999, toward:Dot(pointing))
 end)
 
+case("an R6 arm raised to a point turns the least way, and smoothly as the point moves", function()
+	local arm = REAL6["Right Arm"]
+	local c0, c1 = Rig.rest(arm)
+	local length = c1:PointToObjectSpace(roblox.Vector3.new(0, -arm.part1.Size.Y / 2, 0)).Magnitude
+	local rest = blank()
+	realRun6(rest, { { type = "set_key", joint = "Torso", time = 0, position = { 0, 0, 0 } } })
+	local shoulder = placedAt6(rest, 0).Torso:PointToWorldSpace(c0.Position)
+	-- Straight out in front: the hanging arm swings up, its front turning to face up.
+	local point = shoulder + roblox.Vector3.new(0, 0, -length)
+	realRun6(rest, {
+		{ type = "pin", part = "Right Arm", time_from = 0, time_to = 0, position = { point.X, point.Y, point.Z } },
+	})
+	local front = placedAt6(rest, 0)["Right Arm"].LookVector
+	check("its front faces up, not to the side", front.Y > 0.9, front)
+
+	-- The torso rising past the shoulder's height while the hand is held in front: the
+	-- arm sweeps through pointing straight ahead without a jump about its length.
+	local clip = blank()
+	realRun6(clip, {
+		{ type = "set_key", joint = "Torso", time = 0, position = torsoBy(0, 0.3, 0) },
+		{ type = "set_key", joint = "Torso", time = 1, position = torsoBy(0, -0.3, 0) },
+		{ type = "pin", part = "Right Arm", time_from = 0, time_to = 1, position = { 1, 0.2, -1.5 } },
+	})
+	local largest = 0
+	local before = placedAt6(clip, 0)["Right Arm"]
+	for frame = 1, 30 do
+		local now = placedAt6(clip, frame / 30)["Right Arm"]
+		local _, angle = (before:Inverse() * now):ToAxisAngle()
+		largest = math.max(largest, math.deg(math.abs(angle)))
+		before = now
+	end
+	check("no frame turns the arm far", largest < 5, largest)
+end)
+
 case("on_floor stands an R6 leg on the floor, facing as it did", function()
 	local clip = stepping()
 	realRun6(
@@ -293,8 +347,11 @@ case("nudge moves an R6 hand by turning the arm", function()
 	) :: any
 	local moved = endAt(clip, 0.5, "Right Arm") - before
 	check("forward", moved.Z < -0.45, moved)
-	-- Swinging forward lifts a rigid arm a little: the hand cannot stay level.
-	check("the lift is said", (changed.frames_out_of_reach or 0) > 0, changed.frames_out_of_reach)
+	-- Swinging forward lifts a rigid arm a little: the hand cannot stay level. That is said
+	-- as how far along the arm it was, not as out of reach.
+	check("not out of reach", (changed.frames_out_of_reach or 0) == 0, changed.frames_out_of_reach)
+	local said = changed.largest_along_limb_studs or 0
+	check("the lift is said", said > 0.05 and said < 0.1, said)
 end)
 
 case("pin and nudge on R6 refuse what an R6 limb does not have", function()
@@ -403,12 +460,36 @@ case("pose_beat on R6: the torso over a leg, a hand reaching, the head looking",
 	local moved = after.Torso.Position - before.Torso.Position
 	check("the torso moved toward the left leg", moved.X < -0.2, moved)
 	check("the left foot stayed", (endAt(clip, 0.5, "Left Leg") - leftFoot).Magnitude < 0.002)
-	local miss = (endAt(clip, 0.5, "Right Leg") - rightFoot).Magnitude
-	check(
-		"the right foot stayed, or is said to be out of reach",
-		miss < 0.002 or (changed.frames_out_of_reach or 0) > 0,
-		miss
+	-- A rigid leg cannot shorten, so the torso tilts. An R6 hip is at the torso's outer
+	-- edge, outside its leg's end, so moving left takes the left hip further across from
+	-- its leg's end: it drops, the right one rises, and both legs keep their ends.
+	local right = (endAt(clip, 0.5, "Right Leg") - rightFoot).Magnitude
+	check("the right foot stayed", right < 0.002, right)
+	check("nothing out of reach", (changed.frames_out_of_reach or 0) == 0, changed.frames_out_of_reach)
+	local leftHip = after.Torso:PointToWorldSpace(roblox.Vector3.new(-1, -1, 0))
+	local rightHip = after.Torso:PointToWorldSpace(roblox.Vector3.new(1, -1, 0))
+	check("the left hip below the right", leftHip.Y < rightHip.Y - 0.05, leftHip.Y - rightHip.Y)
+	local worst = math.huge
+	for _, name in { "Left Leg", "Right Leg" } do
+		worst = math.min(worst, lowestOf(clip, 0.5, { name }))
+	end
+	check("neither leg in the floor beyond its tilt", worst > FLOOR - 0.1, worst - FLOOR)
+
+	-- All the weight on the left leg: the torso goes right over it, still on both legs.
+	local full = blank()
+	realRun6(full, {
+		{ type = "set_key", joint = "Torso", time = 0, position = { 0, 0, 0 } },
+		{ type = "set_key", joint = "Torso", time = 1, position = { 0, 0, 0 } },
+	})
+	local whole = realRun6(full, {
+		{ type = "pose_beat", name = "Over", frame = 15, support_foot = "Left Leg" },
+	}) :: any
+	check("on one leg, nothing out of reach", (whole.frames_out_of_reach or 0) == 0, whole.frames_out_of_reach)
+	local stayed = math.max(
+		(endAt(full, 0.5, "Left Leg") - leftFoot).Magnitude,
+		(endAt(full, 0.5, "Right Leg") - rightFoot).Magnitude
 	)
+	check("on one leg, both feet stayed", stayed < 0.002, stayed)
 	local head = after.Head
 	local toward = (roblox.Vector3.new(4, 1, -6) - head.Position).Unit
 	check("the head looks at the point", head.LookVector:Dot(toward) > 0.999, head.LookVector:Dot(toward))

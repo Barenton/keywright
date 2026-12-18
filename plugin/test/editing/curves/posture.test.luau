@@ -106,6 +106,41 @@ case("a hand in the head, and a shin through the other, are found once each", fu
 	check("the foot once", foot == 1, foot)
 
 	-- Knees drawn up to the chest are a tuck, not a fault.
+	-- A classic head: a 2 by 1 by 1 part drawn by a head mesh 1.25 studs across. A hand
+	-- held beside it, inside the part's box but clear of the head drawn, is not in it.
+	local roblox = Kit.roblox
+	local Posture = require("../../../src/Editing/CurveEdit/Posture")
+	local model = Kit.BlockRig.build()
+	local head = model:FindFirstChild("Head", true)
+	head.Size = roblox.Vector3.new(2, 1, 1)
+	local mesh = roblox.Instance.new("SpecialMesh")
+	mesh.MeshType = roblox.Enum.MeshType.Head
+	mesh.Scale = roblox.Vector3.new(1.25, 1.25, 1.25)
+	mesh.Parent = head
+	local classic = Kit.Rig.scan(model).joints
+	local still = {}
+	for _, name in Kit.Rig.baseOrder(classic) do
+		still[name] = roblox.CFrame.new()
+	end
+	local rest = Kit.Pose.place({ joints = classic } :: any, still, roblox.CFrame.new())
+	local function handAt(side: number): { any }
+		local frames = {}
+		for frame = 1, 31 do
+			local placed = table.clone(rest)
+			placed.RightHand = rest.Head * roblox.CFrame.new(side, 0, 0)
+			frames[frame] = placed
+		end
+		local found = {}
+		Posture.check(frames, classic, -3, assert(Validate.thresholds({})), 30, false, function(issue)
+			if issue.code == "THROUGH_BODY" and issue.joints[2] == "Head" then
+				table.insert(found, issue)
+			end
+		end)
+		return found
+	end
+	check("a hand beside a classic head is not in it", #handAt(0.8) == 0, #handAt(0.8))
+	check("a hand in a classic head is", #handAt(0.3) == 1, #handAt(0.3))
+
 	check("a tuck is not", #findings(
 		holding({
 			LowerTorso = { 0, 0, 0 },

@@ -177,7 +177,7 @@ Ops.overlap = {
 			frames[index] = Pose.place(scan, transforms, identity)
 			local allowed = {}
 			for name, size in measured do
-				allowed[name] = math.min(floor, (Pose.lowestOf(frames[index][name], size))) - 1e-4
+				allowed[name] = math.min(floor, (Pose.lowestOf(frames[index][name], size, joints[name].sharp))) - 1e-4
 			end
 			lowestAllowed[index] = allowed
 		end
@@ -329,7 +329,7 @@ Ops.overlap = {
 								carried[other] = here
 							end
 							local size = measured[other]
-							if size and (Pose.lowestOf(here, size)) < allowed[other] then
+							if size and (Pose.lowestOf(here, size, joints[other].sharp)) < allowed[other] then
 								return true
 							end
 						end
@@ -376,7 +376,7 @@ Ops.overlap = {
 					local at = placer(wholes)
 					for _, name in reached do
 						local size = measured[name]
-						if size and (Pose.lowestOf(at(name), size)) < allowed[name] then
+						if size and (Pose.lowestOf(at(name), size, joints[name].sharp)) < allowed[name] then
 							return true
 						end
 					end

@@ -185,22 +185,27 @@ local function solveRigid(request: Request): Solution
 	local before = turnOf(current)
 	local turned = if distance > 1e-6 then arc(before:VectorToWorldSpace(reach), wanted) * before else before
 	if request.tip and distance > 1e-6 then
-		-- Spin so the part's front, across the limb, lies as the wanted rotation's does.
+		-- Spin about the line to the point by the angle that brings the part's right, up
+		-- and front, taken together, nearest the wanted rotation's: the best fit, which
+		-- changes smoothly with the point, where one of them alone can lie along the line.
 		local axis = wanted.Unit
 		local want = upper:Inverse() * request.tip
 		local has = turned * c1:Inverse()
-		local function across(frame: CFrame): Vector3
-			local look = frame.LookVector
-			local flat = look - axis * axis:Dot(look)
-			if flat.Magnitude < 0.2 then
-				local right = frame.RightVector
-				flat = right - axis * axis:Dot(right)
-			end
-			return flat
+		local sine, cosine = 0, 0
+		for _, pair in
+			{
+				{ has.RightVector, want.RightVector },
+				{ has.UpVector, want.UpVector },
+				{ has.LookVector, want.LookVector },
+			}
+		do
+			local now = pair[1] - axis * axis:Dot(pair[1])
+			local goal = pair[2] - axis * axis:Dot(pair[2])
+			sine += axis:Dot(now:Cross(goal))
+			cosine += now:Dot(goal)
 		end
-		local now, goal = across(has), across(want)
-		if now.Magnitude > 1e-6 and goal.Magnitude > 1e-6 then
-			turned = CFrame.fromAxisAngle(axis, math.atan2(axis:Dot(now:Cross(goal)), now:Dot(goal))) * turned
+		if sine * sine + cosine * cosine > 1e-12 then
+			turned = CFrame.fromAxisAngle(axis, math.atan2(sine, cosine)) * turned
 		end
 	end
 	local reached = upper:PointToWorldSpace(turned:VectorToWorldSpace(reach))

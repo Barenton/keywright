@@ -15,6 +15,8 @@ export type Joint = {
 	part0: BasePart,
 	part1: BasePart,
 	additional: boolean?,
+	-- The part is a plain block, its corners square: a classic R6 body part with no mesh.
+	sharp: boolean?,
 }
 
 Rig.ROOT = "HumanoidRootPart"
@@ -236,6 +238,22 @@ export type Scan = {
 	problems: { string },
 }
 
+-- Whether an R6 body part is drawn as its plain box, with square corners: no mesh of its
+-- own and no CharacterMesh in the character giving it one. R15 parts and the R6 head are
+-- meshes, rounded at the corners.
+local function plainBlock(model: Model, part: BasePart): boolean
+	if part:IsA("MeshPart") or part:FindFirstChildWhichIsA("DataModelMesh") then
+		return false
+	end
+	local bodyPart = part.Name:gsub(" ", "")
+	for _, child in model:GetChildren() do
+		if child:IsA("CharacterMesh") and (child :: any).BodyPart.Name == bodyPart then
+			return false
+		end
+	end
+	return true
+end
+
 function Rig.scan(model: Model): Scan
 	local joints: { [string]: Joint } = {}
 	local extras: { string } = {}
@@ -301,6 +319,7 @@ function Rig.scan(model: Model): Scan
 					class = class,
 					part0 = part0,
 					part1 = part1,
+					sharp = if r6 and standard and plainBlock(model, part1) then true else nil,
 				}
 			end
 		else

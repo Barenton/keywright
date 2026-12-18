@@ -23,6 +23,75 @@ local R6_FEET = { "Left Leg", "Right Leg" }
 local R15_HANDS = { "LeftHand", "RightHand" }
 local R6_HANDS = { "Left Arm", "Right Arm" }
 
+-- An R6 torso moved across by `shift`, over rigid legs whose ends stay where they are. A
+-- rigid leg cannot shorten, so the torso cannot just move across: it tilts about the line
+-- from front to back and rises or sinks until each hip is its leg's length from the leg's
+-- end. An R6 hip is at the torso's outer edge, outside its leg's end, so moving over a leg
+-- takes that hip further across from it: that side drops and the other rises. Nil when no
+-- tilt within 40 degrees does that.
+local function tiltedOnLegs(
+	joints: { [string]: any },
+	transforms: { [string]: CFrame },
+	placed: { [string]: CFrame },
+	shift: Vector3
+): CFrame?
+	local CFrame = Roblox.CFrame
+	local moved = placed.Torso + shift
+	local middle = moved.Position
+	local legs = {}
+	for _, name in R6_FEET do
+		local joint = joints[name]
+		local far = Limb.endOf(joint)
+		if not far then
+			return nil
+		end
+		table.insert(legs, {
+			offset = Rig.rest(joint) * CFrame.new(transforms[name].Position),
+			point = placed[name]:PointToWorldSpace(far),
+			length = Limb.fullest({ joint }, { transforms[name] }),
+		})
+	end
+	local function tilted(angle: number): CFrame
+		return CFrame.new(middle) * CFrame.Angles(0, 0, angle) * CFrame.new(-middle) * moved
+	end
+	-- How far the torso tilted by this angle must sink for one leg to reach, or nil.
+	local function sink(angle: number, leg: any): number?
+		local hip = (tilted(angle) * leg.offset).Position
+		local across = Roblox.Vector3.new(hip.X - leg.point.X, 0, hip.Z - leg.point.Z).Magnitude
+		if across > leg.length then
+			return nil
+		end
+		return hip.Y - leg.point.Y - math.sqrt(leg.length * leg.length - across * across)
+	end
+	local function gap(angle: number): number?
+		local a, b = sink(angle, legs[1]), sink(angle, legs[2])
+		return if a and b then a - b else nil
+	end
+	local low, high = -math.rad(40), math.rad(40)
+	local gapLow, gapHigh = gap(low), gap(high)
+	if not gapLow or not gapHigh or (gapLow > 0) == (gapHigh > 0) then
+		return nil
+	end
+	for _ = 1, 60 do
+		local mid = (low + high) / 2
+		local here = gap(mid)
+		if not here then
+			return nil
+		end
+		if (here > 0) == (gapLow > 0) then
+			low, gapLow = mid, here
+		else
+			high = mid
+		end
+	end
+	local angle = (low + high) / 2
+	local drop = sink(angle, legs[1])
+	if not drop then
+		return nil
+	end
+	return CFrame.new(0, -drop, 0) * tilted(angle)
+end
+
 local function beatFrame(where: string, clip: Instance, name: string, frame: number?): (number, boolean)
 	local child = clip:FindFirstChild(name)
 	if name == Rig.ROOT or (child and not child:IsA("MarkerCurve")) then
@@ -110,25 +179,46 @@ local function block(
 		local foot = heldPoint(placed, operation.support_foot)
 		local offset = foot - placed[hipsName].Position
 		local shift = Roblox.Vector3.new(offset.X, 0, offset.Z) * (operation.support_weight or 1)
-		local parent = placed[hipsName] + shift
-		local drop = 0
-		for _, name in feet do
-			local chain = Limb.CHAINS[name]
-			drop = math.max(
-				drop,
-				Limb.dropToReach(parent, Limb.pick(context.joints, chain), Limb.pick(transforms, chain), placed[name])
+		local rootC0, rootC1 = Rig.rest(context.joints[hipsName])
+		local torso = if context.joints.Torso then tiltedOnLegs(context.joints, transforms, placed, shift) else nil
+		if torso then
+			-- The torso's new place, as its joint's transform under the root part.
+			local transform = rootC0:Inverse() * torso * rootC1
+			local x, y, z = transform:ToEulerAnglesXYZ()
+			KeyOps.set_key.apply(where, pose, {
+				joint = hipsName,
+				time = 0,
+				position = { transform.X, transform.Y, transform.Z },
+				rotation = { math.deg(x), math.deg(y), math.deg(z) },
+			}, context, solved)
+			writeJoint(hipsName, "position")
+			writeJoint(hipsName, "rotation")
+		else
+			local parent = placed[hipsName] + shift
+			local drop = 0
+			for _, name in feet do
+				local chain = Limb.CHAINS[name]
+				drop = math.max(
+					drop,
+					Limb.dropToReach(
+						parent,
+						Limb.pick(context.joints, chain),
+						Limb.pick(transforms, chain),
+						placed[name]
+					)
+				)
+			end
+			local hips = transforms[hipsName].Position
+				+ rootC0:VectorToObjectSpace(shift - Roblox.Vector3.new(0, drop, 0))
+			KeyOps.set_key.apply(
+				where,
+				pose,
+				{ joint = hipsName, time = 0, position = { hips.X, hips.Y, hips.Z } },
+				context,
+				solved
 			)
+			writeJoint(hipsName, "position")
 		end
-		local rootC0 = Rig.rest(context.joints[hipsName])
-		local hips = transforms[hipsName].Position + rootC0:VectorToObjectSpace(shift - Roblox.Vector3.new(0, drop, 0))
-		KeyOps.set_key.apply(
-			where,
-			pose,
-			{ joint = hipsName, time = 0, position = { hips.X, hips.Y, hips.Z } },
-			context,
-			solved
-		)
-		writeJoint(hipsName, "position")
 		for _, name in feet do
 			local here = heldPoint(placed, name)
 			hold(name, { here.X, here.Y, here.Z })

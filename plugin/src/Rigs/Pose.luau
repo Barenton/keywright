@@ -139,8 +139,23 @@ end
 -- How rounded a part's corners are taken to be, as a share of its smallest side. An R15
 -- part's mesh is rounded at the corners where its box is not, so a tilted box dips a corner
 -- below the floor that the part itself does not reach (seen in Studio with the shins,
--- 2026-11-25). A part lying square to the floor measures the same either way.
+-- 2026-11-25). A part lying square to the floor measures the same either way. A classic
+-- R6 arm, leg or torso is a plain block, its corners square (Rig's `sharp`): a tilted R6
+-- leg was seen in Studio to dip 0.13 studs lower than a rounded box (2026-12-18).
 Pose.ROUNDING = 0.4
+
+-- The box a part is drawn in. A classic head is a 2 by 1 by 1 part drawn by a head mesh,
+-- which is as big each way as the part's smallest side times the mesh's scale: 1.25 studs
+-- for the default head, seen in Studio on R15 and R6 (2026-12-18). Any other part is drawn
+-- in its own box, near enough.
+function Pose.drawnSize(part: BasePart): Vector3
+	local mesh = part:FindFirstChildWhichIsA("SpecialMesh") :: any
+	if mesh and mesh.MeshType.Name == "Head" then
+		local side = math.min(part.Size.X, part.Size.Y, part.Size.Z)
+		return mesh.Scale * side
+	end
+	return part.Size
+end
 
 export type Tracked = {
 	-- The middle of the part: x toward the rig's right, y up, z toward its back, in studs
@@ -163,9 +178,10 @@ end
 
 -- How high a part's lowest point is, measured as a box of its size with rounded corners
 -- (see Pose.ROUNDING): the box shrunk by the rounding on every side, then that much again
--- downward. Also the middle of the rounded corner that reaches lowest, unrounded.
-function Pose.lowestOf(cframe: CFrame, size: Vector3): (number, Vector3)
-	local round = Pose.ROUNDING * math.min(size.X, size.Y, size.Z)
+-- downward; a sharp part, as its box. Also the middle of the rounded corner that reaches
+-- lowest (for a sharp part, the corner itself), unrounded.
+function Pose.lowestOf(cframe: CFrame, size: Vector3, sharp: boolean?): (number, Vector3)
+	local round = if sharp then 0 else Pose.ROUNDING * math.min(size.X, size.Y, size.Z)
 	local right, up, look = cframe.RightVector, cframe.UpVector, cframe.LookVector
 	local corner = cframe.Position
 		- right * (sign(right.Y) * (size.X / 2 - round))
@@ -182,7 +198,7 @@ function Pose.trackPlaced(scan: Rig.Scan, placed: { [string]: CFrame }, names: {
 		if not cframe or not joint then
 			continue
 		end
-		local lowest = Pose.lowestOf(cframe, joint.part1.Size)
+		local lowest = Pose.lowestOf(cframe, joint.part1.Size, joint.sharp)
 		local position = cframe.Position
 		-- The front across the floor; for a part tipped to face straight up or down, the way
 		-- its top or bottom points instead.

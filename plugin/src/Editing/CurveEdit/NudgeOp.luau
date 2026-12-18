@@ -115,7 +115,10 @@ Ops.nudge = {
 		local full = (operation.hold or "full") == "full"
 
 		local frames: { { CFrame } } = {}
-		local missed, worst, softened, largest = 0, 0, 0, 0
+		local missed, worst, softened, largest, along = 0, 0, 0, 0, 0
+		-- A rigid R6 limb turns at one joint, so its end stays its length from it: it goes to
+		-- the nearest point it can, and the rest of an offset, along the limb, is said apart.
+		local rigid = #limb == 1
 		local missedFrom, missedTo = math.huge, -math.huge
 		local far, near = 0, 0
 		for frame = firstFrame, lastFrame do
@@ -150,7 +153,9 @@ Ops.nudge = {
 				soft = if operation.soft then operation.soft * weight else nil,
 			})
 			largest = math.max(largest, shift.Magnitude * weight)
-			if not solution.beyond and solution.miss > 0.001 then
+			if rigid then
+				along = math.max(along, solution.miss)
+			elseif not solution.beyond and solution.miss > 0.001 then
 				-- Short of the point only because the reach was softened.
 				softened = math.max(softened, solution.miss)
 			elseif solution.miss > 0.001 then
@@ -177,6 +182,9 @@ Ops.nudge = {
 		end
 		count(changed, "frames_nudged", #frames)
 		changed.largest_nudge_studs = math.max(changed.largest_nudge_studs or 0, rounded(largest, 3))
+		if along > 0.001 then
+			changed.largest_along_limb_studs = math.max(changed.largest_along_limb_studs or 0, rounded(along, 3))
+		end
 		if softened > 0 then
 			changed.largest_soft_studs = math.max(changed.largest_soft_studs or 0, rounded(softened, 3))
 		end

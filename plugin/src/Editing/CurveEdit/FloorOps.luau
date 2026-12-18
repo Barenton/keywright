@@ -189,7 +189,7 @@ local function clearSegment(clip: Instance, operation: any, context: Context, ch
 		local parent = placed[parentName] or identity
 		local transform = transforms[name]
 		local part = placed[name]
-		local lowest, corner = Pose.lowestOf(part, size)
+		local lowest, corner = Pose.lowestOf(part, size, joints[name].sharp)
 		local short = (lowestAllowed - lowest) * span.weight(time)
 		turns[index] = transform
 		if short <= 0.0005 then
@@ -207,7 +207,7 @@ local function clearSegment(clip: Instance, operation: any, context: Context, ch
 				* part
 		end
 		local function height(axis: Vector3, angle: number): number
-			return (Pose.lowestOf(turned(axis, angle), size))
+			return (Pose.lowestOf(turned(axis, angle), size, joints[name].sharp))
 		end
 		local toCorner, toMiddle = liftAxis(pivot, corner), liftAxis(pivot, part.Position)
 		local candidates = { toCorner, -toCorner }

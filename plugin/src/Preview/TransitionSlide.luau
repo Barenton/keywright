@@ -180,7 +180,7 @@ function Slide.stride(
 		for _, name in feet do
 			local foot = placed[name]
 			local size = scan.joints[name].part1.Size
-			local height = Pose.lowestOf(foot, size) - floor
+			local height = Pose.lowestOf(foot, size, scan.joints[name].sharp) - floor
 			if foot.UpVector.Y < math.cos(math.rad(5)) or not Sole.touching(height, tolerance) then
 				previous[name] = nil
 				continue

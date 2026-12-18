@@ -201,9 +201,13 @@ function Posture.check(
 	end
 	local r6 = joints.Torso ~= nil
 	local names = Rig.baseOrder(joints)
+	-- Each part's box, for its weight and the floor, and the box it is drawn in, for
+	-- passing through it: a head mesh is smaller than its part.
 	local sizes: { [string]: Vector3 } = {}
+	local drawn: { [string]: Vector3 } = {}
 	for _, name in names do
 		sizes[name] = joints[name].part1.Size
+		drawn[name] = Pose.drawnSize(joints[name].part1)
 	end
 	local identity = Roblox.CFrame.new()
 	local still: { [string]: CFrame } = {}
@@ -285,7 +289,7 @@ function Posture.check(
 		for _, part in group[1] do
 			for _, into in group[2] do
 				-- A rig built so that one already sits inside the other is left alone.
-				if not sizes[part] or not sizes[into] or inside(rest[into], sizes[into], rest[part].Position) > 0 then
+				if not drawn[part] or not drawn[into] or inside(rest[into], drawn[into], rest[part].Position) > 0 then
 					continue
 				end
 				local key = if part < into then part .. "|" .. into else into .. "|" .. part
@@ -306,7 +310,7 @@ function Posture.check(
 			local depth, way = -math.huge, pair.ways[1]
 			for _, candidate in pair.ways do
 				local part, into = candidate[1], candidate[2]
-				local here = inside(frames[frame][into], sizes[into], frames[frame][part].Position)
+				local here = inside(frames[frame][into], drawn[into], frames[frame][part].Position)
 				if here > depth then
 					depth, way = here, candidate
 				end
@@ -351,7 +355,7 @@ function Posture.check(
 			local share = size.X * size.Y * size.Z / weight
 			x += cframe.Position.X * share
 			z += cframe.Position.Z * share
-			local lowest = Pose.lowestOf(cframe, size)
+			local lowest = Pose.lowestOf(cframe, size, joints[name].sharp)
 			if lowest - floor <= 0.4 * thresholds.floor_studs then
 				table.insert(touching, name)
 				for _, sx in { -0.5, 0.5 } do
