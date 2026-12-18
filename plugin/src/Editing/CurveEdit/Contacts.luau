@@ -5,6 +5,7 @@ local Frames = require("./Frames")
 local Body = require("./Body")
 local Need = require("./Need")
 local Pose = require("../../Rigs/Pose")
+local Posture = require("./Posture")
 local Rig = require("../../Rigs/Rig")
 local Roblox = require("../../Core/Roblox")
 local Sole = require("../../Rigs/Sole")
@@ -116,10 +117,13 @@ local function contacts(
 	end
 	-- Every part's place at the first frame, just before the last, and at the last.
 	local opening, beforeLast, last = {}, {}, {}
+	-- And at every frame, for the checks of the pose itself.
+	local everyFrame: Posture.Frames = {}
 	for frame = 0, frames do
 		local time = frame / rate
 		local transforms = transformsAt(channels, time, order)
 		local placed = Pose.place(scan, transforms, identity)
+		everyFrame[frame + 1] = placed
 		local tracked = Pose.trackPlaced(scan, placed, order)
 		for name, part in tracked do
 			local depth = floor - part.lowest
@@ -158,6 +162,8 @@ local function contacts(
 			list[frame + 1] = { lowest = tracked[foot].lowest, position = tracked[foot].position, sole = sole }
 		end
 	end
+	Posture.check(everyFrame, joints, floor, thresholds, rate, (clip :: any).Loop == true, report)
+
 	for _, name in order do
 		local entry = below[name]
 		if entry then

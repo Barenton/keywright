@@ -4,6 +4,7 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- `validate_animation` now checks the pose itself in curve clips: knees and elbows bent the wrong way or to the side (`BENT_BACKWARD`, `BENT_SIDEWAYS`), a hand in the head or a leg through the other leg (`THROUGH_BODY`), and a body held still with its weight beyond its feet (`OFF_BALANCE`).
 - Set `samples_per_frame` in `scan_transition` to catch short slides and floor dips between frames, up to 120 samples per second.
 - Start braking while a foot is still in the air. Use `support_by_frame` with `support_foot` in `scan_transition` to check that the foot lands in time and stays down.
 - Check whether a chosen foot stays down through a blend with `support_foot` in `scan_transition`. You can also try different fade lengths from a loop into a one-shot, such as a running stop.

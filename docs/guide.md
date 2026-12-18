@@ -112,7 +112,7 @@ If the elbow needs to point a particular way, give a `pole`. That direction take
 
 ## Checks
 
-`validate_animation` reports two kinds of finding. **Errors** mean the clip can't be saved, such as a pose for a joint the rig doesn't have. **Warnings** are measurements to look at, and never stop a save: a loop that doesn't close, a joint turning faster than a limit, a foot sliding or sinking into the floor. They are measurements, not taste: a fast punch can be meant. Every code is explained in [Errors and findings](errors.md).
+`validate_animation` reports two kinds of finding. **Errors** mean the clip can't be saved, such as a pose for a joint the rig doesn't have. **Warnings** are measurements to look at, and never stop a save: a loop that doesn't close, a joint turning faster than a limit, a foot sliding or sinking into the floor, an elbow bent the wrong way, a hand passing through the head, a still pose with its weight beyond its feet. They are measurements, not taste: a fast punch can be meant. Every code is explained in [Errors and findings](errors.md).
 
 ### Motion continuity
 

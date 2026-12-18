@@ -127,6 +127,10 @@ in curve clips: that is Studio's frame rate, not a problem.
 | `END_MOVING` | It returns to its stance still moving, and stops dead | Arrive at the final pose a few frames before the end and hold it, or ease in with flat tangents |
 | `POP` | A part jumps in a frame or two: a seam where a pin, blend or `place_on_floor` begins or ends while it moves | Give it a `blend_in` / `blend_out` of 3–5 frames; if it has one, key the limb's own motion over the blend nearer the hold (a swing keyed to start before a toe pin's blend ends), then `repin` |
 | `BELOW_FLOOR` | A part goes into the floor | `place_on_floor`, or raise the hips at that time, or bend the knees; an arm or the head alone, `clear_floor` on that part |
+| `BENT_BACKWARD` | A knee or elbow bent the wrong way: often a sign flipped (`LowerArm` −X, `LowerLeg` +X), or a joint that flipped between keys | Key it bending the way it goes; check `inspect_rig`'s turns, and look at the frames in a pose strip |
+| `BENT_SIDEWAYS` | A forearm or shin turned about Z, which a knee or elbow can't do | Put the sideways part of the move in the upper arm or thigh, and bend the lower part about X only |
+| `THROUGH_BODY` | A hand or forearm in the head or chest (a guard or a wind-up folded too far in), or one leg through the other | Bring the hand out in front or to the side, or shorten the fold; for legs, widen the stance or swing the foot around, not through |
+| `OFF_BALANCE` | A held pose with the weight beyond the feet: it reads as about to fall, or as weightless | Move the hips over the supporting foot, widen the stance, or keep the body moving if it is meant to be falling |
 | `LOOP_ROTATION_MISMATCH`, `LOOP_POSITION_MISMATCH` | The last pose differs from the first | `copy_pose` the first frame to the last |
 | `ABRUPT_ROTATION`, `ABRUPT_MOVE` | A joint moves very fast | Meant on a snap or strike; otherwise space the keys out or ease them |
 | `KEY_OFF_FRAME` | Curve keys between frames | Move them onto multiples of 1/30 s |
