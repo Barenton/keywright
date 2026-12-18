@@ -126,7 +126,8 @@ do
 	end
 end
 
-local R15_ONLY: { [string]: boolean } = {
+-- Operations that work on the standard body, and never on an extra joint.
+local BODY: { [string]: boolean } = {
 	pin = true,
 	repin = true,
 	forget_contacts = true,
@@ -141,9 +142,6 @@ local R15_ONLY: { [string]: boolean } = {
 -- These are rig restrictions. Whether a given clip has keys, contacts or
 -- a source is checked by the operation itself.
 local function restriction(name: string, joints: { [string]: any }): string?
-	if joints.Torso and R15_ONLY[name] then
-		return `{name} requires an R15 body. Use set_keys on the R6 torso and limbs instead.`
-	end
 	if name == "mirror" then
 		return Body.mirrorProblem(joints)
 	end
@@ -171,7 +169,7 @@ function Curves.types(joints: { [string]: any }?): { string }
 end
 
 local function standardOnly(name: string): boolean
-	return R15_ONLY[name] == true or name == "mirror"
+	return BODY[name] == true or name == "mirror"
 end
 
 local function requiredOperation(operation: any): string

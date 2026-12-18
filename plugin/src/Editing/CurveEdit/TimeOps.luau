@@ -347,6 +347,7 @@ Ops.reduce_keys = {
 					pinned[joint] = true
 				end
 				pinned.LowerTorso = true
+				pinned.Torso = true
 				if string.find(contact.part, "Hand") then
 					pinned.UpperTorso = true
 				end

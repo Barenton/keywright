@@ -1,6 +1,6 @@
 // Operations for curve clips that work through the rig's body: holding a hand or foot, aiming, overlap, and the floor.
 import { z } from "zod";
-import { vec3, time, joint, markerName, r15Part, position, spanFrom, spanTo } from "./common.js";
+import { vec3, time, joint, markerName, bodyPart, position, spanFrom, spanTo } from "./common.js";
 
 const beatTarget = z.array(z.number().finite().min(-1000).max(1000)).length(3);
 
@@ -9,11 +9,11 @@ export const bodyOperations = [
 		type: z.literal("pose_beat").describe("Curve clips only. Block a named pose as ordinary editable keys. Give at least one of support_foot, reach or look_at. The hips move first, then the hand reaches and the head turns. The result lists each name and frame in posed_beats. An unreachable target gives the part, frame time and largest_miss_studs in out_of_reach_by_operation. To keep the supporting foot planted through the approach, follow the beat with a pin over those frames in the same batch."),
 		name: markerName.describe("Name of the animation marker for this beat. An existing marker at the frame keeps its value."),
 		frame: z.number().int().min(0).max(9000).optional().describe("Frame to pose, counting from 0 at 30 frames a second. Adds the marker there if needed. Omit to use an existing marker of this name that occurs once on a whole frame."),
-		support_foot: z.enum(["LeftFoot", "RightFoot"]).optional().describe("Move the hips toward this foot. Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach."),
+		support_foot: z.enum(["LeftFoot", "RightFoot", "Left Leg", "Right Leg"]).optional().describe("Move the hips toward this foot (on R6, the torso toward the end of this leg). Both feet keep their existing positions and turns at the beat, with the hips lowered where needed to keep the stance within reach."),
 		support_weight: z.number().finite().min(0).max(1).optional().describe("Fraction of the horizontal distance from the current hips to support_foot. Use 0.25 for a slight lean before a reach, 0.5 for halfway, or 1 (default) for full support. Zero keeps the hips in place horizontally."),
 		reach: z.object({
-			hand: z.enum(["LeftHand", "RightHand"]).describe("Hand to place."),
-			position: beatTarget.describe("Target for the middle of the hand in studs from the rig root, along its axes."),
+			hand: z.enum(["LeftHand", "RightHand", "Left Arm", "Right Arm"]).describe("Hand to place: on R6, the arm, by its end."),
+			position: beatTarget.describe("Target for the middle of the hand (on R6, the end of the arm) in studs from the rig root, along its axes."),
 		}).optional().describe("Hand and target for the reach. The position is in studs from the rig root, with X to its right, Y up and negative Z forward."),
 		look_at: beatTarget.optional().describe("Turn the head toward this point in the same rig-root coordinates as the hand target."),
 	}).refine((op) => op.support_weight === undefined || op.support_foot !== undefined, "support_weight needs a support_foot."),
@@ -21,9 +21,9 @@ export const bodyOperations = [
 		type: z
 			.literal("pin")
 			.describe(
-				"Curve clips only. Hold a foot or hand in place over a time range, or put it somewhere and hold it there, by turning the limb's three joints at every frame: a planted foot stays put while the hips move, a hand stays on a wall while the body leans. The knee or elbow follows the animated bend unless pole is given. With a hand planted on the floor, the elbow can swing to clear the floor. The hips and everything else are left as they are. The limb's rotation keys in the range are replaced by one key a frame, with smooth tangents; outside the range the clip is unchanged. The result counts frames_pinned and frames_out_of_reach (0 when every frame was reached). If the hips went too far for the limb to reach, it also gives largest_miss_studs, and out_of_reach_from and out_of_reach_to: the first and last of those frames, in seconds, where the hips are to be brought nearer (in a range across a loop's end, the first can be after the last); with several pins in one batch, out_of_reach_by_operation lists each that fell short on its own: its place in the batch (counting from 0), the part, frames, largest_miss_studs, from and to, and cause: too_far where the point is beyond the limb held straight (bring the hips, or the shoulder, nearer to it), too_near where it is nearer than the limb folds (move them away), or too_far_and_too_near where the range has frames of both. Read that list rather than the batch's own from and to when a range crosses a loop's end: those span the first to the last time over every pin. For a landing, hold the pose the foot settles in (at the end of the range), not the one it touches down in, or it is held where it first touched, often still in the air. End the range, and any blend_out, where the foot leaves the floor: easing out while it is still down lets it slide.",
+				"Curve clips only. Hold a foot or hand in place over a time range, or put it somewhere and hold it there, by turning the limb's three joints at every frame: a planted foot stays put while the hips move, a hand stays on a wall while the body leans. On R6, each arm or leg is one rigid part, held by its end (the hand, or the bottom of the leg) and turned at the shoulder or hip alone to point that end at the point: a point not at the limb's length from that joint is out of reach by the difference, and fit_hips lowers the torso for one too far. pivot, roll, swivel, soft, pole, keep and match_velocity are not for R6. The knee or elbow follows the animated bend unless pole is given. With a hand planted on the floor, the elbow can swing to clear the floor. The hips and everything else are left as they are. The limb's rotation keys in the range are replaced by one key a frame, with smooth tangents; outside the range the clip is unchanged. The result counts frames_pinned and frames_out_of_reach (0 when every frame was reached). If the hips went too far for the limb to reach, it also gives largest_miss_studs, and out_of_reach_from and out_of_reach_to: the first and last of those frames, in seconds, where the hips are to be brought nearer (in a range across a loop's end, the first can be after the last); with several pins in one batch, out_of_reach_by_operation lists each that fell short on its own: its place in the batch (counting from 0), the part, frames, largest_miss_studs, from and to, and cause: too_far where the point is beyond the limb held straight (bring the hips, or the shoulder, nearer to it), too_near where it is nearer than the limb folds (move them away), or too_far_and_too_near where the range has frames of both. Read that list rather than the batch's own from and to when a range crosses a loop's end: those span the first to the last time over every pin. For a landing, hold the pose the foot settles in (at the end of the range), not the one it touches down in, or it is held where it first touched, often still in the air. End the range, and any blend_out, where the foot leaves the floor: easing out while it is still down lets it slide.",
 			),
-		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]).describe("The end of the limb to hold."),
+		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Left Leg", "Right Leg", "Left Arm", "Right Arm"]).describe("The end of the limb to hold: on R6, the arm or leg."),
 		time_from: spanFrom,
 		time_to: spanTo,
 		from_clip: z.string().min(1).max(120).optional().describe(
@@ -32,7 +32,7 @@ export const bodyOperations = [
 		at: time("Time of the pose to hold, in seconds. Defaults to time_from in this clip. With from_clip, at is in the other clip and defaults to 0. Travel then begins at time_from in this clip.").optional(),
 		position: vec3
 			.optional()
-			.describe("Where the part's middle is to be instead, in studs from the root part: x toward the rig's right, y up, z toward its back. With relative_to, in studs from that part's middle along its own directions instead: x toward its right, y toward its top, z toward its back, so in front of the face is negative z from the Head, and below the chin negative y."),
+			.describe("Where the part's middle is to be instead (on R6, the end of the arm or leg), in studs from the root part: x toward the rig's right, y up, z toward its back. With relative_to, in studs from that part's middle along its own directions instead: x toward its right, y toward its top, z toward its back, so in front of the face is negative z from the Head, and below the chin negative y."),
 		pivot: z
 			.enum(["ankle", "toe", "heel"])
 			.optional()
@@ -49,7 +49,7 @@ export const bodyOperations = [
 		fit_hips: z
 			.boolean()
 			.optional()
-			.describe("Where the held point is beyond the limb's reach (less soft), lower the hips straight down by just enough for it to be reached, at that frame only: a crouch to pick something up, a lunge, a long stride. The result counts frames_hips_lowered with largest_hip_drop_studs. Not with relative_to."),
+			.describe("Where the held point is beyond the limb's reach (less soft), lower the hips (on R6, the torso) straight down by just enough for it to be reached, at that frame only: a crouch to pick something up, a lunge, a long stride. The result counts frames_hips_lowered with largest_hip_drop_studs. Not with relative_to."),
 		keep: z
 			.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]))
 			.max(3)
@@ -71,7 +71,7 @@ export const bodyOperations = [
 			.boolean()
 			.optional()
 			.describe("Set the part flat on the rest floor, keeping its heading and replacing the height in position. With a full hand hold, the solver looks for a smooth elbow path that keeps the arm above the floor. Try omitting pole first. An explicit pole fixes the elbow direction during the hold. Omit relative_to."),
-		relative_to: r15Part
+		relative_to: bodyPart
 			.optional()
 			.describe("Hold the part against another part instead of in place, re-placed at every frame as that part moves: a hand on the chest stays on the chest while the body bends, a hand on a knee stays on it as the knee rises. Without position, the part keeps where it was against that part at `at`. Not a part of the limb itself."),
 		hold: z
@@ -95,7 +95,7 @@ export const bodyOperations = [
 			.describe(
 				"Curve clips only. Pin the contacts the working copy remembers again, after changing the hips or a leg: one operation instead of clearing the limbs and sending every pin again. Every pin is remembered as a contact (read_animation lists them, and a pin's result gives its new_contacts: id, part and place in the batch), up to 64, except one with fit_hips or keep, which also forgets a contact it pins over. Each is pinned again in the order it was made, holding the hand or foot where it was held before, the limb solved to wherever the hips now are; a contact that carries on from the one before it on the same limb (a toe roll after a flat stance, sharing a frame) starts from where that one now puts the limb. The limb's own keys over each contact's frames are put back first wherever nothing has changed them since it was pinned, so pinning again never pulls the blends further toward the hold; where they have changed, as after keying a new swing, what is there is taken as the limb's own motion (a change of tangents alone is not: pinning rewrites the tangents over a contact's frames). To move a contact, pin it again: a pin that holds more than one of the same frames as a contact on the same limb replaces it, and the contacts it shared frames with are pinned again (contacts_pinned_again). A hand held against a part another contact moves is pinned after that contact. The result lists each contact pinned, and out_of_reach_by_operation names a contact that fell short by its id; a contact that can no longer be pinned refuses the edit, saying which, so nothing is half done: forget it or pin it again yourself. Put it at the end of the batch that changed the hips or legs.",
 			),
-		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
+		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Left Leg", "Right Leg", "Left Arm", "Right Arm"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
 		ids: z.array(z.number().int()).min(1).optional().describe("Only these contacts, by the ids read_animation lists. Default: every contact."),
 		time_from: time("Only contacts reaching this stretch of time: its start, in seconds.").optional(),
 		time_to: time("Its end, in seconds.").optional(),
@@ -106,16 +106,16 @@ export const bodyOperations = [
 			.describe(
 				"Curve clips only. Forget remembered contacts, so that repin no longer pins them: a stance taken out of the motion, or a contact to start afresh. The keys they wrote stay as they are, as the limb's own motion. Contacts are also forgotten by restore_source; a mirror replaces those on the side it writes with the copied side's, mirrored. Retiming moves a contact only when it moves all of the contact's keys together by whole frames (a shift_time covering it, or a ripple after it); any other retiming of its frames forgets it, as does a wrapped shift at the loop's end, or changing a loop's length or looping for a contact across its end. The result counts contacts_forgotten.",
 			),
-		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
+		parts: z.array(z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Left Leg", "Right Leg", "Left Arm", "Right Arm"])).min(1).optional().describe("Only the contacts of these parts. Default: every contact."),
 		ids: z.array(z.number().int()).min(1).optional().describe("Only these contacts, by id. Default: every contact."),
 	}),
 	z.object({
 		type: z
 			.literal("nudge")
 			.describe(
-				"Curve clips only. Move a foot or hand off its own path by an offset for a few frames, easing in and out, by turning the limb's three joints at every frame: lift a kicking foot at the chamber, carry a punch a little higher, clear a scuffing toe. Unlike pin, which holds the part at one point, the part keeps travelling along its own motion, moved by its share of the offset at each frame, so a fast limb is not dragged back toward a held point. The hips and everything else are left as they are, and frames outside the range and its blends are unchanged. The limb's rotation keys in the range are replaced by one key a frame, with smooth tangents; run reduce_keys after. Use track or measure to read where the part is before choosing the offset, and an onion skin to compare its path before and after. The result counts frames_nudged and largest_nudge_studs, and frames_out_of_reach (0 when every frame was reached) with largest_miss_studs where the limb could not reach, listed per operation in out_of_reach_by_operation as for pin.",
+				"Curve clips only. Move a foot or hand off its own path by an offset for a few frames, easing in and out, by turning the limb's three joints at every frame: lift a kicking foot at the chamber, carry a punch a little higher, clear a scuffing toe. Unlike pin, which holds the part at one point, the part keeps travelling along its own motion, moved by its share of the offset at each frame, so a fast limb is not dragged back toward a held point. On R6 the arm or leg is turned at the shoulder or hip alone, so its end moves only across the sphere it can reach: the part of an offset that would lengthen or shorten the limb is out of reach. soft is not for R6. The hips and everything else are left as they are, and frames outside the range and its blends are unchanged. The limb's rotation keys in the range are replaced by one key a frame, with smooth tangents; run reduce_keys after. Use track or measure to read where the part is before choosing the offset, and an onion skin to compare its path before and after. The result counts frames_nudged and largest_nudge_studs, and frames_out_of_reach (0 when every frame was reached) with largest_miss_studs where the limb could not reach, listed per operation in out_of_reach_by_operation as for pin.",
 			),
-		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand"]).describe("The end of the limb to move."),
+		part: z.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "Left Leg", "Right Leg", "Left Arm", "Right Arm"]).describe("The end of the limb to move: on R6, the arm or leg."),
 		time_from: spanFrom,
 		time_to: spanTo,
 		offset: vec3.describe("Displacement at time_from in studs. Positive x moves right, y up and z back in the rig's own space. The offset stays constant through time_to unless you give offset_to."),
@@ -175,7 +175,7 @@ export const bodyOperations = [
 		type: z
 			.literal("place_on_floor")
 			.describe(
-				"Curve clips only. Move the hips up or down at every frame of a range so that the body's lowest part rests on the floor, the rig's lowest point at rest, as validate_animation measures it. The whole body moves with the hips, feet and hands included, so place the body first and pin the feet after. The hips' position keys in the range are replaced by one key a frame, with smooth tangents; outside the range the clip is unchanged. The result counts frames_moved, with largest_raise_studs and largest_drop_studs.",
+				"Curve clips only. Move the hips (on R6, the torso) up or down at every frame of a range so that the body's lowest part rests on the floor, the rig's lowest point at rest, as validate_animation measures it. The whole body moves with the hips, feet and hands included, so place the body first and pin the feet after. The hips' position keys in the range are replaced by one key a frame, with smooth tangents; outside the range the clip is unchanged. The result counts frames_moved, with largest_raise_studs and largest_drop_studs.",
 			),
 		time_from: spanFrom,
 		time_to: spanTo,
@@ -184,11 +184,11 @@ export const bodyOperations = [
 			.optional()
 			.describe("lift (default) only raises a body that has gone into the floor, so a jump stays in the air. touch also brings a floating body down onto it: for lying, sitting, kneeling or a landing."),
 		parts: z
-			.array(r15Part)
+			.array(bodyPart)
 			.min(1)
 			.max(15)
 			.optional()
-			.describe("The parts that rest on the floor. Default: every part but the lower legs. Parts are measured as boxes of their size with rounded corners, so for a body lying down, name the torso: the head's box is deeper than the torso and would hold the back off the floor."),
+			.describe("The parts that rest on the floor. Default: every part but the lower legs (on R6, every part). Parts are measured as boxes of their size with rounded corners, so for a body lying down, name the torso: the head's box is deeper than the torso and would hold the back off the floor."),
 		blend_in: z.number().finite().min(0).max(2).optional().describe("Seconds before time_from over which the move eases in. Default 0."),
 		blend_out: z.number().finite().min(0).max(2).optional().describe("Seconds after time_to over which it eases out. Default 0."),
 	}),
@@ -196,11 +196,11 @@ export const bodyOperations = [
 		type: z
 			.literal("clear_floor")
 			.describe(
-				"Curve clips only. Keep a part off the floor over a time range, at every frame where its lowest point is nearer the floor than clearance; frames where it is clear already are left as they are. A hand or foot is lifted by its limb straight up by the shortfall, turned as it was and where it was across the floor: a swinging foot that scuffs on its way to the next step, a hand that brushes the ground in a crawl or cartwheel. An upper or lower arm, an upper leg or the head is turned up at its own joint (the shoulder, elbow, hip or neck) by the least turn that lifts it, carrying the parts beyond it with it: an upper arm that sinks into the floor as a fall lands on it, which validate_animation reports as BELOW_FLOOR. Lift the upper arm before the lower arm and the hand, and pin a hand held on the floor again afterwards (repin), since the turn moves it. The floor is validate_animation's. Written at every frame and then reduced to as few keys as keep it. The result counts frames_lifted with largest_lift_studs, and for a part turned at its joint largest_lift_degrees; frames_out_of_reach counts frames where no turn of the joint lifted it far enough (lifted as far as it goes).",
+				"Curve clips only. Keep a part off the floor over a time range, at every frame where its lowest point is nearer the floor than clearance; frames where it is clear already are left as they are. A hand or foot is lifted by its limb straight up by the shortfall, turned as it was and where it was across the floor: a swinging foot that scuffs on its way to the next step, a hand that brushes the ground in a crawl or cartwheel. An upper or lower arm, an upper leg or the head, and on R6 an arm or leg, is turned up at its own joint (the shoulder, elbow, hip or neck) by the least turn that lifts it, carrying the parts beyond it with it: an upper arm that sinks into the floor as a fall lands on it, which validate_animation reports as BELOW_FLOOR. Lift the upper arm before the lower arm and the hand, and pin a hand held on the floor again afterwards (repin), since the turn moves it. The floor is validate_animation's. Written at every frame and then reduced to as few keys as keep it. The result counts frames_lifted with largest_lift_studs, and for a part turned at its joint largest_lift_degrees; frames_out_of_reach counts frames where no turn of the joint lifted it far enough (lifted as far as it goes).",
 			),
 		part: z
-			.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm", "LeftUpperLeg", "RightUpperLeg", "Head"])
-			.describe("The part to keep off the floor: a foot or hand, lifted by its limb, or an upper or lower arm, an upper leg or the head, turned at its own joint."),
+			.enum(["LeftFoot", "RightFoot", "LeftHand", "RightHand", "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm", "LeftUpperLeg", "RightUpperLeg", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"])
+			.describe("The part to keep off the floor: a foot or hand, lifted by its limb, or an upper or lower arm, an upper leg or the head, turned at its own joint. On R6: an arm or leg, turned at the shoulder or hip, or the head."),
 		time_from: spanFrom,
 		time_to: spanTo,
 		clearance: z.number().min(0).max(2).optional().describe("The least height of the part's lowest point above the floor, in studs. Default 0.05."),

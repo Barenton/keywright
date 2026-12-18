@@ -313,6 +313,29 @@ local function lowestAt(clip: any, time: number, parts: { string }?): number
 end
 local FLOOR = lowestAt(blank(), 0, Rig.R15_ORDER)
 
+-- The same on a standard R6 rig.
+local REAL6 = Rig.scan(BlockRig.buildR6()).joints
+
+local function realRun6(clip: any, operations: { any }): { [string]: number }
+	Curves.check(operations, REAL6)
+	return Curves.run(clip, operations, { joints = REAL6 })
+end
+
+-- Where every part of an R6 rig is at a time.
+local function placedAt6(clip: any, time: number): { [string]: any }
+	local transforms = {}
+	for _, joint in Rig.R6_ORDER do
+		local values = {}
+		for index, channel in Curves.CHANNELS do
+			local curve = Curves.channel(clip, joint, channel, false)
+			values[index] = if curve then Curves.evaluate(Curves.keys(curve), time) else 0
+		end
+		transforms[joint] = roblox.CFrame.new(values[1], values[2], values[3])
+			* roblox.CFrame.fromEulerAnglesXYZ(values[4], values[5], values[6])
+	end
+	return Pose.place({ joints = REAL6 } :: any, transforms, roblox.CFrame.new())
+end
+
 Kit.blank = blank
 Kit.run = run
 Kit.refusal = refusal
@@ -352,5 +375,8 @@ Kit.JOINTS = JOINTS
 Kit.REAL = REAL
 Kit.MEASURED = MEASURED
 Kit.FLOOR = FLOOR
+Kit.REAL6 = REAL6
+Kit.realRun6 = realRun6
+Kit.placedAt6 = placedAt6
 
 return Kit

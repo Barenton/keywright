@@ -13,6 +13,8 @@ export const time = (what: string) => z.number().finite().min(0).max(300).descri
 export const joint = z.string().describe("Name of the driven part, for example RightUpperArm.");
 // The parts of an R15 rig that a joint drives.
 export const r15Part = z.enum(["LowerTorso", "UpperTorso", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]);
+// The parts of either rig: R15's, then R6's torso, head and limbs.
+export const bodyPart = z.enum([...r15Part.options, "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"]);
 export const position = vec3.optional().describe("Joint-local offset from the rest pose, in studs.");
 export const rotation = vec3.optional().describe("Joint-local rotation as Euler angles in degrees, applied in X, Y, Z order.");
 export const quaternion = z

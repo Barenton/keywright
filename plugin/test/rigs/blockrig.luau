@@ -63,4 +63,56 @@ function BlockRig.build(): any
 	return model
 end
 
+-- { joint, parent, driven, C0, C1, size } of a standard R6 character: the joints of the
+-- torso, head and limbs are turned in their own frames, as Roblox builds them, so a
+-- limb's turns are not the room's.
+local function frame(x: number, y: number, z: number, m: { number }): any
+	return CFrame.new(x, y, z, m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9])
+end
+local UPRIGHT = { -1, 0, 0, 0, 0, 1, 0, 1, 0 }
+local RIGHT = { 0, 0, 1, 0, 1, 0, -1, 0, 0 }
+local LEFT = { 0, 0, -1, 0, 1, 0, 1, 0, 0 }
+BlockRig.R6_JOINTS = {
+	{ "RootJoint", "HumanoidRootPart", "Torso", frame(0, 0, 0, UPRIGHT), frame(0, 0, 0, UPRIGHT), { 2, 2, 1 } },
+	{ "Neck", "Torso", "Head", frame(0, 1, 0, UPRIGHT), frame(0, -0.5, 0, UPRIGHT), { 2, 1, 1 } },
+	{ "Left Shoulder", "Torso", "Left Arm", frame(-1, 0.5, 0, LEFT), frame(0.5, 0.5, 0, LEFT), { 1, 2, 1 } },
+	{ "Right Shoulder", "Torso", "Right Arm", frame(1, 0.5, 0, RIGHT), frame(-0.5, 0.5, 0, RIGHT), { 1, 2, 1 } },
+	{ "Left Hip", "Torso", "Left Leg", frame(-1, -1, 0, LEFT), frame(-0.5, 1, 0, LEFT), { 1, 2, 1 } },
+	{ "Right Hip", "Torso", "Right Leg", frame(1, -1, 0, RIGHT), frame(0.5, 1, 0, RIGHT), { 1, 2, 1 } },
+}
+
+-- An R6 rig, standing somewhere arbitrary and turned, as a Model.
+function BlockRig.buildR6(): any
+	local model = Instance.new("Model")
+	model.Name = "BlockR6"
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = roblox.Enum.HumanoidRigType.R6
+	humanoid.Parent = model
+	local parts: { [string]: any } = {}
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.CFrame = CFrame.new(-25, 7, 60) * CFrame.Angles(0, math.rad(-50), 0)
+	root.Parent = model
+	parts.HumanoidRootPart = root
+	for _, entry in BlockRig.R6_JOINTS do
+		local part = Instance.new("Part")
+		part.Name = entry[3]
+		part.Size = Vector3.new(entry[6][1], entry[6][2], entry[6][3])
+		part.Parent = model
+		parts[entry[3]] = part
+	end
+	for _, entry in BlockRig.R6_JOINTS do
+		local motor = Instance.new("Motor6D")
+		motor.Name = entry[1]
+		motor.Part0 = parts[entry[2]]
+		motor.Part1 = parts[entry[3]]
+		motor.C0 = entry[4]
+		motor.C1 = entry[5]
+		motor.Transform = CFrame.new()
+		motor.Parent = entry[2] == "HumanoidRootPart" and root or parts[entry[2]]
+	end
+	return model
+end
+
 return BlockRig

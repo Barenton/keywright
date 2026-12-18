@@ -12,7 +12,6 @@ local Store = require("./Store")
 local Write = require("./Write")
 
 local count = Frames.count
-local FLOORED = Body.FLOORED
 local floorOf = Body.floorOf
 local FRAME_SLACK = Frames.FRAME_SLACK
 local hasGeometry = Body.hasGeometry
@@ -52,7 +51,7 @@ Ops.place_on_floor = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.R15_ORDER) then
+		if not hasGeometry(joints, Rig.baseOrder(joints)) then
 			refuse(where, "this rig's parts could not be measured, so the floor cannot be found.")
 		end
 		local duration = Store.duration(clip)
@@ -73,14 +72,15 @@ Ops.place_on_floor = {
 			refuse(where, "the range holds no whole frame; Studio shows a curve clip only at whole frames.")
 		end
 		local touch = operation.mode == "touch"
-		local parts = operation.parts or FLOORED
+		local parts = operation.parts or Body.flooredOf(joints)
+		local hips = Body.hipsOf(joints)
 		local floor = floorOf(joints)
 		local channels = readChannels(clip)
 		local scan = { joints = joints } :: any
 		local identity = Roblox.CFrame.new()
 		-- The hips' position is measured in the root joint's own frame; straight up in the
 		-- rig is this direction there.
-		local c0 = Rig.rest(joints.LowerTorso)
+		local c0 = Rig.rest(joints[hips])
 		local up = c0:VectorToObjectSpace(Roblox.Vector3.new(0, 1, 0))
 
 		local moves: { number } = {}
@@ -88,7 +88,7 @@ Ops.place_on_floor = {
 		for frame = firstFrame, lastFrame do
 			local time = frame / rate
 			local lowest = math.huge
-			for _, part in Pose.track(scan, transformsAt(channels, time), identity, parts) do
+			for _, part in Pose.track(scan, transformsAt(channels, time, Rig.order(joints)), identity, parts) do
 				lowest = math.min(lowest, part.lowest)
 			end
 			local move = floor - lowest
@@ -115,7 +115,7 @@ Ops.place_on_floor = {
 		if lowered > 0 then
 			changed.largest_drop_studs = math.max(changed.largest_drop_studs or 0, rounded(lowered, 3))
 		end
-		local own = channels.LowerTorso or {}
+		local own = channels[hips] or {}
 		for axis, letter in { "x", "y", "z" } do
 			local share = ({ up.X, up.Y, up.Z })[axis]
 			if math.abs(share) < 1e-9 then
@@ -127,7 +127,7 @@ Ops.place_on_floor = {
 			for index, move in moves do
 				values[index] = Store.evaluate(original, (firstFrame + index - 1) / rate) + move * share
 			end
-			writeFrames(clip, "LowerTorso", channel, original, {
+			writeFrames(clip, hips, channel, original, {
 				first = firstFrame,
 				last = lastFrame,
 				values = values,
@@ -147,6 +147,11 @@ local SEGMENTS = {
 	LeftUpperLeg = true,
 	RightUpperLeg = true,
 	Head = true,
+	-- R6: each limb is one part on one joint.
+	["Left Arm"] = true,
+	["Right Arm"] = true,
+	["Left Leg"] = true,
+	["Right Leg"] = true,
 }
 
 -- The least turn that most raises a point, at its joint: about the level line square to the
@@ -165,7 +170,7 @@ end
 local function clearSegment(clip: Instance, operation: any, context: Context, changed: Changed, span: any)
 	local joints = context.joints
 	local name = operation.part
-	local parentName = Rig.R15_PARENTS[name]
+	local parentName = Rig.parent(name, joints) :: string
 	local c0, c1 = Rig.rest(joints[name])
 	local size = joints[name].part1.Size
 	local channels = readChannels(clip)
@@ -179,7 +184,7 @@ local function clearSegment(clip: Instance, operation: any, context: Context, ch
 	for frame = span.first, span.last do
 		local index = frame - span.first + 1
 		local time = frame / rate
-		local transforms = transformsAt(channels, time)
+		local transforms = transformsAt(channels, time, Rig.order(joints))
 		local placed = Pose.place(scan, transforms, identity)
 		local parent = placed[parentName] or identity
 		local transform = transforms[name]
@@ -292,7 +297,7 @@ Ops.clear_floor = {
 
 	check = function(where: string, operation: any, joints: { [string]: any })
 		local part = operation.part
-		local chain = if type(part) == "string" then Limb.CHAINS[part] else nil
+		local chain = if type(part) == "string" and not joints.Torso then Limb.CHAINS[part] else nil
 		if chain then
 			for _, name in chain :: { string } do
 				needJoint(where, name, joints)
@@ -302,7 +307,9 @@ Ops.clear_floor = {
 		else
 			refuse(
 				where,
-				"part must be a hand or foot (LeftFoot, RightFoot, LeftHand, RightHand), an arm's upper or lower part, an upper leg, or the head."
+				if joints.Torso
+					then "part must be an arm or a leg (Left Arm, Right Arm, Left Leg, Right Leg) or the head."
+					else "part must be a hand or foot (LeftFoot, RightFoot, LeftHand, RightHand), an arm's upper or lower part, an upper leg, or the head."
 			)
 		end
 		needRange(where, operation, true)
@@ -315,7 +322,7 @@ Ops.clear_floor = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.R15_ORDER) then
+		if not hasGeometry(joints, Rig.baseOrder(joints)) then
 			refuse(where, "this rig's parts could not be measured, so the floor cannot be found.")
 		end
 		local span = spanOf(where, clip, operation)
@@ -335,7 +342,7 @@ Ops.clear_floor = {
 		for frame = span.first, span.last do
 			local index = frame - span.first + 1
 			local time = frame / rate
-			local transforms = transformsAt(channels, time)
+			local transforms = transformsAt(channels, time, Rig.order(joints))
 			local placed = Pose.place(scan, transforms, identity)
 			local current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
 			local lowest = Pose.track(scan, transforms, identity, { chain[3] })[chain[3]].lowest
@@ -346,7 +353,7 @@ Ops.clear_floor = {
 				-- Straight up by that much, turned as it is.
 				local tip = Roblox.CFrame.new(0, short, 0) * placed[chain[3]]
 				local solution = Limb.solve({
-					parent = placed[Rig.R15_PARENTS[chain[1]]],
+					parent = placed[Rig.parent(chain[1], joints) :: string],
 					joints = limb,
 					current = current,
 					pivot = Limb.pivotOf(limb[3], tip),

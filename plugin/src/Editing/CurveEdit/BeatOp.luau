@@ -17,7 +17,11 @@ local Store = require("./Store")
 local Write = require("./Write")
 
 local Ops = {}
-local FEET = { "LeftFoot", "RightFoot" }
+local R15_FEET = { "LeftFoot", "RightFoot" }
+-- On R6 a leg stands on its end and an arm reaches with it.
+local R6_FEET = { "Left Leg", "Right Leg" }
+local R15_HANDS = { "LeftHand", "RightHand" }
+local R6_HANDS = { "Left Arm", "Right Arm" }
 
 local function beatFrame(where: string, clip: Instance, name: string, frame: number?): (number, boolean)
 	local child = clip:FindFirstChild(name)
@@ -54,9 +58,17 @@ local function block(
 	changed: Frames.Changed
 )
 	local channels = Frames.readChannels(clip)
+	local order = Rig.order(context.joints)
+	local hipsName = Body.hipsOf(context.joints)
+	local feet = if context.joints.Torso then R6_FEET else R15_FEET
+	-- Where a limb is held: the foot or hand's middle, or an R6 limb's end.
+	local function heldPoint(placed: { [string]: CFrame }, name: string): Vector3
+		local far = Limb.endOf(context.joints[name])
+		return if far then placed[name]:PointToWorldSpace(far) else placed[name].Position
+	end
 	-- Keep the original Euler values, including complete turns. An unkeyed channel
 	-- on the scratch clip is already at rest.
-	for _, joint in Rig.R15_ORDER do
+	for _, joint in order do
 		local own = channels[joint]
 		if own then
 			for _, channel in Store.CHANNELS do
@@ -93,31 +105,32 @@ local function block(
 	end
 
 	if operation.support_foot then
-		local transforms = Frames.transformsAt(channels, time)
+		local transforms = Frames.transformsAt(channels, time, order)
 		local placed = Pose.place({ joints = context.joints } :: any, transforms, Roblox.CFrame.new())
-		local foot = placed[operation.support_foot].Position
-		local offset = foot - placed.LowerTorso.Position
+		local foot = heldPoint(placed, operation.support_foot)
+		local offset = foot - placed[hipsName].Position
 		local shift = Roblox.Vector3.new(offset.X, 0, offset.Z) * (operation.support_weight or 1)
-		local parent = placed.LowerTorso + shift
+		local parent = placed[hipsName] + shift
 		local drop = 0
-		for _, name in FEET do
+		for _, name in feet do
 			local chain = Limb.CHAINS[name]
-			local joints = { context.joints[chain[1]], context.joints[chain[2]], context.joints[chain[3]] }
-			local current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
-			drop = math.max(drop, Limb.dropToReach(parent, joints, current, placed[name]))
+			drop = math.max(
+				drop,
+				Limb.dropToReach(parent, Limb.pick(context.joints, chain), Limb.pick(transforms, chain), placed[name])
+			)
 		end
-		local rootC0 = Rig.rest(context.joints.LowerTorso)
-		local hips = transforms.LowerTorso.Position + rootC0:VectorToObjectSpace(shift - Roblox.Vector3.new(0, drop, 0))
+		local rootC0 = Rig.rest(context.joints[hipsName])
+		local hips = transforms[hipsName].Position + rootC0:VectorToObjectSpace(shift - Roblox.Vector3.new(0, drop, 0))
 		KeyOps.set_key.apply(
 			where,
 			pose,
-			{ joint = "LowerTorso", time = 0, position = { hips.X, hips.Y, hips.Z } },
+			{ joint = hipsName, time = 0, position = { hips.X, hips.Y, hips.Z } },
 			context,
 			solved
 		)
-		writeJoint("LowerTorso", "position")
-		for _, name in FEET do
-			local here = placed[name].Position
+		writeJoint(hipsName, "position")
+		for _, name in feet do
+			local here = heldPoint(placed, name)
 			hold(name, { here.X, here.Y, here.Z })
 		end
 	end
@@ -156,7 +169,7 @@ Ops.pose_beat = {
 			Need.needFrame(where, operation.frame)
 		end
 		if operation.support_foot ~= nil then
-			Need.needOneOf(where, operation.support_foot, "support_foot", { "LeftFoot", "RightFoot" })
+			Need.needOneOf(where, operation.support_foot, "support_foot", if joints.Torso then R6_FEET else R15_FEET)
 		end
 		local weight = operation.support_weight
 		if weight ~= nil then
@@ -172,14 +185,14 @@ Ops.pose_beat = {
 			if type(reach) ~= "table" or reach.position == nil then
 				Need.refuse(where, "reach needs a hand and its target position.")
 			end
-			Need.needOneOf(where, reach.hand, "reach.hand", { "LeftHand", "RightHand" })
+			Need.needOneOf(where, reach.hand, "reach.hand", if joints.Torso then R6_HANDS else R15_HANDS)
 			Need.needVector(where, reach.position, "reach.position", Store.MAX_POSITION)
 		end
 		Need.needVector(where, operation.look_at, "look_at", Store.MAX_POSITION)
 		if not (operation.support_foot or operation.reach or operation.look_at) then
 			Need.refuse(where, "give support_foot, reach or look_at.")
 		end
-		if not Body.hasGeometry(joints, Rig.R15_ORDER) then
+		if not Body.hasGeometry(joints, Rig.baseOrder(joints)) then
 			Need.refuse(where, "this rig's joints could not be measured to pose its body.")
 		end
 	end,

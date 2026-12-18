@@ -36,6 +36,17 @@ for _, name in Rig.R15_ORDER do
 	end
 end
 
+-- The part that carries the body: the hips on R15, the torso on R6.
+local function hipsOf(joints: { [string]: any }): string
+	return if joints.Torso then "Torso" else "LowerTorso"
+end
+
+-- The parts measured against the floor on this rig. An R6 leg's box is the leg, foot
+-- and all, so all of R6 is measured.
+local function flooredOf(joints: { [string]: any }): { string }
+	return if joints.Torso then Rig.R6_ORDER else FLOORED
+end
+
 -- The floor: how high the rig's lowest point is in its rest pose, relative to the root
 -- part. For a character, that is the soles of its feet.
 local function floorOf(joints: { [string]: any }): number
@@ -106,6 +117,8 @@ Body.hasGeometry = hasGeometry
 Body.NOT_FLOORED = NOT_FLOORED
 Body.FLOORED = FLOORED
 Body.floorOf = floorOf
+Body.hipsOf = hipsOf
+Body.flooredOf = flooredOf
 Body.counterpart = counterpart
 Body.MIRROR_SIGN = MIRROR_SIGN
 Body.reflected = reflected

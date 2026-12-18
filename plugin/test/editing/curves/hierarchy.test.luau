@@ -28,12 +28,8 @@ case("the first curve and each later edit use the same hierarchy", function()
 	local info = Curves.capabilities(joints)
 	check("ordinary R6 keys", table.find(info.curves, "set_keys") and table.find(info.curves, "copy_pose"))
 	check("an extra is named", #info.additional_joints == 1 and info.additional_joints[1] == "Tail")
-	for _, op in
-		{ "pin", "repin", "forget_contacts", "nudge", "pose_beat", "aim", "place_on_floor", "clear_floor", "overlap" }
-	do
-		local ok, problem = pcall(Curves.check, { { type = op } }, joints)
-		check(op, not ok and string.find(problem.message, "R15", 1, true))
-		check("not listed on R6: " .. op, not table.find(info.curves, op))
+	for _, op in { "pin", "nudge", "aim", "place_on_floor", "pose_beat" } do
+		check("body operations listed on R6: " .. op, table.find(info.curves, op) ~= nil)
 	end
 end)
 

@@ -61,7 +61,7 @@ Ops.aim = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.R15_ORDER) then
+		if not hasGeometry(joints, Rig.baseOrder(joints)) then
 			refuse(where, "this rig's joints could not be measured, so nothing can be aimed on it.")
 		end
 		local span = spanOf(where, clip, operation)
@@ -69,14 +69,18 @@ Ops.aim = {
 		local scan = { joints = joints } :: any
 		local identity = Roblox.CFrame.new()
 		local joint = operation.joint
-		local parentName = Rig.R15_PARENTS[joint]
+		local parentName = Rig.parent(joint, joints) :: string
 		local c0, c1 = Rig.rest(joints[joint])
 		local function turnOf(cframe: CFrame): CFrame
 			return cframe - cframe.Position
 		end
 		local held: CFrame? = nil
 		if operation.hold then
-			local reference = Pose.place(scan, transformsAt(channels, operation.at or operation.time_from), identity)
+			local reference = Pose.place(
+				scan,
+				transformsAt(channels, operation.at or operation.time_from, Rig.order(joints)),
+				identity
+			)
 			held = turnOf(reference[joint])
 		end
 		local target = if operation.target
@@ -88,7 +92,7 @@ Ops.aim = {
 		local turns: { CFrame } = {}
 		for frame = span.first, span.last do
 			local time = frame / rate
-			local transforms = transformsAt(channels, time)
+			local transforms = transformsAt(channels, time, Rig.order(joints))
 			local placed = Pose.place(scan, transforms, identity)
 			local part = placed[joint]
 			local parent = placed[parentName] or identity

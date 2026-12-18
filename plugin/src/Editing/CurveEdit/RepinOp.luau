@@ -17,18 +17,20 @@ type Contact = ContactPlan.Contact
 
 local Ops = {}
 
-local PARTS = { "LeftFoot", "RightFoot", "LeftHand", "RightHand" }
+local R15_PARTS = { "LeftFoot", "RightFoot", "LeftHand", "RightHand" }
+local R6_PARTS = { "Left Leg", "Right Leg", "Left Arm", "Right Arm" }
 
-local function needParts(where: string, operation: any)
+local function needParts(where: string, operation: any, joints: { [string]: any })
 	if operation.parts == nil then
 		return
 	end
+	local parts = if joints.Torso then R6_PARTS else R15_PARTS
 	if type(operation.parts) ~= "table" or #operation.parts == 0 then
-		refuse(where, "parts must list at least one of LeftFoot, RightFoot, LeftHand, RightHand.")
+		refuse(where, `parts must list at least one of {table.concat(parts, ", ")}.`)
 	end
 	for _, part in operation.parts do
-		if not table.find(PARTS, part) then
-			refuse(where, "parts must be LeftFoot, RightFoot, LeftHand or RightHand.")
+		if not table.find(parts, part) then
+			refuse(where, `parts must be among {table.concat(parts, ", ")}.`)
 		end
 	end
 end
@@ -71,8 +73,8 @@ local function chosen(clip: Instance, plan: ContactPlan.Plan, operation: any): {
 end
 
 Ops.repin = {
-	check = function(where: string, operation: any, _joints: { [string]: any })
-		needParts(where, operation)
+	check = function(where: string, operation: any, joints: { [string]: any })
+		needParts(where, operation, joints)
 		needIds(where, operation)
 		if operation.time_from ~= nil or operation.time_to ~= nil then
 			needRange(where, operation, true)
@@ -90,8 +92,8 @@ Ops.repin = {
 }
 
 Ops.forget_contacts = {
-	check = function(where: string, operation: any, _joints: { [string]: any })
-		needParts(where, operation)
+	check = function(where: string, operation: any, joints: { [string]: any })
+		needParts(where, operation, joints)
 		needIds(where, operation)
 	end,
 

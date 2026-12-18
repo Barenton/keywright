@@ -41,8 +41,16 @@ Ops.nudge = {
 
 	check = function(where: string, operation: any, joints: { [string]: any })
 		local chain = if type(operation.part) == "string" then Limb.CHAINS[operation.part] else nil
-		if not chain then
-			refuse(where, "part must be LeftFoot, RightFoot, LeftHand or RightHand.")
+		if not chain or (#chain == 1) ~= (joints.Torso ~= nil) then
+			refuse(
+				where,
+				if joints.Torso
+					then "part must be Left Arm, Right Arm, Left Leg or Right Leg."
+					else "part must be LeftFoot, RightFoot, LeftHand or RightHand."
+			)
+		end
+		if joints.Torso and operation.soft ~= nil then
+			refuse(where, "soft is not for an R6 limb, which is one rigid part turned at the hip or shoulder.")
 		end
 		for _, name in chain :: { string } do
 			needJoint(where, name, joints)
@@ -100,7 +108,8 @@ Ops.nudge = {
 		local channels = readChannels(clip)
 		local scan = { joints = joints } :: any
 		local identity = Roblox.CFrame.new()
-		local limb = { joints[chain[1]], joints[chain[2]], joints[chain[3]] }
+		local limb = Limb.pick(joints, chain)
+		local tipName = chain[#chain]
 		-- full: the part is moved without turning, as a point dragged along its trail.
 		-- position: only where it is moves, and it turns with the limb.
 		local full = (operation.hold or "full") == "full"
@@ -111,8 +120,8 @@ Ops.nudge = {
 		local far, near = 0, 0
 		for frame = firstFrame, lastFrame do
 			local time = frame / rate
-			local transforms = transformsAt(channels, time)
-			local current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
+			local transforms = transformsAt(channels, time, Rig.order(joints))
+			local current = Limb.pick(transforms, chain)
 			-- Blend from rest to the first offset and from the last back to rest.
 			-- Between them a linear change adds a constant velocity to the part.
 			local weight = 1
@@ -128,12 +137,12 @@ Ops.nudge = {
 			local placed = Pose.place(scan, transforms, identity)
 			-- Where the part's own motion has it now, moved by its share of the offset.
 			local shift = if ending then start:Lerp(finish, math.clamp((time - from) / (to - from), 0, 1)) else start
-			local tip = Roblox.CFrame.new(shift * weight) * placed[chain[3]]
+			local tip = Roblox.CFrame.new(shift * weight) * placed[tipName]
 			local solution = Limb.solve({
-				parent = placed[Rig.R15_PARENTS[chain[1]]],
+				parent = placed[Rig.parent(chain[1], joints) :: string],
 				joints = limb,
 				current = current,
-				pivot = Limb.pivotOf(limb[3], tip),
+				pivot = Limb.pivotOf(limb[#limb], tip),
 				tip = if full then tip else nil,
 				bend = Limb.BEND[operation.part],
 				-- Eased in with the offset, so a limb near full stretch doesn't jump on the

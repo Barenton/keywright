@@ -8,7 +8,7 @@ Use an **R6** or **R15** character under Workspace with a `Humanoid` and the sta
 
 To animate an extra part, connect it to a standard body part with a `Motor6D`. For a tail on R15, set `Part0` to `LowerTorso` and `Part1` to a part named `Tail`. Add a boolean attribute called `KeywrightJoint` to the motor and set it to true. The joint list should now include `Tail`. Use that name to key the tail in a curve or keyframe clip. See [rig limits](limitations.md#rigs).
 
-Check `inspect_rig` before choosing an edit. Its `capabilities` list the operations for curve and keyframe clips separately. For example, on R6 you can key a leg directly. Pinning a foot requires R15. If a mirror would be inaccurate, `mirror_reason` identifies the mismatch. On a rig with extra parts, `additional_joints` lists their names and `body_only` lists the operations limited to standard joints.
+Check `inspect_rig` before choosing an edit. Its `capabilities` list the operations for curve and keyframe clips separately. For example, on R6 you can pin a leg, which turns it at the hip. If a mirror would be inaccurate, `mirror_reason` identifies the mismatch. On a rig with extra parts, `additional_joints` lists their names and `body_only` lists the operations limited to standard joints.
 
 ## Making an animation
 

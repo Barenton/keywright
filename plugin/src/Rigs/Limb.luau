@@ -30,12 +30,48 @@ Limb.CHAINS = {
 	RightFoot = { "RightUpperLeg", "RightLowerLeg", "RightFoot" },
 	LeftHand = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
 	RightHand = { "RightUpperArm", "RightLowerArm", "RightHand" },
+	-- On R6 a limb is one rigid part on one joint, held by its far end: the bottom of the
+	-- leg or the hand. It reaches by turning at the hip or shoulder alone.
+	["Left Leg"] = { "Left Leg" },
+	["Right Leg"] = { "Right Leg" },
+	["Left Arm"] = { "Left Arm" },
+	["Right Arm"] = { "Right Arm" },
 } :: { [string]: { string } }
+
+-- The far end of a rigid limb, in its part's own space: the middle of its bottom face.
+-- Nil for a limb of three joints, which is held by its end joint.
+local function endOf(joint: Rig.Joint): Vector3?
+	if Limb.CHAINS[joint.name] and #Limb.CHAINS[joint.name] == 1 then
+		return Roblox.Vector3.new(0, -joint.part1.Size.Y / 2, 0)
+	end
+	return nil
+end
+
+Limb.endOf = endOf
+
+-- The entries of a chain's joints from a table by joint, in the chain's order: their
+-- transforms, or the joints themselves.
+function Limb.pick<T>(byJoint: { [string]: T }, chain: { string }): { T }
+	local list = {}
+	for index, joint in chain do
+		list[index] = byJoint[joint]
+	end
+	return list
+end
 
 -- Which way the middle joint bends, as the sign of its turn about X: a positive turn
 -- swings the far end forward, so a knee bends with a negative one and an elbow with a
 -- positive one.
-Limb.BEND = { LeftFoot = -1, RightFoot = -1, LeftHand = 1, RightHand = 1 } :: { [string]: number }
+Limb.BEND = {
+	LeftFoot = -1,
+	RightFoot = -1,
+	LeftHand = 1,
+	RightHand = 1,
+	["Left Leg"] = 0,
+	["Right Leg"] = 0,
+	["Left Arm"] = 0,
+	["Right Arm"] = 0,
+} :: { [string]: number }
 
 export type Solution = {
 	-- The new transforms of the three joints, in chain order. Each keeps the position
@@ -108,6 +144,11 @@ export type Request = {
 -- straight as it goes. `current` is the limb's three transforms, whose positions are kept.
 function Limb.fullest(joints: { Rig.Joint }, current: { CFrame }): number
 	local CFrame = Roblox.CFrame
+	local tip = endOf(joints[1])
+	if #joints == 1 and tip then
+		local _, c1 = Rig.rest(joints[1])
+		return c1:PointToObjectSpace(tip).Magnitude
+	end
 	local _, c1u = Rig.rest(joints[1])
 	local c0m, c1m = Rig.rest(joints[2])
 	local c0t = Rig.rest(joints[3])
@@ -127,8 +168,57 @@ function Limb.upperOf(parent: CFrame, joint: Rig.Joint, current: CFrame): Vector
 	return (parent * c0 * Roblox.CFrame.new(current.Position)).Position
 end
 
+-- A rigid limb: the joint turned by the smallest turn that points the limb's end at the
+-- point, then, for a rotation wanted, spun about the line to the point until the part
+-- faces as near that rotation as it can. A point not at the limb's length from the joint
+-- is missed by the difference.
+local function solveRigid(request: Request): Solution
+	local CFrame = Roblox.CFrame
+	local joint = request.joints[1]
+	local c0, c1 = Rig.rest(joint)
+	local current = request.current[1]
+	local upper = request.parent * c0 * CFrame.new(current.Position)
+	local reach = c1:PointToObjectSpace(endOf(joint) :: Vector3)
+	local length = reach.Magnitude
+	local wanted = upper:PointToObjectSpace(request.pivot)
+	local distance = wanted.Magnitude
+	local before = turnOf(current)
+	local turned = if distance > 1e-6 then arc(before:VectorToWorldSpace(reach), wanted) * before else before
+	if request.tip and distance > 1e-6 then
+		-- Spin so the part's front, across the limb, lies as the wanted rotation's does.
+		local axis = wanted.Unit
+		local want = upper:Inverse() * request.tip
+		local has = turned * c1:Inverse()
+		local function across(frame: CFrame): Vector3
+			local look = frame.LookVector
+			local flat = look - axis * axis:Dot(look)
+			if flat.Magnitude < 0.2 then
+				local right = frame.RightVector
+				flat = right - axis * axis:Dot(right)
+			end
+			return flat
+		end
+		local now, goal = across(has), across(want)
+		if now.Magnitude > 1e-6 and goal.Magnitude > 1e-6 then
+			turned = CFrame.fromAxisAngle(axis, math.atan2(axis:Dot(now:Cross(goal)), now:Dot(goal))) * turned
+		end
+	end
+	local reached = upper:PointToWorldSpace(turned:VectorToWorldSpace(reach))
+	local miss = (reached - request.pivot).Magnitude
+	local beyond = miss > 1e-3
+	return {
+		transforms = { CFrame.new(current.Position) * turned },
+		miss = miss,
+		beyond = beyond,
+		short = if not beyond then nil elseif distance > length then "far" else "near",
+	}
+end
+
 function Limb.solve(request: Request): Solution
 	local CFrame = Roblox.CFrame
+	if #request.joints == 1 then
+		return solveRigid(request)
+	end
 	local c0u, c1u = Rig.rest(request.joints[1])
 	local c0m, c1m = Rig.rest(request.joints[2])
 	local c0t, c1t = Rig.rest(request.joints[3])
@@ -224,8 +314,13 @@ function Limb.solve(request: Request): Solution
 	}
 end
 
--- Where the end joint of a limb is, for the end part placed at `tip`.
+-- Where the end joint of a limb is, for the end part placed at `tip`; for a rigid limb,
+-- its far end.
 function Limb.pivotOf(endJoint: Rig.Joint, tip: CFrame): Vector3
+	local far = endOf(endJoint)
+	if far then
+		return tip:PointToWorldSpace(far)
+	end
 	local _, c1 = Rig.rest(endJoint)
 	return (tip * c1).Position
 end
@@ -239,7 +334,7 @@ function Limb.dropToReach(
 	tip: CFrame,
 	soft: number?
 ): number
-	local away = Limb.upperOf(parent, joints[1], current[1]) - Limb.pivotOf(joints[3], tip)
+	local away = Limb.upperOf(parent, joints[1], current[1]) - Limb.pivotOf(joints[#joints], tip)
 	local reach = Limb.fullest(joints, current) * (1 - (soft or 0)) - 1e-4
 	if away.Magnitude <= reach then
 		return 0

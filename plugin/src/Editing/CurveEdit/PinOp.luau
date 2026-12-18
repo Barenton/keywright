@@ -29,6 +29,7 @@ local readChannels = Frames.readChannels
 local refuse = Need.refuse
 local rounded = Need.rounded
 local smoothstep = Frames.smoothstep
+local pick = Limb.pick
 local transformsAt = Frames.transformsAt
 local writeFrames = Write.writeFrames
 local writeTurns = Write.writeTurns
@@ -38,17 +39,43 @@ type Context = Frames.Context
 
 local Ops = {}
 
+-- The parts a pin holds on this rig, for messages.
+local function ENDS(joints: { [string]: any }): string
+	return if joints.Torso
+		then "arms or legs: Left Arm, Right Arm, Left Leg, Right Leg"
+		else "hands or feet: LeftFoot, RightFoot, LeftHand, RightHand"
+end
+
+local function ENDS_ONLY(joints: { [string]: any }): string
+	return if joints.Torso
+		then "part must be Left Arm, Right Arm, Left Leg or Right Leg."
+		else "part must be LeftFoot, RightFoot, LeftHand or RightHand."
+end
+
 Ops.pin = {
 	-- Its range may run across a looping clip's end (see Seam).
 	wraps = true,
 
 	check = function(where: string, operation: any, joints: { [string]: any })
+		local r6 = joints.Torso ~= nil
 		local chain = if type(operation.part) == "string" then Limb.CHAINS[operation.part] else nil
-		if not chain then
-			refuse(where, "part must be LeftFoot, RightFoot, LeftHand or RightHand.")
+		if not chain or (#chain == 1) ~= r6 then
+			refuse(where, ENDS_ONLY(joints))
 		end
 		for _, name in chain :: { string } do
 			needJoint(where, name, joints)
+		end
+		if r6 then
+			-- An R6 limb is one rigid part: nothing bends, and there is no foot to roll.
+			-- keep too: a rigid leg cannot stay where it was while the torso lowers.
+			for _, field in { "pivot", "roll", "swivel", "pole", "soft", "match_velocity", "keep" } do
+				if operation[field] ~= nil then
+					refuse(
+						where,
+						`{field} is not for an R6 limb, which is one rigid part turned at the hip or shoulder.`
+					)
+				end
+			end
 		end
 		needRange(where, operation, true)
 		if operation.at ~= nil then
@@ -95,8 +122,9 @@ Ops.pin = {
 				refuse(where, "keep must list hands or feet.")
 			end
 			for _, name in operation.keep do
-				if type(name) ~= "string" or not Limb.CHAINS[name] or name == operation.part then
-					refuse(where, "keep must list other hands or feet: LeftFoot, RightFoot, LeftHand, RightHand.")
+				local other = if type(name) == "string" then Limb.CHAINS[name] else nil
+				if not other or (#other == 1) ~= r6 or name == operation.part then
+					refuse(where, `keep must list other {ENDS(joints)}.`)
 				end
 				for _, joint in Limb.CHAINS[name] do
 					needJoint(where, joint, joints)
@@ -185,7 +213,10 @@ Ops.pin = {
 		-- them, as it was, not from the curves with the range's keys taken out.
 		local unstripped = if operation.fresh then readChannels(clip) else nil
 		if operation.fresh then
-			local mine = { [chain[1]] = true, [chain[2]] = true, [chain[3]] = true }
+			local mine = {}
+			for _, joint in chain do
+				mine[joint] = true
+			end
 			local cleared = 0
 			for _, track in Store.tracks(clip) do
 				if mine[track.joint] and string.match(track.channel, "^rotation%.") then
@@ -210,7 +241,20 @@ Ops.pin = {
 		local channels = readChannels(clip)
 		local scan = { joints = joints } :: any
 		local identity = Roblox.CFrame.new()
-		local limb = { joints[chain[1]], joints[chain[2]], joints[chain[3]] }
+		local limb = pick(joints, chain)
+		local tipName = chain[#chain]
+		local parentName = Rig.parent(chain[1], joints) :: string
+		local hips = Body.hipsOf(joints)
+		-- A rigid R6 limb is held by its far end, the bottom of the leg or the hand: where
+		-- the part is, set so that end is at the point.
+		local far = Limb.endOf(limb[#limb])
+		local function heldAt(point: Vector3, turn: CFrame): CFrame
+			local placed = Roblox.CFrame.new(point) * turn
+			return if far then placed * Roblox.CFrame.new(-far) else placed
+		end
+		local function endPoint(part: CFrame): Vector3
+			return if far then part:PointToWorldSpace(far) else part.Position
+		end
 		-- The part the target moves with, if any: the target is kept in its frame, so a
 		-- hand held to the chest stays on the chest as the body bends.
 		local anchorName = operation.relative_to
@@ -230,26 +274,26 @@ Ops.pin = {
 			referencePose = borrowed :: { [string]: CFrame }
 			anchorTime = from
 		else
-			referencePose = transformsAt(channels, anchorTime)
+			referencePose = transformsAt(channels, anchorTime, Rig.order(joints))
 		end
 		local reference = Pose.place(scan, referencePose, identity)
 		-- The target, in the anchor's frame.
-		local tipLocal = anchorOf(reference):Inverse() * reference[chain[3]]
+		local tipLocal = anchorOf(reference):Inverse() * reference[tipName]
 		if operation.position then
 			local p = operation.position
-			tipLocal = Roblox.CFrame.new(p[1], p[2], p[3]) * (tipLocal - tipLocal.Position)
+			tipLocal = heldAt(Roblox.Vector3.new(p[1], p[2], p[3]), tipLocal - tipLocal.Position)
 		end
 		local floor = if operation.on_floor then floorOf(joints) else nil
 		if floor then
 			-- Where it is, but set flat, turned only about the vertical, with its underside
 			-- on the floor.
-			local here = tipLocal.Position
+			local here = endPoint(tipLocal)
 			local look = tipLocal.LookVector
 			local heading = Roblox.Vector3.new(look.X, 0, look.Z)
 			if heading.Magnitude < 1e-6 then
 				heading = Roblox.Vector3.new(0, 0, -1)
 			end
-			local size = joints[chain[3]].part1.Size
+			local size = joints[tipName].part1.Size
 			local standing = Roblox.Vector3.new(here.X, floor + size.Y / 2, here.Z)
 			tipLocal = Roblox.CFrame.lookAt(standing, standing + heading.Unit)
 		end
@@ -257,14 +301,14 @@ Ops.pin = {
 		-- turns about it by the roll asked for: its other end lifted off the floor by an
 		-- angle that eases from the first given to the second across the range.
 		local rolling = operation.pivot == "toe" or operation.pivot == "heel"
-		local offset = Roblox.Vector3.new()
+		local offset = far or Roblox.Vector3.new()
 		local pointLocal = Roblox.Vector3.new()
 		local heldTurn = identity
 		if rolling then
-			local size = joints[chain[3]].part1.Size
+			local size = joints[tipName].part1.Size
 			-- A rig faces along its own negative Z: the toe is the front of the sole.
 			offset = Roblox.Vector3.new(0, -size.Y / 2, if operation.pivot == "toe" then -size.Z / 2 else size.Z / 2)
-			local atFoot = anchorOf(reference):Inverse() * reference[chain[3]]
+			local atFoot = anchorOf(reference):Inverse() * reference[tipName]
 			pointLocal = atFoot:PointToWorldSpace(offset)
 			heldTurn = atFoot - atFoot.Position
 			if operation.position then
@@ -299,12 +343,12 @@ Ops.pin = {
 
 		-- With a free end rotation, only the wrist or ankle follows the target.
 		if operation.match_velocity and not full then
-			local _, c1 = Rig.rest(limb[3])
+			local _, c1 = Rig.rest(limb[#limb])
 			offset = c1.Position
 		end
 		local function heldPoint(time: number): Vector3
-			local placed = Pose.place(scan, transformsAt(channels, time), identity)
-			local part = anchorOf(placed):Inverse() * placed[chain[3]]
+			local placed = Pose.place(scan, transformsAt(channels, time, Rig.order(joints)), identity)
+			local part = anchorOf(placed):Inverse() * placed[tipName]
 			return part:PointToWorldSpace(offset)
 		end
 
@@ -366,19 +410,18 @@ Ops.pin = {
 
 		-- For fit_hips: which way is up for the hips' position, the hips' drop at each
 		-- frame, and the limbs to keep where they are.
-		local rootC0 = Rig.rest(joints.LowerTorso)
+		local rootC0 = Rig.rest(joints[hips])
 		local hipsUp = rootC0:VectorToObjectSpace(Roblox.Vector3.new(0, 1, 0))
 		local drops: { number } = {}
 		local hipsDropped, deepest = 0, 0
 		local keepChains: { { part: string, chain: { string }, limb: { any }, turns: { [string]: { CFrame } } } } = {}
 		for _, name in operation.keep or {} do
 			local other = Limb.CHAINS[name]
-			table.insert(keepChains, {
-				part = name,
-				chain = other,
-				limb = { joints[other[1]], joints[other[2]], joints[other[3]] },
-				turns = { [other[1]] = {}, [other[2]] = {}, [other[3]] = {} },
-			})
+			local turns = {}
+			for _, joint in other do
+				turns[joint] = {}
+			end
+			table.insert(keepChains, { part = name, chain = other, limb = pick(joints, other), turns = turns })
 		end
 
 		local frames: { { time: number, transforms: { CFrame } } } = {}
@@ -389,9 +432,9 @@ Ops.pin = {
 		local far, near = 0, 0
 		for frame = firstFrame, lastFrame do
 			local time = frame / rate
-			local transforms = transformsAt(channels, time)
+			local transforms = transformsAt(channels, time, Rig.order(joints))
 			local placed = Pose.place(scan, transforms, identity)
-			local current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
+			local current = pick(transforms, chain)
 			local anchor = anchorOf(placed)
 			local tip = anchor * tipLocal
 			-- On a moving floor, as for a cycle made on the spot: the held point moves on
@@ -408,7 +451,7 @@ Ops.pin = {
 			local facing = heldTurn
 			local standingTip = tipLocal
 			if operation.swivel then
-				local own = anchor:Inverse() * placed[chain[3]]
+				local own = anchor:Inverse() * placed[tipName]
 				local look = own.LookVector
 				local heading = Roblox.Vector3.new(look.X, 0, look.Z)
 				if heading.Magnitude > 1e-6 then
@@ -432,7 +475,7 @@ Ops.pin = {
 			end
 			-- Both paths ease the turn. With velocity matching, move the chosen
 			-- point onto the curve after turning, including for a toe or heel.
-			local free = placed[chain[3]]
+			local free = placed[tipName]
 			if weight < 1 then
 				tip = free:Lerp(tip, weight)
 				local path = if time < from then approach else release
@@ -445,24 +488,20 @@ Ops.pin = {
 			-- where they were.
 			local drop = 0
 			if operation.fit_hips and weight > 0 then
-				drop = Limb.dropToReach(placed[Rig.R15_PARENTS[chain[1]]], limb, current, tip, operation.soft)
+				drop = Limb.dropToReach(placed[parentName], limb, current, tip, operation.soft)
 				if drop > 0 then
 					local before = placed
 					transforms = table.clone(transforms)
-					transforms.LowerTorso = Roblox.CFrame.new(hipsUp * -drop) * transforms.LowerTorso
+					transforms[hips] = Roblox.CFrame.new(hipsUp * -drop) * transforms[hips]
 					placed = Pose.place(scan, transforms, identity)
-					current = { transforms[chain[1]], transforms[chain[2]], transforms[chain[3]] }
+					current = pick(transforms, chain)
 					for _, other in keepChains do
 						local held = Limb.solve({
-							parent = placed[Rig.R15_PARENTS[other.chain[1]]],
+							parent = placed[Rig.parent(other.chain[1], joints) :: string],
 							joints = other.limb,
-							current = {
-								transforms[other.chain[1]],
-								transforms[other.chain[2]],
-								transforms[other.chain[3]],
-							},
-							pivot = Limb.pivotOf(other.limb[3], before[other.chain[3]]),
-							tip = before[other.chain[3]],
+							current = pick(transforms, other.chain),
+							pivot = Limb.pivotOf(other.limb[#other.limb], before[other.chain[#other.chain]]),
+							tip = before[other.chain[#other.chain]],
 							bend = Limb.BEND[other.part],
 						})
 						for index, joint in other.chain do
@@ -482,10 +521,10 @@ Ops.pin = {
 			local solution = if weight <= 0
 				then { transforms = current, miss = 0, beyond = false } :: Limb.Solution
 				else Limb.solve({
-					parent = placed[Rig.R15_PARENTS[chain[1]]],
+					parent = placed[parentName],
 					joints = limb,
 					current = current,
-					pivot = Limb.pivotOf(limb[3], tip),
+					pivot = Limb.pivotOf(limb[#limb], tip),
 					tip = if full then tip else nil,
 					bend = Limb.BEND[operation.part],
 					pole = if poleLocal then anchor * poleLocal else nil,
@@ -499,7 +538,7 @@ Ops.pin = {
 				-- Keep the free pose at the outer edges and the exact pole
 				-- direction throughout a hold that specifies one.
 				local fixed = weight <= 0 or (weight >= 1 and poleLocal ~= nil)
-				table.insert(support, ArmSupport.frame(placed[Rig.R15_PARENTS[chain[1]]], limb, result, fixed))
+				table.insert(support, ArmSupport.frame(placed[parentName], limb, result, fixed))
 			end
 			if weight >= 1 and not solution.beyond and solution.miss > 0.001 then
 				-- Short of the point only because the reach was softened.
@@ -533,7 +572,7 @@ Ops.pin = {
 		end
 		if hipsDropped > 0 then
 			-- The hips' position, lowered where it had to be, and the limbs kept still.
-			local own = channels.LowerTorso or {}
+			local own = channels[hips] or {}
 			for axis, letter in { "x", "y", "z" } do
 				local share = ({ hipsUp.X, hipsUp.Y, hipsUp.Z })[axis]
 				if math.abs(share) < 1e-9 then
@@ -545,7 +584,7 @@ Ops.pin = {
 				for index, drop in drops do
 					values[index] = Store.evaluate(original, (firstFrame + index - 1) / rate) - drop * share
 				end
-				writeFrames(clip, "LowerTorso", channel, original, {
+				writeFrames(clip, hips, channel, original, {
 					first = firstFrame,
 					last = lastFrame,
 					values = values,

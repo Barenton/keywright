@@ -94,7 +94,7 @@ Ops.overlap = {
 
 	apply = function(where: string, clip: Instance, operation: any, context: Context, changed: Changed)
 		local joints = context.joints
-		if not hasGeometry(joints, Rig.R15_ORDER) then
+		if not hasGeometry(joints, Rig.baseOrder(joints)) then
 			refuse(where, "this rig's joints could not be measured, so nothing can trail on it.")
 		end
 		local span = spanOf(where, clip, operation)
@@ -110,7 +110,7 @@ Ops.overlap = {
 			named[name] = true
 		end
 		local chain: { string } = {}
-		for _, name in Rig.R15_ORDER do
+		for _, name in Rig.baseOrder(joints) do
 			if named[name] then
 				table.insert(chain, name)
 			end
@@ -130,8 +130,8 @@ Ops.overlap = {
 		for _, name in chain do
 			local list = { name }
 			local inside = { [name] = true }
-			for _, other in Rig.R15_ORDER do
-				if inside[Rig.R15_PARENTS[other]] then
+			for _, other in Rig.baseOrder(joints) do
+				if inside[Rig.parent(other, joints)] then
 					inside[other] = true
 					table.insert(list, other)
 				end
@@ -139,7 +139,7 @@ Ops.overlap = {
 			beyond[name] = list
 		end
 		local measured: { [string]: Vector3 } = {}
-		for _, name in Rig.R15_ORDER do
+		for _, name in Rig.baseOrder(joints) do
 			if not Body.NOT_FLOORED[name] and joints[name] then
 				measured[name] = joints[name].part1.Size
 			end
@@ -172,7 +172,7 @@ Ops.overlap = {
 		local frames: { { [string]: CFrame } } = {}
 		local lowestAllowed: { { [string]: number } } = {}
 		for index = 1, frameCount do
-			local transforms = transformsAt(channels, (span.first + index - 1) / rate)
+			local transforms = transformsAt(channels, (span.first + index - 1) / rate, Rig.order(joints))
 			animated[index] = transforms
 			frames[index] = Pose.place(scan, transforms, identity)
 			local allowed = {}
@@ -189,7 +189,7 @@ Ops.overlap = {
 		end
 		-- Every joint's offsets, for carrying a part that doesn't trail under one that does.
 		local allRests: { [string]: { CFrame } } = {}
-		for _, name in Rig.R15_ORDER do
+		for _, name in Rig.baseOrder(joints) do
 			if joints[name] then
 				local c0, c1 = Rig.rest(joints[name])
 				allRests[name] = { c0, c1 }
@@ -204,7 +204,7 @@ Ops.overlap = {
 					inside[other] = true
 				end
 			end
-			for _, name in Rig.R15_ORDER do
+			for _, name in Rig.baseOrder(joints) do
 				if inside[name] then
 					table.insert(reached, name)
 				end
@@ -251,7 +251,7 @@ Ops.overlap = {
 							if wholes[name] then
 								return true
 							end
-							name = Rig.R15_PARENTS[name]
+							name = Rig.parent(name, joints)
 						end
 						return false
 					end
@@ -260,7 +260,7 @@ Ops.overlap = {
 						if known then
 							return known
 						end
-						local parentName = Rig.R15_PARENTS[name]
+						local parentName = Rig.parent(name, joints)
 						local rest = allRests[name]
 						local here = placed[name] or identity
 						if parentName and rest and moved(parentName) then
@@ -288,7 +288,7 @@ Ops.overlap = {
 				-- Where each trailing part is, whole, for the floor.
 				local whole: { [string]: CFrame } = {}
 				for _, name in chain do
-					local parentWhole = placer(whole)(Rig.R15_PARENTS[name])
+					local parentWhole = placer(whole)(Rig.parent(name, joints))
 					local parent = turnOf(parentWhole)
 					-- Where the clip would put the part on its parent as it now is.
 					local goal = parent * clipped[name]
@@ -309,7 +309,7 @@ Ops.overlap = {
 						for _, other in beyond[name] do
 							local here = carried[other]
 							if not here then
-								local parentOf = Rig.R15_PARENTS[other]
+								local parentOf = Rig.parent(other, joints)
 								-- Parents come before the parts beyond them.
 								local under = carried[parentOf] :: CFrame
 								local otherSpring = state[other]
@@ -360,13 +360,13 @@ Ops.overlap = {
 				do
 					local at = placer(whole)
 					for _, name in chain do
-						relative[name] = turnOf(at(Rig.R15_PARENTS[name])):Inverse() * final[name]
+						relative[name] = turnOf(at(Rig.parent(name, joints))):Inverse() * final[name]
 					end
 				end
 				local function posed(share: number): { [string]: CFrame }
 					local wholes: { [string]: CFrame } = {}
 					for _, name in chain do
-						local parentWhole = placer(wholes)(Rig.R15_PARENTS[name])
+						local parentWhole = placer(wholes)(Rig.parent(name, joints))
 						local turn = turnOf(parentWhole) * clipped[name]:Lerp(relative[name], share)
 						wholes[name] = wholeOf(name, parentWhole, turn)
 					end
@@ -399,7 +399,7 @@ Ops.overlap = {
 				if record then
 					local at = placer(whole)
 					for _, name in chain do
-						local parent = turnOf(at(Rig.R15_PARENTS[name]))
+						local parent = turnOf(at(Rig.parent(name, joints)))
 						local _, trailing = axisAngle(final[name] * (parent * clipped[name]):Inverse())
 						largest = math.max(largest, trailing)
 						local c0, c1 = rests[name][1], rests[name][2]

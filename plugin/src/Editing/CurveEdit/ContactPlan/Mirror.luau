@@ -61,7 +61,9 @@ function Mirror.prepare(
 		return true
 	end
 	local sources: { Source } = {}
-	for _, part in { "LeftFoot", "RightFoot", "LeftHand", "RightHand" } do
+	for _, part in
+		{ "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Left Leg", "Right Leg", "Left Arm", "Right Arm" }
+	do
 		local left = string.sub(part, 1, 4) == "Left"
 		local copied = mode == "flip" or (mode == "left_to_right" and left) or (mode == "right_to_left" and not left)
 		local contacts = Groups.ofPart(plan, part)
