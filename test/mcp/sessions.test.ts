@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_SESSIONS_HINT, SESSIONS_SETTLE_MS, settledSessions } from "../../src/mcp/adapter.js";
+import { NO_SESSIONS_HINT, SERVER_INSTRUCTIONS, SESSIONS_SETTLE_MS, settledSessions } from "../../src/mcp/adapter.js";
 
 // A stand-in for the broker's connection: its age and sessions as the test sets them.
 function brokerAt(uptimeMs: number | undefined, sessionsAt: (call: number) => Array<{ id: string }>) {
@@ -49,4 +49,10 @@ test("an empty list says what it means and what to do", () => {
 	assert.match(NO_SESSIONS_HINT, /agent access/);
 	assert.match(NO_SESSIONS_HINT, /again in about 10 seconds/);
 	assert.match(NO_SESSIONS_HINT, /pair_studio/);
+});
+
+test("an empty list tells the agent to wait for the person, not to animate another way", () => {
+	assert.match(NO_SESSIONS_HINT, /wait for their answer/);
+	assert.match(NO_SESSIONS_HINT, /Until they say no, do not make the animation another way/);
+	assert.match(SERVER_INSTRUCTIONS, /no Studio window[^.]*wait for their answer/);
 });

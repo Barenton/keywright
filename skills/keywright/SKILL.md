@@ -48,7 +48,10 @@ This file is the workflow. Open the references when you need them:
 - Find out the length, whether it loops, the mood ("tired", "snappy", "heavy"), and
   anything that must stay still or line up with gameplay (a hit at a given moment, a
   marker name). Ask when it matters and you can't infer it.
-- `get_workspace` for the rig, then `inspect_rig`. **If any result carries
+- `get_workspace` for the rig, then `inspect_rig`. **If it lists no Studio window, ask the
+  person to turn on agent access in the Keywright panel, and wait for their answer.** Don't
+  write the motion in code or send it through another Studio tool instead, unless they say
+  they'd rather not use Keywright. **If any result carries
   `update_needed`, tell the person straight away**, with the fix it gives: until the
   plugin and the adapter match, tools may fail or ignore options you pass, such as a
   picture style. Read its `turns`: they say where each

@@ -14,7 +14,7 @@ export const SESSIONS_SETTLE_MS = 7000;
 
 /** What an empty list of Studio windows means, and what to do about it. */
 export const NO_SESSIONS_HINT =
-	"No Studio window is connected. Ask the person to open the place in Roblox Studio and turn on agent access in the Keywright panel. If they say it is already on, call get_workspace again in about 10 seconds: the plugin reconnects on its own every few seconds, for example after the broker was restarted. If the panel shows a pairing code, use pair_studio with that code.";
+	"No Studio window is connected, so you can't animate with Keywright yet. Ask the person to open the place in Roblox Studio and turn on agent access in the Keywright panel, or to tell you if they would rather not, then wait for their answer. Until they say no, do not make the animation another way, such as keyframes or joint movement written in code or sent through another Studio tool. You may go on with work that does not need the animation. If they say access is already on, call get_workspace again in about 10 seconds: the plugin reconnects on its own every few seconds, for example after the broker was restarted. If the panel shows a pairing code, use pair_studio with that code.";
 
 /**
  * The Studio windows the broker has, waiting while the broker is new enough that a
