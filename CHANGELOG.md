@@ -4,6 +4,8 @@ What changed in each release of Keywright. The plugin and the adapter are releas
 
 ## [Unreleased]
 
+- When no Studio window is connected, your agent asks you to turn on agent access and waits for your answer. It makes the animation another way only if you say no.
+
 ## [0.18.0] - 2026-12-15
 
 - Live View keeps feedback with the clip you were watching. Reading or editing a different clip leaves those notes waiting.
